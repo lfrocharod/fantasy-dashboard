@@ -135,6 +135,39 @@ def test_demo_mode_is_open_but_read_only(client, monkeypatch: pytest.MonkeyPatch
     assert client.post("/api/draft/pick", json={"extId": "1"}).status_code == 403
 
 
+def _expire_everything(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every league's data count as stale and the UEFA login as expired."""
+    from datetime import timedelta
+
+    from fantasy import home
+    from fantasy.config import Keys
+
+    monkeypatch.setattr(home, "STALE_AFTER", timedelta(0))
+    monkeypatch.setattr(home, "get_settings", lambda _s, _keys: {
+        Keys.UEFA_TOKEN: "x", Keys.UEFA_AUTH_STATE: "public_only",
+    })
+
+
+def test_home_warns_about_stale_data_and_expired_login(client, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    _expire_everything(monkeypatch)
+    _login(client)
+    h = client.get("/api/home").json()
+    texts = [a["text"] for a in h["alerts"]]
+    assert any("data is" in t and "old" in t for t in texts)
+    assert any("UEFA login has expired" in t for t in texts)
+    assert any(f["stale"] for f in h["freshness"])
+
+
+def test_demo_home_hides_stale_data_and_login_alerts(client, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    _expire_everything(monkeypatch)
+    monkeypatch.setenv("DEMO_MODE", "1")
+    h = client.get("/api/home").json()
+    texts = [a["text"] for a in h["alerts"]]
+    assert not any("data is" in t and "old" in t for t in texts)
+    assert not any("UEFA login has expired" in t for t in texts)
+    assert not any(f["stale"] for f in h["freshness"])
+
+
 def test_home_ranks_alerts_by_urgency(client) -> None:  # type: ignore[no-untyped-def]
     _login(client)
     h = client.get("/api/home").json()

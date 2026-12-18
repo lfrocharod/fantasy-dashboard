@@ -14,6 +14,9 @@ export default function HomePage() {
 }
 
 function Home({ sum }: { sum: Api["HomeSummary"] }) {
+  // The demo's dataset is frozen on purpose, so "data 60d ago" is noise there.
+  const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
+  const demo = session.data?.demo ?? false;
   const anyActive = sum.ucl.active || sum.fpl.active || sum.nfl.active || sum.nba.active;
   const { ucl, fpl, nfl, nba } = sum;
   return (
@@ -76,7 +79,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Mini-league", ucl.rank ? `#${ucl.rank} of ${ucl.leagueSize}` : "after MD1"],
                 ]
           }
-          foot={ucl.ingestAt ? `data ${relTime(ucl.ingestAt)} · ${ucl.ingestOk ? "ok" : "last run failed"}` : undefined}
+          foot={!demo && ucl.ingestAt ? `data ${relTime(ucl.ingestAt)} · ${ucl.ingestOk ? "ok" : "last run failed"}` : undefined}
         />
         <LeagueCard
           to="/fpl"
@@ -128,14 +131,16 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         />
       </div>
 
-      <div className="flex flex-wrap gap-3 text-xs text-[var(--muted)]">
-        {sum.freshness.map((f) => (
-          <span key={f.league} style={f.stale ? { color: "var(--warn)" } : undefined}>
-            {f.league} data {relTime(f.updatedAt)}
-            {f.stale ? " ⚠" : ""}
-          </span>
-        ))}
-      </div>
+      {!demo && (
+        <div className="flex flex-wrap gap-3 text-xs text-[var(--muted)]">
+          {sum.freshness.map((f) => (
+            <span key={f.league} style={f.stale ? { color: "var(--warn)" } : undefined}>
+              {f.league} data {relTime(f.updatedAt)}
+              {f.stale ? " ⚠" : ""}
+            </span>
+          ))}
+        </div>
+      )}
 
       <Section title="Jump to">
         <div className="flex flex-wrap gap-2 text-sm">
