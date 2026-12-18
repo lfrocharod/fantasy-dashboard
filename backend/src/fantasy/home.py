@@ -37,7 +37,7 @@ def _hours_until(iso: str | None) -> float | None:
     return (datetime.fromisoformat(iso) - datetime.now(UTC)).total_seconds() / 3600
 
 
-def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
+def _ucl(session: Session, alerts: list[S.Alert], demo: bool) -> S.UclHome:
     d = ucl_views.dashboard_summary(session)
     opt = ucl_views.optimizer_output(session)
     captain = opt.captains.safe_pick.name if opt and opt.captains and opt.captains.safe_pick else None
@@ -84,7 +84,8 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
             text=f"Bench your late-day options ({opts}) — you can sub them in after the early games.",
         ))
     auth = get_settings(session, [Keys.UEFA_TOKEN, Keys.UEFA_AUTH_STATE])
-    if auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":
+    # the demo has no real login to renew, so there's nothing to warn about
+    if not demo and auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":
         alerts.append(S.Alert(
             league="UCL", tone="bad", href="/settings",
             text="Your UEFA login has expired — paste a fresh cookie in Settings. Your squad, "
@@ -243,7 +244,9 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
     return out
 
 
-def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool]) -> list[S.Freshness]:
+def _freshness(
+    session: Session, alerts: list[S.Alert], active: dict[str, bool], demo: bool
+) -> list[S.Freshness]:
     now = datetime.now(UTC)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
@@ -255,7 +258,8 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     out = []
     for tag, at in (("UCL", ucl_at), ("FPL", board.get("fpl")), ("NFL", board.get("nfl")),
                     ("NBA", board.get("nba"))):
-        stale = bool(active[tag] and at and now - at > STALE_AFTER)
+        # the demo's dataset is frozen on purpose: old data there isn't a fault
+        stale = bool(not demo and active[tag] and at and now - at > STALE_AFTER)
         out.append(S.Freshness(league=tag, updated_at=at.isoformat() if at else None, stale=stale))  # type: ignore[arg-type]
         if stale and at:
             hours = js_round((now - at).total_seconds() / 3600)
@@ -266,14 +270,16 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     return out
 
 
-def summary(session: Session) -> S.HomeSummary:
+def summary(session: Session, demo: bool = False) -> S.HomeSummary:
+    """In demo mode (a frozen, read-only dataset) the stale-data and
+    expired-login alerts are left out: neither is something a visitor can act on."""
     alerts: list[S.Alert] = []
-    ucl = _ucl(session, alerts)
+    ucl = _ucl(session, alerts, demo)
     fpl = _fpl(session, alerts)
     nfl = _nfl(session, alerts)
     nba = _nba(session, alerts)
     fresh = _freshness(session, alerts, {"UCL": ucl.active, "FPL": fpl.active, "NFL": nfl.active,
-                                         "NBA": nba.active})
+                                         "NBA": nba.active}, demo)
     # most urgent first; stable within a tone so the order above still reads
     alerts.sort(key=lambda a: TONE_ORDER[a.tone])
     return S.HomeSummary(ucl=ucl, fpl=fpl, nfl=nfl, nba=nba, alerts=alerts, freshness=fresh)
