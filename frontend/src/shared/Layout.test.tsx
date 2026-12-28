@@ -1,0 +1,59 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import { LeagueTabs } from "./Layout";
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 36e5).toISOString();
+const server = vi.hoisted(() => ({ demo: false, asked: [] as string[] }));
+
+vi.mock("@/api/client", async () => {
+  const { default: createFetchClient } = await import("openapi-fetch");
+  const { default: createClient } = await import("openapi-react-query");
+  const fetchClient = createFetchClient({
+    baseUrl: "http://localhost",
+    fetch: async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      server.asked.push(pathname);
+      if (pathname === "/api/session") return Response.json({ authenticated: true, demo: server.demo });
+      return Response.json([
+        { league: "FPL", updatedAt: hoursAgo(2), stale: false },
+        { league: "NFL", updatedAt: hoursAgo(30), stale: true },
+      ]);
+    },
+  });
+  return { fetchClient, $api: createClient(fetchClient) };
+});
+
+afterEach(() => {
+  cleanup();
+  server.demo = false;
+  server.asked = [];
+});
+
+const open = (base: string) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <LeagueTabs base={base} tabs={[["", "Overview"]]} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+test("a league's pages say when its data landed", async () => {
+  open("/fpl");
+  expect((await screen.findByText(/Data updated/)).textContent).toBe("Data updated 2h ago");
+});
+
+test("old data comes with a warning", async () => {
+  open("/nfl");
+  expect((await screen.findByText(/Data updated/)).textContent).toMatch(/1d ago ⚠ The sync may be off/);
+});
+
+test("the demo's frozen data has no age", async () => {
+  server.demo = true;
+  open("/fpl");
+  await waitFor(() => expect(server.asked).toEqual(expect.arrayContaining(["/api/session", "/api/freshness"])));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText(/Data updated/)).toBeNull();
+});
