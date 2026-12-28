@@ -64,6 +64,10 @@ Do these in order. No command below prints a secret.
   drop them, and disables schedules after 60 days without activity in the
   repository (re-enable it on the Actions tab). healthchecks.io notices all of
   these, because the check-in stops.
+* **The learned FPL model** is trained and used here once a day too
+  (`.github/workflows/fpl-model.yml`, 04:43 Mexico City), so its numbers stay
+  fresh with the home machine off. It follows the same switch and needs no setup
+  of its own.
 * **Logs are public.** Anyone can read this repository's workflow logs. The
   syncs print counts, not league names, ids or error text.
 * **The risk.** The key and the database login together can read the ESPN and
