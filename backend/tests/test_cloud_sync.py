@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -35,7 +36,7 @@ def test_secrets_reach_only_the_steps_that_use_them() -> None:
     assert "secrets." not in str({k: v for k, v in JOB.items() if k != "steps"})
     given = {s.get("name"): re.findall(r"secrets\.(\w+)", str(s)) for s in STEPS}
     assert {k: v for k, v in given.items() if v} == {
-        "Sync": ["DATABASE_URL", "WEB_CRYPTO_KEY"],
+        "Sync": ["DATABASE_URL", "WEB_CRYPTO_KEY", "NTFY_TOPIC"],
         "Check in": ["HEALTHCHECK_URL"],
         "Alert": ["NTFY_TOPIC"],
     }
@@ -126,6 +127,26 @@ def test_the_login_can_do_every_write_the_syncs_do(sync_login: str) -> None:
         assert db.get_settings(["draft.nfl.teams", "ucl.uefa_token_enc"]) == {"draft.nfl.teams": "10"}
     finally:
         db.close()
+
+
+@pytest.mark.db
+def test_the_login_can_send_the_daily_message(sync_login: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fantasy import daily
+    from fantasy.core import database, notify
+
+    monkeypatch.setenv("DATABASE_URL", sync_login)
+    monkeypatch.setenv("NTFY_TOPIC", "a-topic")
+    monkeypatch.setattr(notify, "notify", lambda *_, **__: True)
+    synced, noon = ["fpl", "nfl", "nba"], datetime(2027, 1, 5, 18, tzinfo=UTC)
+    database.engine.cache_clear()
+    database.session_factory.cache_clear()
+    try:
+        assert daily.send(synced, noon) == "daily message: nothing to do"  # it may read each league
+        monkeypatch.setitem(daily.LEAGUES, "fpl", lambda *_: [daily.Line("Something")])
+        assert daily.send(synced, noon) == "daily message: sent, 1 thing to do"
+        assert daily.send(synced, noon) == "daily message: nothing new to do"  # and remember it
+    finally:
+        database.engine().dispose()
 
 
 @pytest.mark.db

@@ -41,6 +41,12 @@ gets one more try a minute later.
 `~/.config/fantasy-dashboard/env` (subscribe to the topic in the ntfy app). The
 home page also flags any league whose data is going stale.
 
+**One message a day** goes to the same topic, and only when there is something to
+do: FPL waivers or a deadline coming up, an NBA pickup or a lineup to fix, the
+Champions League deadline. The first sync after 8:00 that finds something sends
+it. After that only an NBA starter ruled out later is told. `DAILY_MESSAGE=0` in
+the env file stops it; for the cloud sync, a repository variable of that name.
+
 **What the logs say.** No sync prints a league's name or id. On a GitHub
 runner, whose logs are public here, errors show only their type and where they
 happened; at home the journal has the full text (`core/joblog.py`).

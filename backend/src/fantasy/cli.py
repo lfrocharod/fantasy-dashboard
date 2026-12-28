@@ -139,6 +139,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
             failed = [lg for lg in failed if not _sync_league(lg, args)]
         if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here
             _run_isolated("FPL model", _predict_fpl)
+        from fantasy import daily
+
+        _log(daily.send(wanted))
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1
