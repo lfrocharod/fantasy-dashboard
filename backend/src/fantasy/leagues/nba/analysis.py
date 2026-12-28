@@ -292,15 +292,45 @@ def streams(
 # ---- trades -------------------------------------------------------------------------------
 
 
+class SeasonLineups:
+    """A roster's points over `days` counting only the games its best lineup
+    starts each day: a player who'd sit behind better ones adds nothing. A
+    player on IR counts for the chance he's back by then. Rosters one trade
+    apart share most days, so each day's lineups are kept."""
+
+    def __init__(self, days: Sequence[int], games: Games, slots: Sequence[str]) -> None:
+        self.days, self.games, self.slots = days, games, slots
+        self._kept: dict[tuple[int, frozenset[str]], float] = {}
+
+    def points(self, roster: Sequence[NbaPlayer]) -> float:
+        total = 0.0
+        for ahead, d in enumerate(self.days):
+            playing = [p for p in roster if plays(p, d, self.games)]
+            key = (d, frozenset(p.ext_id for p in playing))
+            if key not in self._kept:
+                worth = {p.ext_id: p.durability * game_value(p, ahead) for p in playing}
+                seats, _ = best_lineup(playing, lambda p, w=worth: w[p.ext_id], self.slots)  # type: ignore[misc]
+                self._kept[key] = sum(s.value for s in seats)
+            total += self._kept[key]
+        return total
+
+
+
 @dataclass(slots=True)
 class TradeEval:
-    my_ros: float  # change in your rest-of-season points, roster moves included
+    my_ros: float  # change in your best lineups' points to the season's end, roster moves included
     my_week: float  # change in this matchup's projection
     their_ros: float  # their change, valued on ESPN's projections
     my_playoff_games: int  # change in your players' games in the fantasy playoffs
     roster_moves: list[str]
     warnings: list[str]
     verdict: str
+
+
+# free agents tried for a spot a trade opens, best rest-of-season value first
+TRADE_FILLS = 12
+# swaps per rival tried in your lineups, best on paper first
+TRADE_TRIES = 12
 
 
 def their_value(p: NbaPlayer, days: Iterable[int], games: Games) -> float:
@@ -316,25 +346,31 @@ def evaluate_trade(
     def ros(p: NbaPlayer) -> float:
         return ros_value(p, ros_days, games)
 
+    lineups = SeasonLineups(ros_days, games, slots)
     moves: list[str] = []
-    gain = sum(ros(p) for p in get) - sum(ros(p) for p in give)
     give_ids = {p.ext_id for p in give}
     after = [p for p in roster if p.ext_id not in give_ids] + list(get)
     extra = len(get) - len(give)
     if extra > 0:  # roster's full: cut the weakest players who aren't in the deal
         get_ids = {p.ext_id for p in get}
-        cuts = sorted((p for p in after if p.ext_id not in get_ids and p.droppable),
-                      key=lambda p: (keep_value(p), p.ext_id))[:extra]
-        gain -= sum(ros(p) for p in cuts)
-        cut_ids = {p.ext_id for p in cuts}
-        after = [p for p in after if p.ext_id not in cut_ids]
-        moves += [f"drop {p.name} to make room" for p in cuts]
+        for _ in range(extra):
+            # whoever your lineups miss least; cutting from IR frees no active spot
+            cuts = [p for p in after if p.ext_id not in get_ids and p.droppable and p.slot != "IR"]
+            if not cuts:
+                break
+            cut = min(cuts, key=lambda p: (-lineups.points([q for q in after if q is not p]),
+                                           keep_value(p), p.ext_id))
+            after = [p for p in after if p is not cut]
+            moves.append(f"drop {cut.name} to make room")
     elif extra < 0:  # open spots: fill them from free agency
-        fills = sorted((p for p in free_agents if p.play_prob > 0),
-                       key=lambda p: (-ros(p), p.ext_id))[:-extra]
-        gain += sum(ros(p) for p in fills)
-        after += fills
-        moves += [f"add {p.name} with the open spot" for p in fills]
+        pool = sorted((p for p in free_agents if p.play_prob > 0),
+                      key=lambda p: (-ros(p), p.ext_id))[:TRADE_FILLS - extra]
+        for _ in range(min(-extra, len(pool))):
+            fill = max(pool, key=lambda p: (lineups.points([*after, p]), ros(p)))
+            pool.remove(fill)
+            after.append(fill)
+            moves.append(f"add {fill.name} with the open spot")
+    gain = lineups.points(after) - lineups.points(roster)
 
     week = (plan_days(after, week_days, games, slots).total
             - plan_days(roster, week_days, games, slots).total) if week_days else 0.0
@@ -381,9 +417,10 @@ class TradeIdea:
 
 def trade_ideas(
     mine: Sequence[NbaPlayer], rivals: Mapping[int, Sequence[NbaPlayer]], ros_days: Sequence[int],
-    games: Games, per_rival: int = 2, limit: int = 8,
+    games: Games, slots: Sequence[str], per_rival: int = 2, limit: int = 8,
 ) -> list[TradeIdea]:
-    """One-for-one swaps that add rest-of-season points for you while looking
+    """One-for-one swaps that add points to your lineups for the rest of the
+    season (not just to your roster: see SeasonLineups) while looking
     even (or better) for them on ESPN's projections — the gap between this
     season's form plus the schedule, and the preseason numbers most managers
     trade on. Your two best players stay off the table."""
@@ -392,17 +429,24 @@ def trade_ideas(
 
     core = {p.ext_id for p in sorted(mine, key=lambda p: -ros(p))[:2]}
     offer = [p for p in mine if p.ext_id not in core and p.injury not in OUT_STATUS]
+    lineups = SeasonLineups(ros_days, games, slots)
+    now = lineups.points(mine)
     out = []
     for rid, theirs in rivals.items():
-        ideas = []
+        swaps = []
         for g in offer:
             for t in theirs:
                 if t.injury in OUT_STATUS:
                     continue
-                mine_gain = ros(t) - ros(g)
                 their_gain = their_value(g, ros_days, games) - their_value(t, ros_days, games)
-                if mine_gain >= max(40.0, 0.04 * ros(g)) and their_gain >= -0.02 * their_value(t, ros_days, games):
-                    ideas.append(TradeIdea(rid, g, t, mine_gain, their_gain))
+                if their_gain >= -0.02 * their_value(t, ros_days, games):
+                    swaps.append((ros(t) - ros(g), their_gain, g, t))
+        swaps.sort(key=lambda x: (-x[0], x[3].ext_id, x[2].ext_id))
+        ideas = []
+        for _, their_gain, g, t in swaps[:TRADE_TRIES]:
+            mine_gain = lineups.points([p for p in mine if p.ext_id != g.ext_id] + [t]) - now
+            if mine_gain >= max(40.0, 0.04 * ros(g)):
+                ideas.append(TradeIdea(rid, g, t, mine_gain, their_gain))
         ideas.sort(key=lambda i: (-i.my_gain, i.get.ext_id))
         out += ideas[:per_rival]
     out.sort(key=lambda i: (-i.my_gain, i.rival_id, i.get.ext_id))
