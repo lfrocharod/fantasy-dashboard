@@ -50,6 +50,11 @@ def season_index(season: str) -> int:
     return int(season[:4])
 
 
+def seasons_before(season: str) -> tuple[str, ...]:
+    """Every season with data up to, not including, this one."""
+    return tuple(f"{y}-{str(y + 1)[2:]}" for y in range(season_index(SEASONS[0]), season_index(season)))
+
+
 def download(
     seasons: Iterable[str] = SEASONS,
     *,
