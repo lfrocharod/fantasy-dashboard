@@ -140,6 +140,7 @@ class ModelCheckRow(Schema):
 
     round: int
     n: int
+    shown: float | None  # the number on the pages, a mix of the next two and his season
     ml: float | None
     structural: float | None
     fpl_ep: float | None

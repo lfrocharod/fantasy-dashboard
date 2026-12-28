@@ -8,6 +8,8 @@ until you finish the steps below.**
 Still at home: the Champions League (UEFA's fantasy API times out from cloud
 addresses, checked 2026-10-15), its matchday alerts, and the learned FPL model,
 which is trained there and keeps predicting there whenever the machine is on.
+It predicts six gameweeks at a time, and the FPL sync here keeps using those
+numbers while the machine is off.
 
 ## Switching it on
 

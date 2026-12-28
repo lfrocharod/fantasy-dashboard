@@ -65,7 +65,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
               <th className="hide-sm">Team</th>
               <th>Opp</th>
               <th className="num">xPts</th>
-              <th className="num" title="the learned model's expected points next gameweek (see the backtest report)">ML</th>
+              <th className="num" title="the learned model's expected points next gameweek, part of xPts (see the backtest report)">ML</th>
               <th className="num hide-sm">Range</th>
               <th className="num" title={`sum of projected points over the next ${d.gws.length} gameweeks`}>xPts·{d.gws.length}</th>
               <th className="num hide-sm">Start%</th>
@@ -121,8 +121,8 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
 
       <Legend
         items={[
-          ["xPts / xPts·N", "projected draft points — next gameweek, then the sum over the next N shown"],
-          ["ML", "a second opinion: gradient-boosted trees trained on seven seasons of public FPL data, backtested walk-forward (graded weekly on the Overview)"],
+          ["xPts / xPts·N", "projected draft points, next gameweek and the next N together: the app's own model, the learned one (ML) and his points per gameweek this season. ML counts for half"],
+          ["ML", "gradient-boosted trees trained on seven seasons of public FPL data, backtested walk-forward (graded weekly on the Overview)"],
           ["Range", "~15th–85th percentile next-GW outcome (blank · mean · haul) — wider for boom/bust attackers, tighter for a nailed defender's appearance + DEFCON floor"],
           ["Start%", "modelled chance of starting the next match"],
           ["CS%", "clean-sheet probability (opponent attack vs your team's defence). GKP/DEF worth 4, MID 1"],

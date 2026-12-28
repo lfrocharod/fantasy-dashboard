@@ -252,8 +252,10 @@ def test_model_predictions_are_graded_and_reported(client, demo_db: str) -> None
             db.put_predictions("fpl", rnd, "ml", {e: 3.0 for e in ids})
             db.put_predictions("fpl", rnd, "structural", {e: 5.0 for e in ids})
             db.put_predictions("fpl", rnd, "fpl_ep", {e: 1.0 for e in ids})
+            db.put_predictions("fpl", rnd, "shown", {e: 2.5 for e in ids})
+        assert db.predictions("fpl", "ml", 4) == {4: {e: 3.0 for e in ids}}
         assert db.ungraded_rounds("fpl", 5) == [3, 4]
-        assert db.grade_predictions("fpl", 3, {e: 2.0 for e in ids}) == 90
+        assert db.grade_predictions("fpl", 3, {e: 2.0 for e in ids}) == 120
         db.grade_predictions("fpl", 4, {e: 4.0 for e in ids[:10]})  # the rest scored nothing
         assert db.ungraded_rounds("fpl", 5) == []
         # a graded round never changes again
@@ -262,7 +264,7 @@ def test_model_predictions_are_graded_and_reported(client, demo_db: str) -> None
         check = client.get("/api/fpl/overview").json()["modelCheck"]
         assert [r["round"] for r in check] == [4, 3]
         gw3 = check[1]
-        assert gw3 == {"round": 3, "n": 30, "ml": 1.0, "structural": 3.0, "fplEp": 1.0}
+        assert gw3 == {"round": 3, "n": 30, "shown": 0.5, "ml": 1.0, "structural": 3.0, "fplEp": 1.0}
 
         current = client.get("/api/fpl/overview").json()["nextGw"]
         db.put_predictions("fpl", current, "ml", {ids[0]: 7.5})

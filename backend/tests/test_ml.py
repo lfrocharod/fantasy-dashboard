@@ -146,7 +146,7 @@ def test_season_rows_cover_every_player_and_split_doubles() -> None:
     from fantasy.ml import serve
 
     boot, fixtures, lives, market = _live_payloads()
-    rows = serve.season_rows(boot, fixtures, lives, market, "2026-27", 3)
+    rows = serve.season_rows(boot, fixtures, lives, market, "2026-27", [3])
     # 16 players: GW1 one fixture each, GW2 two for teams 1/2, GW3 one each
     assert len(rows) == 16 + (8 * 2 + 8) + 16
     fwd = rows[(rows["code"] == 13) & (rows["gw"] == 2)]
@@ -158,15 +158,38 @@ def test_season_rows_cover_every_player_and_split_doubles() -> None:
     assert (rows.loc[rows["gw"] < 3, "value"] == 55.0).all()  # start price → value_change
 
 
-def test_predict_next_is_keyed_by_draft_id() -> None:
+def test_predictions_reach_ahead_and_are_keyed_by_draft_id() -> None:
     from fantasy.ml import serve
 
     boot, fixtures, lives, market = _live_payloads()
+    # gameweek 4: a double for clubs 1 and 2, nothing for club 4
+    fixtures += [{**fixtures[-1], "id": 8, "event": 4, "team_h": 1, "team_a": 2},
+                 {**fixtures[-1], "id": 9, "event": 4, "team_h": 2, "team_a": 1},
+                 {**fixtures[-1], "id": 10, "event": 4, "team_h": 3, "team_a": 9}]
     art = M.Artifact(estimator=M.fit(F.build(_league(gws=12))), features=list(F.FEATURES),
                      seasons=["2023-24", "2024-25"], trained_rows=0)
-    preds = serve.predict_next(art, boot, fixtures, lives, market, 3, last_season=None)
-    assert set(preds) == {str(e["id"]) for e in boot["elements"]}
-    assert all(np.isfinite(v) for v in preds.values())
+    preds = serve.predict_ahead(art, boot, fixtures, lives, market, 3, last_season=None)
+    everyone = {str(e["id"]) for e in boot["elements"]}
+    assert set(preds) == {3, 4} and set(preds[3]) == everyone
+    assert set(preds[4]) == {e for e in everyone if e[1] != "4"}
+    assert all(np.isfinite(v) for gw in preds.values() for v in gw.values())
+
+
+def test_the_gameweeks_ahead_keep_the_form_and_change_the_fixture() -> None:
+    fx = _league()
+    # what the season looks like before gameweek 5: nothing after it is known
+    unknown = (fx["season"] == "2024-25") & (fx["gw"] >= 5)
+    fx.loc[unknown, [*STATS, "team_goals", "opp_goals"]] = np.nan
+    df = F.build(fx)
+    upcoming = df[(df["season"] == "2024-25") & (df["gw"] >= 5)]
+    rows = F.ahead(upcoming).set_index(["code", "gw"])
+    now = upcoming[upcoming["gw"] == 5].set_index("code")
+    form = [f for f in F.FEATURES if f not in F.FIXTURE]
+    for gw in (5, 6, 8):
+        got = rows.xs(gw, level="gw")
+        pd.testing.assert_frame_equal(got[form], now.loc[got.index, form], check_dtype=False)
+        theirs = upcoming[upcoming["gw"] == gw].set_index("code").loc[got.index]
+        pd.testing.assert_series_equal(got["opp_att"], theirs["opp_att"])
 
 
 def test_fpl_ep_comes_from_the_classic_game_by_player_code() -> None:

@@ -121,12 +121,12 @@ def _formation_ok(c: dict[str, int]) -> bool:
 
 
 def gw_projections(session: Session, gw: int) -> dict[str, float]:
-    """The board's projections for gameweek `gw`, as stored before its
-    deadline: once a gameweek is under way the board projects the next one."""
+    """The numbers shown for gameweek `gw`, as stored before its deadline: once
+    a gameweek is under way the board projects the next one."""
     return dict(session.execute(
         select(M.ModelPrediction.ext_id, M.ModelPrediction.predicted).where(
             M.ModelPrediction.sport == "fpl", M.ModelPrediction.round == gw,
-            M.ModelPrediction.model == "structural",
+            M.ModelPrediction.model == "shown",
         )
     ).tuples().all())
 
@@ -319,8 +319,8 @@ def model_check(session: Session, rounds: int = 6) -> list[S.ModelCheckRow]:
         row[model] = round(float(mae), 2)
         row["n"] = max(row["n"], int(n))
     return [
-        S.ModelCheckRow(round=r["round"], n=r["n"], ml=r.get("ml"), structural=r.get("structural"),
-                        fpl_ep=r.get("fpl_ep"))
+        S.ModelCheckRow(round=r["round"], n=r["n"], shown=r.get("shown"), ml=r.get("ml"),
+                        structural=r.get("structural"), fpl_ep=r.get("fpl_ep"))
         for r in list(by_round.values())[:rounds]
     ]
 
