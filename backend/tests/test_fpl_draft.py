@@ -265,6 +265,30 @@ def test_a_classic_leagues_gameweek_ends_on_fpls_own_flag() -> None:
     assert [(p["element"], p["starter"]) for p in live["lineup"]] == [(1, True), (2, False)]
 
 
+def test_a_match_is_over_at_the_final_whistle_not_when_the_bonus_is_in() -> None:
+    from fantasy.leagues.draft.sync import _fpl_live_score
+    from fantasy.leagues.fpl.board import match_over
+
+    over = {"id": 1, "team_h": 1, "team_a": 2, "finished": False, "finished_provisional": True}
+    later = {"id": 2, "team_h": 3, "team_a": 1, "finished": False, "finished_provisional": False}
+    his = {"explain": [[[], 1]]}
+    assert match_over(his, [over]) and not match_over({"explain": []}, [over])
+    assert not match_over(his, [over, later])  # his club plays again this gameweek
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"fixtures": [over, {**later, "team_a": 4}], "elements": {
+            "1": {"stats": {"total_points": 6, "minutes": 90}, "explain": [[[], 1]]},
+            "2": {"stats": {"total_points": 0, "minutes": 0}, "explain": [[[], 1]]},
+            "3": {"stats": {"total_points": 0, "minutes": 0}, "explain": [[[], 2]]},
+        }})
+
+    lineup = [{"element": i, "slot": i, "starter": True, "source": "event/6"} for i in (1, 2, 3)]
+    with _mock_client(handler) as c:
+        live = _fpl_live_score(c, 6, lineup, {}, "900")
+    assert live is not None and live["state"] == "live"
+    assert live["elements"] == {"1": [6, 90, 1], "2": [0, 0, 1], "3": [0, 0, 0]}
+
+
 def test_only_a_gameweeks_own_lineup_is_kept_between_syncs() -> None:
     from fantasy.leagues.draft.sync import _kept_lineup
 

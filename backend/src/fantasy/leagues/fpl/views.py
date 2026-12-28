@@ -165,12 +165,14 @@ def live_view(live: dict[str, Any], b: Board,
         p = b.by_id.get(ext_id)
         if p is None:
             continue
-        pts, mins = (elements.get(ext_id) or [0, 0])[:2]
+        # older documents don't say whether his match is over
+        pts, mins, over = [*(elements.get(ext_id) or [0, 0]), 0][:3]
+        done = finished or bool(over)
         fallback = (gw_proj[ext_id] if gw_proj and ext_id in gw_proj
                     else p.gws[0].xpts if p.gws else p.proj)
         rows.append(Row(
             p=p, pts=int(pts), mins=int(mins), slot=slot, starter=starter,
-            dnp=finished and mins == 0, proj=float(pts) if mins > 0 or finished else fallback,
+            dnp=done and mins == 0, proj=float(pts) if mins > 0 or done else fallback,
             role="start" if starter else "bench",
         ))
     by_id = {r.p.ext_id: r for r in rows}
@@ -182,25 +184,24 @@ def live_view(live: dict[str, Any], b: Board,
         counts[r.p.pos] = counts.get(r.p.pos, 0) + 1
     subs: list[S.LiveSubstitution] = []
     used: set[str] = set()
-    if finished:
-        for st in (r for r in starters if r.dnp):
-            for bn in bench:
-                if bn.p.ext_id in used or bn.dnp:
-                    continue
-                if (st.p.pos == "GKP") != (bn.p.pos == "GKP"):
-                    continue
-                trial = dict(counts)
-                trial[st.p.pos] = trial.get(st.p.pos, 0) - 1
-                trial[bn.p.pos] = trial.get(bn.p.pos, 0) + 1
-                if not _formation_ok(trial):
-                    continue
-                counts = trial
-                xi.remove(st.p.ext_id)
-                xi.append(bn.p.ext_id)
-                used.add(bn.p.ext_id)
-                st.role, bn.role = "auto-out", "auto-in"
-                subs.append(S.LiveSubstitution(out=st.p.name, in_=bn.p.name))
-                break
+    for st in (r for r in starters if r.dnp):
+        for bn in bench:
+            if bn.p.ext_id in used or bn.dnp:
+                continue
+            if (st.p.pos == "GKP") != (bn.p.pos == "GKP"):
+                continue
+            trial = dict(counts)
+            trial[st.p.pos] = trial.get(st.p.pos, 0) - 1
+            trial[bn.p.pos] = trial.get(bn.p.pos, 0) + 1
+            if not _formation_ok(trial):
+                continue
+            counts = trial
+            xi.remove(st.p.ext_id)
+            xi.append(bn.p.ext_id)
+            used.add(bn.p.ext_id)
+            st.role, bn.role = "auto-out", "auto-in"
+            subs.append(S.LiveSubstitution(out=st.p.name, in_=bn.p.name))
+            break
     projected = sum(by_id[i].proj for i in xi)
     rank = {"auto-out": 2}
     ordered = sorted(
@@ -219,7 +220,7 @@ def live_view(live: dict[str, Any], b: Board,
         played=int(live.get("played") or 0),
         starters=int(live.get("starters") or 0),
         projected_finish=projected,
-        not_played=[r.p.name for r in starters if r.mins == 0 and not finished],
+        not_played=[r.p.name for r in starters if r.mins == 0 and not r.dnp],
         auto_subs=subs,
         rows=[
             S.LivePlayerRow(player=out(r.p), points=r.pts, minutes=r.mins, starter=r.starter,

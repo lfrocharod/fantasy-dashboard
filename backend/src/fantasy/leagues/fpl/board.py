@@ -84,18 +84,36 @@ def _day(iso: str | None) -> date | None:
     return date.fromisoformat(iso[:10]) if iso else None
 
 
-def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, dict[int, int]]:  # pragma: no cover - network
-    """{element_id: {gw: minutes}} over the last up-to-`n` completed GWs."""
+def match_over(element: dict, fixtures: list[dict]) -> bool:
+    """Whether a player's gameweek is over: every match his club has in it has
+    ended. `element` and `fixtures` are from the gameweek's live feed. FPL's
+    `finished` waits for the bonus points, often a day; `finished_provisional`
+    is the final whistle. False when the feed names no match for him."""
+    his = {m[1] for m in element.get("explain") or []}
+    clubs = {t for f in fixtures if f["id"] in his for t in (f["team_h"], f["team_a"])}
+    return bool(clubs) and all(
+        f.get("finished") or f.get("finished_provisional")
+        for f in fixtures if clubs & {f["team_h"], f["team_a"]}
+    )
+
+
+def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, dict[int, int]]:
+    """{element_id: {gw: minutes}} over the last up-to-`n` GWs. In a gameweek
+    still being played, the feed has 0 minutes for everyone whose match is to
+    come: those are left out, not counted as a game on the bench."""
     out: dict[int, dict[int, int]] = {}
     for gw in range(max(1, upto_gw - n), upto_gw):
         try:
             r = client.get(f"{_DRAFT}/event/{gw}/live")
             r.raise_for_status()
-            els = r.json().get("elements", {})
+            data = r.json()
         except Exception:  # noqa: BLE001,S112
             continue
+        els, fixtures = data.get("elements", {}), data.get("fixtures") or []
         items = els.items() if isinstance(els, dict) else ((str(e.get("id")), e) for e in els)
         for eid, e in items:
+            if fixtures and "explain" in (e or {}) and not match_over(e, fixtures):
+                continue
             m = ((e or {}).get("stats") or {}).get("minutes", 0)
             out.setdefault(int(eid), {})[gw] = int(m or 0)
     return out
@@ -558,7 +576,17 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         int(e["id"]): d for e in data.get("events", {}).get("data") or []
         if int(e["id"]) < next_gw and (d := _day(e.get("deadline_time")))
     }
-    missed = {el["id"]: AV.missed_gws(el, deadlines, rec.get(el["id"], {})) for el in data["elements"]}
+    # whose match in the current gameweek is still to come: he's judged on the
+    # gameweeks before it
+    waiting = {el["id"] for el in data["elements"]
+               if cur_gw < next_gw and cur_gw not in rec.get(el["id"], {})}
+    missed = {
+        el["id"]: AV.missed_gws(
+            el, {gw: d for gw, d in deadlines.items() if gw != cur_gw or el["id"] not in waiting},
+            rec.get(el["id"], {}),
+        )
+        for el in data["elements"]
+    }
     chances = {
         el["id"]: AV.play_chances(
             el, _avail(el, False), [(gw == next_gw, f["day"] or today) for gw, f in matches[el["team"]]],
@@ -577,7 +605,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         # his role is judged on the gameweeks he was there for
         out_gws = missed[el["id"]]
         r_mins = [m for gw, m in sorted(rec.get(el["id"], {}).items()) if gw not in out_gws]
-        seen = max(1, games - len(out_gws))
+        seen = max(1, games - len(out_gws) - (el["id"] in waiting))
         siblings = depth.get((el["team"], el["element_type"]), [])
         ovr = _override_for(el)
         wm = _w_model(pos, mins_seen)
