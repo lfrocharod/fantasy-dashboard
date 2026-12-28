@@ -1266,14 +1266,10 @@ export interface components {
             awayGoals: number | null;
             /** Awayteam */
             awayTeam: string;
-            /** Awayxg */
-            awayXg: number;
             /** Homegoals */
             homeGoals: number | null;
             /** Hometeam */
             homeTeam: string;
-            /** Homexg */
-            homeXg: number;
             /** Kickoff */
             kickoff: string | null;
             /** Matchid */
@@ -1300,16 +1296,6 @@ export interface components {
             cells: components["schemas"]["GwCell"][];
             /** Mean */
             mean: number;
-            player: components["schemas"]["FplPlayer"];
-        };
-        /** FplEffectiveOwnership */
-        FplEffectiveOwnership: {
-            /** Mine */
-            mine: boolean;
-            /** Owners */
-            owners: number;
-            /** Pct */
-            pct: number;
             player: components["schemas"]["FplPlayer"];
         };
         /** FplFixturesResponse */
@@ -1392,11 +1378,6 @@ export interface components {
             bestXiTotals: number[];
             /** Gws */
             gws: number[];
-            /**
-             * Horizon
-             * @enum {string}
-             */
-            horizon: "short" | "medium" | "season";
             /** Squad */
             squad: components["schemas"]["FplPlayer"][];
             /** Stash */
@@ -1405,8 +1386,6 @@ export interface components {
             targets: {
                 [key: string]: components["schemas"]["FplPlayer"][];
             };
-            /** Upgrades */
-            upgrades: components["schemas"]["Upgrade"][];
             waivers: components["schemas"]["WaiverPlan"];
         };
         /** FplOverview */
@@ -1538,10 +1517,6 @@ export interface components {
         FplRivalsResponse: {
             /** Claims */
             claims: components["schemas"]["ClaimPrediction"][];
-            /** Effectiveownership */
-            effectiveOwnership: components["schemas"]["FplEffectiveOwnership"][];
-            /** Leaguesize */
-            leagueSize: number;
             /** Managers */
             managers: components["schemas"]["Manager"][];
             /** Myproj */
@@ -3480,14 +3455,10 @@ export interface components {
         };
         /** PlayerRow */
         PlayerRow: {
-            /** Avgrating */
-            avgRating: number | null;
             /** Components */
             components: {
                 [key: string]: unknown;
             } | null;
-            /** Comps */
-            comps: string | null;
             /** Confirmed */
             confirmed: ("start" | "bench") | null;
             /** Expminutes */
@@ -3496,8 +3467,6 @@ export interface components {
             hotScore: number | null;
             /** Leveragerole */
             leverageRole: string | null;
-            /** Matches14D */
-            matches14D: number | null;
             /** Name */
             name: string;
             /** Npxg90 */
@@ -3724,16 +3693,12 @@ export interface components {
         };
         /** SquadTableRow */
         SquadTableRow: {
-            /** Avgrating */
-            avgRating: number | null;
             /** Benchorder */
             benchOrder: number;
             /** Components */
             components: {
                 [key: string]: unknown;
             } | null;
-            /** Comps */
-            comps: string | null;
             /** Confirmed */
             confirmed: ("start" | "bench") | null;
             /** Expminutes */
@@ -3748,8 +3713,6 @@ export interface components {
             isVice: boolean;
             /** Leveragerole */
             leverageRole: string | null;
-            /** Matches14D */
-            matches14D: number | null;
             /** Name */
             name: string;
             /** Npxg90 */
@@ -4118,7 +4081,6 @@ export interface components {
             modelParams: string;
             /** Tokensavedat */
             tokenSavedAt: string | null;
-            xgCoverage: components["schemas"]["XgCoverage"] | null;
         };
         /** UclSettingsUpdate */
         UclSettingsUpdate: {
@@ -4163,15 +4125,6 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["TeamDossier"][];
         };
-        /** Upgrade */
-        Upgrade: {
-            /** Gain */
-            gain: number;
-            in: components["schemas"]["FplPlayer"];
-            out: components["schemas"]["FplPlayer"];
-            /** Outvalue */
-            outValue: number;
-        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -4206,6 +4159,7 @@ export interface components {
             deadline: string | null;
             /** Gw */
             gw: number | null;
+            later: components["schemas"]["WaiverClaim"] | null;
             /**
              * Managers
              * @default 0
@@ -4224,64 +4178,6 @@ export interface components {
             opp: string;
             /** Week */
             week: number;
-        };
-        /** XgCoverage */
-        XgCoverage: {
-            /**
-             * Byreason
-             * @default {}
-             */
-            byReason: {
-                [key: string]: number;
-            };
-            /**
-             * Generatedat
-             * @default
-             */
-            generatedAt: string;
-            /**
-             * Matched
-             * @default 0
-             */
-            matched: number;
-            /**
-             * Notablemissing
-             * @default []
-             */
-            notableMissing: components["schemas"]["XgMiss"][];
-            /**
-             * Source
-             * @default
-             */
-            source: string;
-            /**
-             * Topmissing
-             * @default []
-             */
-            topMissing: components["schemas"]["XgMiss"][];
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-            /**
-             * Unmatched
-             * @default 0
-             */
-            unmatched: number;
-        };
-        /** XgMiss */
-        XgMiss: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Price */
-            price: number;
-            /** Reason */
-            reason: string;
-            /** Team */
-            team: string;
         };
     };
     responses: never;
@@ -4511,9 +4407,7 @@ export interface operations {
     };
     fpl_optimizer: {
         parameters: {
-            query?: {
-                horizon?: "short" | "medium" | "season";
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: {

@@ -89,6 +89,20 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - GitHub tries to sync three times an hour, because it drops some scheduled runs.
   The home machine also syncs FPL, NFL or NBA when its data is more than two
   hours old.
+- **FPL:** the waiver plan also names a swap that adds little next gameweek and a
+  lot over six. "Weak starters", a second list with other numbers for the same
+  swaps, is gone.
+- Team watch opens one club at a time. On a phone it was up to 43 screens long.
+- **NFL:** the draft board's tab shows from mid-July to mid-September. The league's
+  setup is on the overview all year.
+- Settings keeps the model's parameters under "Advanced".
+
+### Removed
+- **FPL:** effective ownership. In a draft only one manager can own a player, so
+  everyone showed the same percentage.
+- **UCL:** two expected-goals columns that were always 0, the match ratings and
+  the list of players without data. The last two came from Sofascore, which has
+  refused the app since October; its reader is gone too.
 
 ## [2.1.5] — 2026-10-15
 

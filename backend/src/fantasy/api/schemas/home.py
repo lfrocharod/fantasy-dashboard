@@ -7,7 +7,6 @@ from typing import Literal
 from pydantic import Field
 
 from fantasy.api.schemas.common import Schema
-from fantasy.api.schemas.ucl import XgCoverage
 
 LeagueTag = Literal["UCL", "FPL", "NFL", "NBA"]
 
@@ -133,7 +132,6 @@ class UclSettings(Schema):
     token_saved_at: str | None
     has_token: bool
     model_params: str
-    xg_coverage: XgCoverage | None
 
 
 class UclSettingsUpdate(Schema):

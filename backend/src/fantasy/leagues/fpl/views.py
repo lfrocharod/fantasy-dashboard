@@ -396,25 +396,29 @@ def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
 
 
 def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
-    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
-              for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
+    def claim(c: A.Claim) -> S.WaiverClaim:
+        return S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
+
+    plan = A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else []
+    later = A.for_later(b.my_squad, free, plan) if len(b.my_squad) >= 11 else None
+    claims = [claim(c) for c in plan]
     doc = waiver_times(session, b)
     if not doc:
-        return S.WaiverPlan(claims=claims)
+        return S.WaiverPlan(claims=claims, later=claim(later) if later else None)
     order = doc["order"]
     return S.WaiverPlan(
         gw=doc["gw"], closes_at=doc["waivers_at"], deadline=doc["deadline"], managers=len(order),
-        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims)
+        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims,
+        later=claim(later) if later else None)
 
 
-def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
+def optimizer_page(session: Session) -> S.FplOptimizerResponse:
     b = load_board(session)
     squad = b.my_squad
     mine = {p.ext_id for p in squad}
     gws = b.gws
     lineup = A.best_xi(squad) if len(squad) >= 11 else None
     free = [p for p in b.players if p.available and p.ext_id not in mine]
-    upgrades = A.weak_spots(lineup.xi, free, horizon) if lineup else []
     per_gw = [
         float(sum(p.gw_xpts(i) for p in A.best_xi(squad, A._gw_score(i)).xi))
         for i in range(len(gws))
@@ -424,18 +428,12 @@ def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
         pool = [p for p in free if pos == "ALL" or p.pos == pos]
         targets[pos] = outs(A.sort_players(pool, "proj")[:30])
     return S.FplOptimizerResponse(
-        horizon=horizon,  # type: ignore[arg-type]
         gws=gws,
         squad=outs(sorted(squad, key=lambda p: (POS_ORDER.index(p.pos) if p.pos in POS_ORDER else 9,
                                                 -p.horizon))),
         best_xi_totals=per_gw,
         best_xi_horizon=A.squad_horizon(squad, range(len(gws))) if lineup else 0.0,
         targets=targets,
-        upgrades=[
-            S.Upgrade(out=out(u.out), in_=out(u.in_), gain=u.gain,
-                      out_value=A.value_for(u.out, horizon))
-            for u in upgrades
-        ],
         waivers=waiver_plan(session, b, free),
         stash=outs(A.stash_candidates(b.players, mine)),
     )
@@ -462,20 +460,6 @@ def rivals_page(session: Session) -> S.FplRivalsResponse:
     me = next((m for m in managers if m.is_mine), None)
     mine = {p.ext_id for p in me.players} if me else set()
 
-    eff: list[S.FplEffectiveOwnership] = []
-    if len(managers) >= 2:
-        count: dict[str, tuple[FplPlayer, int]] = {}
-        for mg in managers:
-            for p in mg.players:
-                prev = count.get(p.ext_id)
-                count[p.ext_id] = (p, (prev[1] if prev else 0) + 1)
-        ranked = sorted(count.values(), key=lambda t: -t[0].ros)[:30]
-        eff = [
-            S.FplEffectiveOwnership(player=out(p), owners=n, pct=js_round(100 * n / len(managers)),
-                                 mine=p.ext_id in mine)
-            for p, n in ranked
-        ]
-
     def proj(m: A.Manager) -> float:
         return sum(_next_gw_points(p) for p in A.best_xi(m.players, _next_gw_points).xi)
 
@@ -500,9 +484,7 @@ def rivals_page(session: Session) -> S.FplRivalsResponse:
                               weak_starter=c.weak_starter, target=out(c.target), gain=c.gain)
             for c in claims
         ],
-        effective_ownership=eff,
         managers=[_manager_out(m) for m in managers],
-        league_size=len(managers),
     )
 
 

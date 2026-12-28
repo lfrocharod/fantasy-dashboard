@@ -70,7 +70,6 @@ def test_a_star_only_makes_room_for_someone_who_scores_more_a_game() -> None:
         squad = [star if p.name == "MID0" else replace(p, ros=500) for p in SQUAD]
         new = _player("New", "MID", 7, ppg=4.3)
         found = [c.out.name for c in A.waiver_plan(squad, [new])]
-        assert [u.out.name for u in A.weak_spots([star], [new], "short")] == found
         return found == ["Star"]
 
     assert drops(3.2)
@@ -82,6 +81,18 @@ def test_a_claim_that_only_helps_if_the_first_fails_is_a_backup() -> None:
     plan = _plan(_player("Keeper A", "GKP", 7), _player("Keeper B", "GKP", 6))
     assert [(name, backup) for name, _, backup in plan] == [("Keeper A", False), ("Keeper B", True)]
     assert plan[0][1] == plan[1][1]  # both drop the same keeper, so only one can go through
+
+
+def test_a_swap_that_pays_off_later_is_named_apart_from_the_claims() -> None:
+    def later(*free: FplPlayer) -> tuple[str, str] | None:
+        c = A.for_later(SQUAD, free, A.waiver_plan(SQUAD, free))
+        return (c.in_.name, c.out.name) if c else None
+
+    runs_well = _player("Good run", "FWD", 2, later=7, season=150)
+    assert _plan(runs_well) == []
+    assert later(runs_well, _player("Now", "MID", 6, later=1)) == ("Good run", "FWD0")
+    assert later(_player("Both", "FWD", 8, season=150)) is None  # the plan has him already
+    assert later(_player("Barely", "FWD", 2, later=2.5, season=150)) is None
 
 
 def test_nobody_is_claimed_or_dropped_for_nothing() -> None:

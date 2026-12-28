@@ -39,8 +39,6 @@ class Docs:
     UCL_LIVE_RIVALS = "ucl.live_rivals"
     # xPts model calibration vs actual matchday points.
     UCL_CALIBRATION = "ucl.calibration"
-    # xG name-match coverage from the last run (which players got a stat row).
-    UCL_XG_COVERAGE = "ucl.xg_coverage"
     # FPL Draft live gameweek (points banked, H2H score), while a GW is on.
     FPL_LIVE = "fpl.live"
     # FPL Draft waivers: who picks when, and until when claims count.
@@ -61,12 +59,7 @@ class Env:
     source_leagues: str
     fbref_season: str | None
     skip_sources: bool
-    # "understat" (big-five domestic leagues, default) | "sofascore" (all
-    # competitions; refuses this app since 2026-10) | "both"
-    recent_form_source: str
-    recent_form_lookback: int
-    # only fetch per-match form for players at/above this price (trims cheap fodder)
-    recent_form_min_price: float
+    recent_form_lookback: int  # matches a player's recent form covers
 
     @classmethod
     def load(cls, *, require_db: bool = True) -> Env:
@@ -96,14 +89,7 @@ class Env:
             ) or "",
             fbref_season=env("FBREF_SEASON", _season),
             skip_sources=(env("SKIP_SOURCES") or "").lower() in ("1", "true", "yes"),
-            # Recent form is the last-N matches OVERALL (CL + domestic + cups),
-            # which only Sofascore carries; it's slow-paced + circuit-broken +
-            # incrementally cached so it covers all clubs without a hard block.
-            # "both" adds Understat domestic logs as a big-5 depth layer;
-            # "understat_only" is the offline/debug fallback.
-            recent_form_source=(env("RECENT_FORM_SOURCE", "understat") or "understat").lower(),
             recent_form_lookback=int(env("RECENT_FORM_LOOKBACK", "5") or 5),
-            recent_form_min_price=float(env("RECENT_FORM_MIN_PRICE", "4.5") or 4.5),
         )
 
 

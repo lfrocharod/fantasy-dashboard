@@ -204,13 +204,6 @@ class FplTeamsResponse(Schema):
 # ---- optimizer -------------------------------------------------------------------------
 
 
-class Upgrade(Schema):
-    out: FplPlayer
-    in_: FplPlayer = Field(alias="in")
-    gain: float
-    out_value: float  # the dropped player's value over the window
-
-
 class WaiverClaim(Schema):
     in_: FplPlayer = Field(alias="in")
     out: FplPlayer
@@ -226,16 +219,15 @@ class WaiverPlan(Schema):
     place: int | None = None  # yours in the order, 1 = first
     managers: int = 0
     claims: list[WaiverClaim]
+    later: WaiverClaim | None = None  # adds little next gameweek and a lot over all of them
 
 
 class FplOptimizerResponse(Schema):
-    horizon: Horizon
     gws: list[int]
     squad: list[FplPlayer]  # by position, then 6-GW total
     best_xi_totals: list[float]  # best legal XI total per GW
     best_xi_horizon: float
     targets: dict[str, list[FplPlayer]]  # top free agents by 6-GW total: ALL / GKP / DEF / MID / FWD
-    upgrades: list[Upgrade]
     waivers: WaiverPlan
     stash: list[FplPlayer]
 
@@ -268,20 +260,11 @@ class ClaimPrediction(Schema):
     gain: int
 
 
-class FplEffectiveOwnership(Schema):
-    player: FplPlayer
-    owners: int
-    pct: int
-    mine: bool
-
-
 class FplRivalsResponse(Schema):
     my_proj: float
     rivals: list[RivalProjection]
     claims: list[ClaimPrediction]
-    effective_ownership: list[FplEffectiveOwnership]
     managers: list[Manager]
-    league_size: int
 
 
 # ---- standings ------------------------------------------------------------------------

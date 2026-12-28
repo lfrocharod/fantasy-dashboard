@@ -1,7 +1,7 @@
 import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
-import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
+import { EmptyState, Fold, Legend, PosBadge, QueryView } from "@/shared/ui";
 import { duties, News, startPct } from "./common";
 
 export default function FplTeamsPage() {
@@ -14,24 +14,39 @@ export default function FplTeamsPage() {
   );
 }
 
+function GwChip({ c }: { c: Api["ClubDossier"]["fixtures"][number] }) {
+  return (
+    <span className="rounded px-2 py-1 text-xs" style={{ background: c.fdr ? FDR_BG[c.fdr] : undefined }}>
+      GW{c.gw} {c.home == null ? "" : c.home ? "v" : "@"} {c.opp}
+    </span>
+  );
+}
+
 const names = (ps: Api["FplPlayer"][] | undefined) => (ps ?? []).map((p) => p.name).join(", ");
 
 function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
   if (clubs.length === 0) return <EmptyState title="No clubs yet" hint="Waiting for the first FPL sync." />;
   return (
-    <>
+    <div className="space-y-2">
       <p className="text-sm text-[var(--muted)]">
-        One card per Premier League club, easiest fixture run first: the probable XI (by modelled start-probability),
+        Tap a club to open its card. Easiest fixture run first: the probable XI (by modelled start-probability),
         set-piece takers, injury doubts, and the highest-value players. Read it to make your own calls.
       </p>
       {clubs.map((d) => (
-        <Section key={d.team} title={d.team} right={<span className="text-xs text-[var(--muted)]">avg FDR {fmt(d.avgFdr, 1)}</span>}>
-          <div className="card space-y-3 p-3">
+        <Fold
+          key={d.team}
+          title={d.team}
+          right={
+            <>
+              <span className="text-xs text-[var(--muted)]">avg FDR {fmt(d.avgFdr, 1)}</span>
+              {d.fixtures[0] && <GwChip c={d.fixtures[0]} />}
+            </>
+          }
+        >
+          <>
             <div className="flex flex-wrap gap-1">
               {d.fixtures.map((c) => (
-                <span key={c.gw} className="rounded px-2 py-1 text-xs" style={{ background: c.fdr ? FDR_BG[c.fdr] : undefined }}>
-                  GW{c.gw} {c.home == null ? "" : c.home ? "v" : "@"} {c.opp}
-                </span>
+                <GwChip key={c.gw} c={c} />
               ))}
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -91,8 +106,8 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
                 {d.bench.map((p) => `${p.name} (${p.pos}${p.pStart ? `, ${Math.round(p.pStart * 100)}%` : ""})`).join(", ")}
               </div>
             )}
-          </div>
-        </Section>
+          </>
+        </Fold>
       ))}
       <Legend
         items={[
@@ -101,6 +116,6 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
           ["PK / FK / CK", "first in line for penalties, free kicks and corners, going by FPL's own list"],
         ]}
       />
-    </>
+    </div>
   );
 }

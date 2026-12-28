@@ -32,8 +32,8 @@ def fixtures(session: DB) -> S.FplFixturesResponse:
 
 
 @router.get("/optimizer", response_model=S.FplOptimizerResponse)
-def optimizer(session: DB, horizon: S.Horizon = "medium") -> S.FplOptimizerResponse:
-    return V.optimizer_page(session, horizon)
+def optimizer(session: DB) -> S.FplOptimizerResponse:
+    return V.optimizer_page(session)
 
 
 @router.get("/rivals", response_model=S.FplRivalsResponse)
