@@ -225,6 +225,11 @@ def test_two_syncs_of_a_league_never_overlap(sync_login: str, monkeypatch: pytes
                 assert held is True  # another league isn't held up
         with db.sync_lock("fpl", wait=1) as held:
             assert held is True  # let go afterwards
+        with monkeypatch.context() as m:
+            m.setattr("fantasy.core.db.LOCK_LASTS", "1s")
+            with db.sync_lock("fpl"):  # a run that was cut off: nobody closes this connection
+                with db.sync_lock("fpl", wait=5) as held:
+                    assert held is True
         cli._sync_draft("fpl", args)
         assert synced == ["fpl"]  # old, and nobody else at it
         age(0)  # the other sync finished while this one waited

@@ -111,6 +111,7 @@ class Freshness(Schema):
     stale: bool
     note: str | None = None  # a source behind some of the numbers that has gone quiet
     season: Literal["active", "wrapup", "paused", "next"] = "active"  # see fantasy/season.py
+    by_hand: bool = False  # paused in Settings, not by the season's end
     result: str | None = None  # how a finished season ended for you
 
 
@@ -178,6 +179,7 @@ class DraftConfigUpdate(Schema):
 
 
 class SeasonStart(Schema):
+    action: Literal["start", "pause", "resume"] = "start"
     sport: LeagueSport
     league_id: str = ""  # FPL: next season's league and team have new ids
     entry_id: str = ""

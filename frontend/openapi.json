@@ -2667,6 +2667,11 @@
       "Freshness": {
         "description": "When each league's data last landed \u2014 the home runner going quiet shows\nup here before it costs a deadline.",
         "properties": {
+          "byHand": {
+            "default": false,
+            "title": "Byhand",
+            "type": "boolean"
+          },
           "league": {
             "enum": [
               "UCL",
@@ -2732,6 +2737,7 @@
           "stale",
           "note",
           "season",
+          "byHand",
           "result"
         ],
         "title": "Freshness",
@@ -8463,6 +8469,16 @@
       },
       "SeasonStart": {
         "properties": {
+          "action": {
+            "default": "start",
+            "enum": [
+              "start",
+              "pause",
+              "resume"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
           "entryId": {
             "default": "",
             "title": "Entryid",
@@ -12528,7 +12544,7 @@
     },
     "/api/settings/season": {
       "post": {
-        "description": "Begin a league's next season. Last season's rows are kept apart, not deleted.",
+        "description": "Pause a league, go on with its season, or begin the next one. Last season's\nrows are kept apart, not deleted.",
         "operationId": "settings_start_season",
         "parameters": [
           {

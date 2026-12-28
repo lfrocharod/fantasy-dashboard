@@ -106,8 +106,12 @@ function SeasonOver({ league }: { league: string }) {
   if (!f || f.season === "active") return null;
   return (
     <div className="card mt-3 p-3 text-sm">
-      <b>Season over.</b> {f.result}{" "}
-      {f.season === "next" ? (
+      <b>{f.byHand ? "Paused in Settings." : "Season over."}</b> {!f.byHand && f.result}{" "}
+      {f.byHand && f.season === "paused" ? (
+        "The numbers stay as they were until you resume it there."
+      ) : f.season === "wrapup" ? (
+        "The numbers can still be corrected this week. After that, updates pause until the new season."
+      ) : f.season === "next" ? (
         <Link to="/settings" className="text-[var(--accent)]">The new season is open: start it in Settings.</Link>
       ) : (
         "These are the final numbers. Updates start again with the new season."

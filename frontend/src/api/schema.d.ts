@@ -617,7 +617,8 @@ export interface paths {
         put?: never;
         /**
          * Start Season
-         * @description Begin a league's next season. Last season's rows are kept apart, not deleted.
+         * @description Pause a league, go on with its season, or begin the next one. Last season's
+         *     rows are kept apart, not deleted.
          */
         post: operations["settings_start_season"];
         delete?: never;
@@ -1699,6 +1700,11 @@ export interface components {
          *     up here before it costs a deadline.
          */
         Freshness: {
+            /**
+             * Byhand
+             * @default false
+             */
+            byHand: boolean;
             /**
              * League
              * @enum {string}
@@ -3695,6 +3701,12 @@ export interface components {
         };
         /** SeasonStart */
         SeasonStart: {
+            /**
+             * Action
+             * @default start
+             * @enum {string}
+             */
+            action?: "start" | "pause" | "resume";
             /**
              * Entryid
              * @default

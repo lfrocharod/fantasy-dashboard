@@ -281,7 +281,7 @@ def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
 
 def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool]) -> list[S.Freshness]:
     now = datetime.now(UTC)
-    phases = season.phases(session, now)
+    phases, by_hand = season.phases(session, now), season.by_hand(session)
     quiet = _quiet_sources(session, now)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
@@ -297,7 +297,7 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
         stale = bool(phase == "active" and active[tag] and at and now - at > STALE_AFTER)
         out.append(S.Freshness(
             league=tag, updated_at=at.isoformat() if at else None, stale=stale,  # type: ignore[arg-type]
-            note=quiet.get(tag) if phase == "active" else None, season=phase,
+            note=quiet.get(tag) if phase == "active" else None, season=phase, by_hand=tag.lower() in by_hand,
             result=season.result(session, tag.lower()) if phase != "active" else None,
         ))
         if stale and at:

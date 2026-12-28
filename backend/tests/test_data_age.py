@@ -13,6 +13,7 @@ from fantasy import home, season
 @pytest.fixture(autouse=True)
 def _all_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(season, "phases", lambda *_: dict.fromkeys(season.LEAGUES, "active"))
+    monkeypatch.setattr(season, "by_hand", lambda *_: set())
 
 
 def test_each_league_reports_its_own_age() -> None:

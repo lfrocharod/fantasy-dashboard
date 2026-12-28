@@ -12,7 +12,14 @@ so a missing, postponed or undecided last match keeps a league active. The
 calendar only holds back an end that comes too early in the year.
 
 Kept in `documents` under `seasons`: {league: {"season": the year it started,
-"started": the day it was started in Settings, "over": day, "asked": day, "next": day, "told": day}}.
+"started": the day it was started in Settings, "over": day, "asked": day,
+"next": day, "told": day}}. Once `over` is there, only an undecided last round
+takes it back, and only in the first week: in summer the sources empty
+themselves for the new season, and that must not wake a league up.
+
+Settings can also pause a league, or resume one that was paused wrongly:
+"by_hand": true, and "resumed": the day, after which the end isn't looked for
+again for a week.
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ DAILY = 23.0  # hours between two updates in the wrap-up
 # no season ends before this day of the year after it began
 EARLIEST = {"nfl": (1, 1), "nba": (4, 1), "fpl": (5, 15), "ucl": (5, 20)}
 FPL_ROUNDS = 38
+UCL_FINAL = 17  # eight in the league phase, two each in four knockout rounds, the final
 
 
 def _day(now: datetime | None) -> date:
@@ -49,29 +57,34 @@ def _day(now: datetime | None) -> date:
 # ---- is it over? -----------------------------------------------------------------------------
 
 
-def _last_round_decided(session: Session, sport: str) -> bool:
-    """ESPN's leagues: every matchup of the last playoff round has a result, a tie included."""
+def _last_round_decided(session: Session, sport: str) -> bool | None:
+    """ESPN's leagues: every matchup of the last playoff round has a result, a tie
+    included. A round with fewer matchups than the one before is only partly there."""
     league = session.get(M.League, sport)
     if not league or not league.playoff_rounds:
-        return False
-    done = session.scalars(select(M.Matchup.finished).where(
-        M.Matchup.sport == sport, M.Matchup.round == max(league.playoff_rounds))).all()
-    return bool(done) and all(done)
+        return None
+    last = max(league.playoff_rounds)
+
+    def finished(round_: int) -> list[bool]:
+        return list(session.scalars(select(M.Matchup.finished).where(
+            M.Matchup.sport == sport, M.Matchup.round == round_)))
+
+    done, before = finished(last), finished(last - 1)
+    return all(done) if done and len(done) >= len(before) else None
 
 
-def _fpl_over(session: Session) -> bool:
+def _fpl_over(session: Session) -> bool | None:
     live = get_document(session, "fpl.live") or {}  # "finished" is FPL's own word for the gameweek
-    return int(live.get("gw") or 0) == FPL_ROUNDS and live.get("state") == "finished"
+    return live.get("state") == "finished" if int(live.get("gw") or 0) == FPL_ROUNDS else None
 
 
-def _ucl_over(session: Session) -> bool:
-    """The final is the only match of its matchday, and the last one there is."""
-    last = select(func.max(M.Fixture.matchday)).scalar_subquery()
-    status = session.scalars(select(M.Fixture.status).where(M.Fixture.matchday == last)).all()
-    return list(status) == ["finished"]
+def _ucl_over(session: Session) -> bool | None:
+    status = list(session.scalars(select(M.Fixture.status).where(M.Fixture.matchday == UCL_FINAL)))
+    return status == ["finished"] if status else None
 
 
-OVER: dict[str, Callable[[Session], bool]] = {
+# True: decided. False: there, and not decided. None: not (all) there, which says nothing.
+OVER: dict[str, Callable[[Session], bool | None]] = {
     "nfl": lambda s: _last_round_decided(s, "nfl"), "nba": lambda s: _last_round_decided(s, "nba"),
     "fpl": _fpl_over, "ucl": _ucl_over,
 }
@@ -99,6 +112,7 @@ def resting(phase: Phase) -> bool:
 
 def _change(session: Session, edit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
     """Edit the document while nobody else does."""
+    session.execute(text("set local idle_in_transaction_session_timeout = '60s'"))  # a run that was cut off
     session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-seasons'))"))
     doc: dict[str, Any] = get_document(session, KEY) or {}
     before = {lg: dict(e) for lg, e in doc.items()}
@@ -114,21 +128,51 @@ def _change(session: Session, edit: Callable[[dict[str, Any]], None]) -> dict[st
 def refresh(session: Session, now: datetime | None = None) -> dict[str, Phase]:
     """Look at the stored data for a season that has ended, or one whose end was
     taken back during the wrap-up."""
-    from fantasy.advice import season_of
-
     today = _day(now)
 
     def edit(doc: dict[str, Any]) -> None:
         for lg in LEAGUES:
-            entry = doc.setdefault(lg, {"season": season_of(now or datetime.now(UTC))})
+            entry = doc.setdefault(lg, {"season": _season_of(now)})
             phase = _phase(entry, today)
+            resumed = entry.get("resumed")
+            if resumed and today < date.fromisoformat(resumed) + WRAP_UP:
+                continue
             if phase == "active" and today >= date(entry["season"] + 1, *EARLIEST[lg]) and OVER[lg](session):
                 entry["over"] = today.isoformat()
-            elif phase == "wrapup" and not OVER[lg](session):
+            elif phase == "wrapup" and OVER[lg](session) is False:
                 del entry["over"]
 
     doc = _change(session, edit)
     return {lg: _phase(doc[lg], today) for lg in LEAGUES}
+
+
+def pause(session: Session, sport: str, now: datetime | None = None) -> None:
+    """By hand, at once and without the week of corrections."""
+    def edit(doc: dict[str, Any]) -> None:
+        entry = doc.setdefault(sport, {"season": _season_of(now)})
+        if not resting(_phase(entry, _day(now))):
+            entry |= {"over": (_day(now) - WRAP_UP).isoformat(), "by_hand": True}
+
+    _change(session, edit)
+
+
+def resume(session: Session, sport: str, now: datetime | None = None) -> None:
+    """Go on with the current season."""
+    def edit(doc: dict[str, Any]) -> None:
+        if (entry := doc.get(sport)) and entry.get("over"):
+            doc[sport] = {"season": entry["season"], "resumed": _day(now).isoformat()}
+
+    _change(session, edit)
+
+
+def by_hand(session: Session) -> set[str]:
+    return {lg for lg, entry in (get_document(session, KEY) or {}).items() if entry.get("by_hand")}
+
+
+def _season_of(now: datetime | None) -> int:
+    from fantasy.advice import season_of
+
+    return season_of(now or datetime.now(UTC))
 
 
 def current(now: datetime | None = None) -> dict[str, Phase]:
@@ -137,7 +181,7 @@ def current(now: datetime | None = None) -> dict[str, Phase]:
         from fantasy.core.database import session_factory
 
         with session_factory()() as session:
-            session.execute(text("set statement_timeout = '20s'"))
+            session.execute(text("set local statement_timeout = '20s'"))
             return refresh(session, now)
     except Exception as e:  # noqa: BLE001 - never a reason not to sync
         print(f"[fantasy] seasons: not read ({type(e).__name__})", flush=True)
@@ -279,6 +323,7 @@ def start(session: Session, sport: str, league_id: str = "", entry_id: str = "",
     """Begin the next season: put last season's rows away under
     `archive.<league>.<year>`, empty the league and point it at the new year.
     All of it or nothing. Returns the year the new season starts."""
+    session.execute(text("set local idle_in_transaction_session_timeout = '60s'"))
     session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-sync'), hashtext(:s))"), {"s": sport})
     session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-seasons'))"))
     doc = dict(get_document(session, KEY) or {})
@@ -286,6 +331,8 @@ def start(session: Session, sport: str, league_id: str = "", entry_id: str = "",
     phase = _phase(entry, _day(now))
     if not resting(phase):
         raise ValueError("this season isn't over yet")
+    if phase == "paused" and entry.get("by_hand"):  # perhaps in the middle of it
+        raise ValueError("this league was paused by hand: resume it, or wait until the new season is open")
     if phase == "paused" and sport in ("nfl", "nba"):  # the other two have no league to be renewed
         raise ValueError("ESPN hasn't opened this league's new season yet")
     if sport == "fpl" and not (league_id.strip().isdigit() and entry_id.strip().isdigit()):

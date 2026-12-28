@@ -32,11 +32,14 @@ def db(migrated_db: str) -> Iterator[Session]:
         yield session
 
 
-def espn(db: Session, sport: str, last: int, *winners: str | None) -> None:
+def espn(db: Session, sport: str, last: int, *winners: str | None, rounds_before: int = 1) -> None:
     """The last playoff round, one matchup per winner (None: undecided)."""
     if not db.query(M.Matchup).filter_by(sport=sport).count():
         db.merge(M.League(sport=sport, current_round=last, playoff_rounds=[last - 1, last]))
-        db.add(M.Matchup(sport=sport, round=last - 1, home_entry="1", away_entry="2", winner="HOME", finished=True))
+    db.query(M.Matchup).filter_by(sport=sport, round=last - 1).delete()
+    for i in range(rounds_before):
+        db.add(M.Matchup(sport=sport, round=last - 1, home_entry=str(2 * i + 1), away_entry=str(2 * i + 2),
+                         winner="HOME", finished=True))
         db.flush()
     db.query(M.Matchup).filter_by(sport=sport, round=last).delete()
     for i, w in enumerate(winners):
@@ -66,6 +69,8 @@ def test_the_last_round_has_to_be_there_and_decided(db: Session) -> None:
     jan = at(2027, 1, 5)
     espn(db, "nfl", 17)  # week 16 is over, and ESPN hasn't filled in the final yet
     assert season.refresh(db, jan)["nfl"] == "active"
+    espn(db, "nfl", 17, "HOME", rounds_before=2)  # half of it is missing
+    assert season.refresh(db, jan)["nfl"] == "active"
     espn(db, "nfl", 17, "HOME", None)  # the last match is postponed
     assert season.refresh(db, jan)["nfl"] == "active"
     assert season.refresh(db, jan + timedelta(days=40))["nfl"] == "active"
@@ -89,11 +94,47 @@ def test_a_week_of_corrections_then_it_rests(db: Session) -> None:
     assert season.phases(db, at(2027, 1, 14))["nfl"] == "paused"
 
 
+def test_an_emptied_source_wakes_nothing(all_over: Session) -> None:
+    db = all_over
+    for day in (at(2027, 6, 8), at(2027, 7, 20), at(2027, 8, 20)):  # still in the first week, then in summer
+        db.query(M.Matchup).delete()
+        db.query(M.Fixture).delete()
+        fpl(db, 1, "live")
+        assert "active" not in season.refresh(db, day).values()
+    ucl(db, md1=["upcoming"] * 18)
+    espn(db, "nfl", 17, None)
+    assert set(season.refresh(db, at(2027, 9, 1)).values()) == {"paused"}
+
+
+def test_paused_and_resumed_by_hand(db: Session) -> None:
+    now = at(2026, 12, 28)
+    season.refresh(db, now)
+    season.pause(db, "nba", now)
+    assert season.phases(db, now)["nba"] == "paused" and season.by_hand(db) == {"nba"}
+    season.pause(db, "ucl", now)
+    with pytest.raises(ValueError, match="by hand"):  # half a season would be put away
+        season.start(db, "ucl", now=now)
+    db.rollback()
+    assert season.refresh(db, at(2027, 1, 20))["nba"] == "paused"  # it stays so
+    season.resume(db, "nba", now)
+    season.resume(db, "ucl", now)
+    assert season.refresh(db, now)["nba"] == "active" and season.by_hand(db) == set()
+
+    espn(db, "nfl", 17, "HOME")  # the app was wrong, for whatever reason
+    season.refresh(db, at(2027, 1, 5))
+    assert season.phases(db, at(2027, 1, 13))["nfl"] == "paused"
+    season.resume(db, "nfl", at(2027, 1, 13))
+    assert season.refresh(db, at(2027, 1, 14))["nfl"] == "active"  # and doesn't argue with you
+    assert season.refresh(db, at(2027, 1, 20))["nfl"] == "wrapup"  # for a week
+
+
 def test_the_champions_league_ends_with_its_final(db: Session) -> None:
     june = at(2027, 6, 6)
     ucl(db, md7=["finished"] * 18, md8=["finished"] * 18)  # the knockout rounds aren't there yet
     assert season.refresh(db, june)["ucl"] == "active"
     ucl(db, md15=["finished"] * 2, md16=["finished"] * 2)
+    assert season.refresh(db, june)["ucl"] == "active"
+    ucl(db, md16=["finished"])  # one match of a matchday that isn't the final
     assert season.refresh(db, june)["ucl"] == "active"
     ucl(db, md16=["finished"] * 2, md17=["upcoming"])
     assert season.refresh(db, june)["ucl"] == "active"
@@ -242,3 +283,42 @@ def test_how_it_ended(db: Session) -> None:
 def test_a_database_that_does_not_answer_stops_no_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(season, "refresh", lambda *_: 1 / 0)
     assert set(season.current().values()) == {"active"}
+
+
+def test_every_page_opens_before_during_and_after(migrated_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On the demo's data: running, finished, waiting, and started without data."""
+    from fastapi.testclient import TestClient
+
+    from fantasy.api.deps import require_user
+    from fantasy.api.main import app
+    from fantasy.demo.seed import seed
+
+    seed(migrated_db)
+    monkeypatch.setitem(app.dependency_overrides, require_user, lambda: None)
+    client = TestClient(app)
+    pages = [path for path, how in app.openapi()["paths"].items() if "get" in how and "{" not in path
+             and path.split("/")[2] in ("ucl", "fpl", "nfl", "nba", "home", "freshness", "settings")]
+    assert len(pages) > 20
+
+    def opens(when: str) -> None:
+        for path in pages:
+            assert client.get(path).status_code in (200, 422), f"{path} {when}"
+
+    opens("while it runs")
+    with session_factory()() as db:
+        for league in db.query(M.League).all():
+            league.current_round = max(league.playoff_rounds or [38 if league.sport == "fpl" else 17])
+        db.query(M.Matchup).update({"finished": True})
+        db.query(M.Fixture).update({"status": "finished"})
+        db.commit()
+        opens("after the last round")
+        for sport in season.LEAGUES:
+            season.pause(db, sport)
+        opens("while paused")
+        doc = get_document(db, season.KEY)
+        db.merge(M.Document(key=season.KEY, payload={lg: {**e, "next": "2027-08-01"} for lg, e in doc.items()}))
+        db.commit()
+        opens("while the next one waits")
+        for sport in season.LEAGUES:
+            season.start(db, sport, "1", "2")
+        opens("just started")

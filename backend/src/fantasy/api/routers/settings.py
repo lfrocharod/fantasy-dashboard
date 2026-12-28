@@ -48,9 +48,13 @@ def save_draft(body: DraftConfigUpdate, session: DB) -> Ok:
 
 @router.post("/season", response_model=Ok, dependencies=[Depends(writable)])
 def start_season(body: SeasonStart, session: DB) -> Ok:
-    """Begin a league's next season. Last season's rows are kept apart, not deleted."""
+    """Pause a league, go on with its season, or begin the next one. Last season's
+    rows are kept apart, not deleted."""
     try:
-        season.start(session, body.sport, body.league_id, body.entry_id)
+        if body.action == "start":
+            season.start(session, body.sport, body.league_id, body.entry_id)
+        else:
+            (season.pause if body.action == "pause" else season.resume)(session, body.sport)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     return Ok()

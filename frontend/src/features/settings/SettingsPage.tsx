@@ -28,12 +28,64 @@ export default function SettingsPage() {
 
 const LEAGUE_NAME = { UCL: "Champions League", FPL: "FPL Draft", NFL: "NFL", NBA: "NBA" };
 
-/** The leagues whose season is over, each with a button to begin the next one. */
+/** The leagues whose season is over, each with a button to begin the next one, and a
+ * switch for every league, should the app be wrong about its season. */
 export function NewSeasons() {
   const ages = $api.useQuery("get", "/api/freshness");
-  return ages.data
-    ?.filter((f) => f.season === "paused" || f.season === "next")
-    .map((f) => <NewSeason key={f.league} league={f.league} open={f.season === "next"} />);
+  const demo = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 }).data?.demo;
+  if (!ages.data) return null;
+  return (
+    <>
+      {ages.data
+        .filter((f) => f.season === "next" || (f.season === "paused" && !f.byHand))
+        .map((f) => <NewSeason key={f.league} league={f.league} open={f.season === "next"} />)}
+      {demo === false && (
+        <div className="card space-y-3 p-4 text-sm">
+          <div className="font-medium">Updates by league</div>
+          <p className="text-[var(--muted)]">
+            The app pauses a league by itself a week after its final. Here you can do it by hand, or go on
+            with a season it paused too early.
+          </p>
+          {ages.data.map((f) => <PauseSwitch key={f.league} league={f.league} season={f.season} />)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PauseSwitch({ league, season }: { league: Api["Freshness"]["league"]; season: Api["Freshness"]["season"] }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const on = season === "active";
+  const says = { active: "updating", wrapup: "season over, last corrections", paused: "paused", next: "new season open" };
+
+  async function change() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { response } = await fetchClient.POST("/api/settings/season", {
+        body: { action: on ? "pause" : "resume", sport: league.toLowerCase() as Api["SeasonStart"]["sport"], leagueId: "", entryId: "" },
+      });
+      setFailed(!response.ok);
+      if (response.ok) await qc.invalidateQueries();
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span>
+        {LEAGUE_NAME[league]} <span className="text-[var(--muted)]">{failed ? "that didn't work, try again" : says[season]}</span>
+      </span>
+      <button type="button" className="btn shrink-0" disabled={busy} onClick={change}
+        aria-label={`${on ? "Pause" : "Resume"} ${LEAGUE_NAME[league]}`}>
+        {on ? "Pause" : "Resume"}
+      </button>
+    </div>
+  );
 }
 
 function NewSeason({ league, open }: { league: Api["Freshness"]["league"]; open: boolean }) {
@@ -48,7 +100,7 @@ function NewSeason({ league, open }: { league: Api["Freshness"]["league"]; open:
   async function start() {
     setBusy(true);
     const { error, response } = await fetchClient.POST("/api/settings/season", {
-      body: { sport: league.toLowerCase() as Api["SeasonStart"]["sport"], leagueId, entryId },
+      body: { action: "start", sport: league.toLowerCase() as Api["SeasonStart"]["sport"], leagueId, entryId },
     });
     setBusy(false);
     setSure(false);
@@ -78,6 +130,7 @@ function NewSeason({ league, open }: { league: Api["Freshness"]["league"]; open:
       <div className="flex items-center gap-3">
         {sure ? (
           <>
+            <span>This can't be undone.</span>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={start}>
               {busy ? "Starting…" : "Yes, start it"}
             </button>

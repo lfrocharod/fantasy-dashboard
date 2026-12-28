@@ -65,19 +65,23 @@ calendar alone:
 
 | League | Over when |
 |---|---|
-| NFL, NBA | every matchup of the last playoff round has a result, a tie included |
+| NFL, NBA | every matchup of the last playoff round has a result, a tie included, and none is missing |
 | FPL | FPL calls gameweek 38 finished |
-| Champions League | the last matchday is a single match (the final), and it's finished |
+| Champions League | matchday 17 (the final) is finished |
 
 A round that isn't stored yet, a postponed match and an undecided one all keep the
-season going. After the end comes a week with one update a day, then none. While
+season going, and so does a source that answers with an error or with nothing. Once
+a season is over it stays over: in summer the sources empty themselves for the new
+one, and that wakes nothing. Only in the first week can an undecided last round take
+the end back. After the end comes a week with one update a day, then none. While
 a league rests, once a week one request from Vercel asks whether the next season
 is open. If so, the phone gets one message and **Settings** shows a button to start
 it. Starting moves last season's rows to `documents`, under
 `archive.<league>.<year>.<table>`, and empties the league.
 
-`fantasy sync <league>` still syncs a resting league by hand. To take back an end
-that was wrong, remove the league's `"over"` in the document `seasons`.
+**Settings → Updates by league** pauses a league at once, or resumes one the app
+paused wrongly. After you resume, the app doesn't look for the end again for a week.
+`fantasy sync <league>` still syncs a resting league by hand.
 
 ## Cloud sync (optional): FPL, NFL and NBA without the home machine
 

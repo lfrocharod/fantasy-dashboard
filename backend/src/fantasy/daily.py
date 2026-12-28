@@ -138,6 +138,7 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
 
         with session_factory()() as session, session.begin():
             session.execute(text("set local statement_timeout = '20s'"))
+            session.execute(text("set local idle_in_transaction_session_timeout = '60s'"))  # a run that was cut off
             wanted = [lg for lg in LEAGUES if lg in leagues]
             key, day = "daily." + "-".join(wanted), local.date().isoformat()
             # two machines at the same moment: the second waits, then sees it was sent
