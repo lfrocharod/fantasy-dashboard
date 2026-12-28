@@ -291,7 +291,7 @@ def run(args: argparse.Namespace) -> int:
             plan_md = _plan_matchday(matchday, md_live_now, proj_by_md)
             opt = None
             if not getattr(args, "live", False):
-                opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, picks, form_by_id)
+                opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, picks, form_by_id, md_info)
                 if opt and plan_md != matchday:
                     opt["lockedMatchday"] = matchday
             if opt:
@@ -1075,10 +1075,11 @@ def _form_from_sample(db, samples, players, teams, dry):
     return {f.player_id: f for f in form}
 
 
-def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override, form_by_id=None):
+def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override, form_by_id=None,
+               md_info=()):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import suggest_initial_squad
+    from fantasy.leagues.ucl.model.optimizer import suggest_initial_squad, transfers_left
 
     picks = picks_override or db.load_my_squad(matchday)
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
@@ -1156,9 +1157,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     # "Ideal" from-scratch squad — the target for a wildcard or the season start.
     ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon)
 
-    # Pre-season (team not yet locked) or no squad -> the ideal squad IS the advice.
+    # Before matchday 1 locks, every change is free. Later matchdays have an open
+    # deadline too, but only `transfers_left` are free.
     deadline = (db.get_league("ucl") or {}).get("deadline")
-    pre_season = bool(deadline and deadline > datetime.now(UTC))
+    pre_season = matchday == 1 and bool(deadline and deadline > datetime.now(UTC))
 
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
@@ -1274,10 +1276,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
             bank = float(b)
         except ValueError:
             pass
-    try:
-        free_transfers = int(db.get_settings(["ucl.free_transfers"]).get("ucl.free_transfers") or 2)
-    except ValueError:
-        free_transfers = 2
+    squads = {md: ids for md, ids in db.load_squad_ids().items() if md < matchday}
+    free_transfers = transfers_left(
+        {**squads, matchday: [pk.player_id for pk in picks]}, matchday,
+        {m.matchday: (m.subs_allowed, m.subs_carry) for m in md_info})
     # Before the MD1 deadline the squad isn't locked — every change is free, so
     # the planner shouldn't be pricing in −4 hits for the 3rd+ move.
     ft_effective = 15 if pre_season else free_transfers

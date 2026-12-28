@@ -20,7 +20,7 @@ reminds you to confirm.
 
 from __future__ import annotations
 
-from fantasy.leagues.ucl.model.optimizer import best_xi, build_squad
+from fantasy.leagues.ucl.model.optimizer import FREE_TRANSFERS, best_xi, build_squad
 
 # Only recommend Limitless when the unconstrained XI is this much better than
 # what your own squad can field — otherwise a couple of free transfers do it.
@@ -58,7 +58,7 @@ def _xi_after_free_transfers(squad, pool, ft: int, score=lambda p: p.xpts) -> fl
     return _xi_plus_cap(working, score)
 
 
-def _md_row(md: int, squad, pool, ft: int = 2) -> dict:
+def _md_row(md: int, squad, pool, ft: int = FREE_TRANSFERS) -> dict:
     """`pool` here already includes your owned players (neither chip drops them)."""
     base = _xi_plus_cap(squad)
     # what you could field for THIS matchday just by spending your free transfers
@@ -86,14 +86,15 @@ def evaluate_chips(
     *,
     start_md: int,
     last_league_md: int = 8,
-    free_transfers: int = 2,
+    free_transfers: int = FREE_TRANSFERS,  # left for `start_md`; later ones get a new lot
     used: dict[str, object] | None = None,
 ) -> dict:
     used = used or {}
     mds = sorted(md for md in squad_by_md if md >= start_md and len(squad_by_md[md]) >= 15)
     # Limitless / Wildcard both keep your owned players available in the pool.
     rows = [
-        _md_row(md, squad_by_md[md], pool_by_md.get(md, []) + squad_by_md[md], free_transfers)
+        _md_row(md, squad_by_md[md], pool_by_md.get(md, []) + squad_by_md[md],
+                free_transfers if md == start_md else FREE_TRANSFERS)
         for md in mds
     ]
     by_md = {r["matchday"]: r for r in rows}
