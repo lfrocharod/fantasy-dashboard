@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from fantasy import cli, daily, home, scheduled, season
@@ -225,6 +225,7 @@ def test_a_new_season_starts_clean_and_keeps_the_old_one(all_over: Session, migr
     assert get_document(db, "fpl.live") is None and get_document(db, "archive.fpl.2026.fpl.live")["gw"] == 38
     assert get_setting(db, "draft.fpl.entry_id") == "56"
 
+    db.execute(text("drop table set_piece_roles"))  # a table that is no longer needed may go
     season.start(db, "ucl", now=now)
     assert db.scalar(select(func.count()).select_from(M.Fixture)) == 0
     assert season.year_setting("nba", 2027) == 2028

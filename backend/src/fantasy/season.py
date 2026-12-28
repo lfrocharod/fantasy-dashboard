@@ -292,6 +292,8 @@ def start(session: Session, sport: str, league_id: str = "", entry_id: str = "",
         raise ValueError("FPL needs the new league's id and your new team's id, both numbers")
     season = int(entry["season"])
     for table in (*_BY_SPORT, *(_UCL_ONLY if sport == "ucl" else ())):
+        if session.scalar(text("select to_regclass(:t)"), {"t": table}) is None:
+            continue  # dropped since
         mine = "" if table in _UCL_ONLY else " where sport = :s"
         session.execute(text(
             "insert into documents (key, payload, updated_at) "
