@@ -287,15 +287,17 @@ def _free(lg: League) -> list[NbaPlayer]:
 # ---- overview -----------------------------------------------------------------------------
 
 
-def _score(lg: League, mp: int, now: datetime | None = None) -> S.NbaScore | None:
+def _score(lg: League, mp: int, now: datetime | None = None,
+           plan: A.WeekPlan | None = None) -> S.NbaScore | None:
     """ESPN's live totals plus each side's best lineups over the games still to
-    come — not tonight's that have tipped off: the totals count those."""
+    come — not tonight's that have tipped off: the totals count those. `plan`:
+    your lineups, if they aren't the best your roster has today."""
     match = lg.match_of(lg.my_team_id, mp)
     if match is None:
         return None
     home = match.home_entry == str(lg.my_team_id)
     opp_id = int(match.away_entry if home else match.home_entry)
-    plan = lg.plan_left(lg.my_roster, now)
+    plan = plan or lg.plan_left(lg.my_roster, now)
     opp_plan = lg.plan_left(lg.roster_of(opp_id), now)
     mine = (match.home_points if home else match.away_points) or 0.0
     theirs = (match.away_points if home else match.home_points) or 0.0
@@ -363,8 +365,47 @@ def _when(lg: League, pinned: bool, now: datetime | None = None) -> str:
     return f"{d:%a %b} {d.day}"
 
 
+def _pickups(lg: League, moves: S.NbaMoves) -> tuple[list[A.Pickup], A.WeekPlan]:
+    """The pickups worth making over the rest of this matchup, and the lineups
+    they lead to."""
+    roster, days = lg.my_roster, lg.days_left
+    return A.pickup_plan(
+        roster, _free(lg), days, lg.coming, lg.slots, _ros(lg),
+        len(days) if moves.left is None else moves.left, lg.limits,
+        first_slots=lg.slots_today(roster) if lg.today in days else None, locked=lg.locked(roster))
+
+
+def _plan_out(lg: League, picks: list[A.Pickup], before: A.WeekPlan, after: A.WeekPlan,
+              ) -> S.NbaPickupPlan | None:
+    if not picks:
+        return None
+    starts = {d.day: {s.player.ext_id for s in d.seats if s.player} for d in after.days}
+    score = _score(lg, lg.period, plan=after)
+
+    def row(p: A.Pickup) -> S.NbaPickup:
+        on = [lg.date(d) for d, ids in starts.items() if p.add.ext_id in ids]
+        day = lg.date(p.day)
+        return S.NbaPickup(
+            date=day.isoformat() if day else "", add=out(p.add, lg), drop=out(p.drop, lg),
+            starts=[f"{d:%a}" for d in on if d], gain=round(p.gain, 1))
+
+    return S.NbaPickupPlan(moves=[row(p) for p in picks], before=round(before.total, 1),
+                           after=round(after.total, 1), win_pct=score.win_pct if score else None)
+
+
+def _pickup_item(lg: League, picks: list[A.Pickup]) -> CheckItem:
+    first, total = picks[0], sum(p.gain for p in picks)
+    day = lg.date(first.day)
+    when = "today" if first.day == lg.today or day is None else f"on {day:%A}"
+    swap = f"add {first.add.name} for {first.drop.name}"
+    return CheckItem(
+        ok=False, href="/nba", link_text="see the plan →",
+        text=f"{swap[0].upper()}{swap[1:]} {when}: +{total:.0f} this matchup" if len(picks) == 1 else
+        f"{len(picks)} pickups add {total:.0f} points this matchup. Next, {when}: {swap}")
+
+
 def _checklist(lg: League, roster: list[NbaPlayer], plan: A.WeekPlan,
-               streams: list[A.Stream], score: S.NbaScore | None, moves: S.NbaMoves,
+               picks: list[A.Pickup], score: S.NbaScore | None, moves: S.NbaMoves,
                when: str) -> list[CheckItem]:
     items: list[CheckItem] = []
     start, bench = _today_moves(lg, roster)
@@ -402,13 +443,8 @@ def _checklist(lg: League, roster: list[NbaPlayer], plan: A.WeekPlan,
                 ok=False, href="/nba/lineup", link_text="see the days →",
                 text=f"{plan.lost} games lost to your bench this matchup — a 2-for-1 trade or a "
                 "drop opens room for games on lighter days"))
-        keeper = next((s for s in streams if s.ros_delta >= -50), None)
-        if keeper is not None and keeper.gain >= 10 and moves.left != 0:
-            s = keeper
-            items.append(CheckItem(
-                ok=False, href="/nba/players", link_text="see streams →",
-                text=f"Stream {s.add.name} for {s.drop.name}: +{s.gain:.0f} this matchup "
-                f"({s.games} games)"))
+        if picks:
+            items.append(_pickup_item(lg, picks))
         elif not plan.lost:
             items.append(CheckItem(ok=True, text="No games lost to your bench this matchup"))
     if score and score.win_pct is not None:
@@ -457,6 +493,7 @@ def overview(session: Session) -> S.NbaOverview:
 
     streams = lg.streams()
     moves = _moves(lg)
+    picks, after = _pickups(lg, moves)
     when = _when(lg, lg.pinned)
     a, b = lg.periods.get(lg.period, (0, 0))
     first, last = lg.date(a), lg.date(b)
@@ -467,14 +504,14 @@ def overview(session: Session) -> S.NbaOverview:
         today_date=d.isoformat() if (d := lg.date(lg.today)) else None,
         days_left=len(left), is_playoffs=lg.period in lg.playoff_periods,
         season_over=lg.season_over, has_roster=bool(roster), score=score,
-        checklist=_checklist(lg, roster, plan, streams, score, moves, when) if roster else [],
+        checklist=_checklist(lg, roster, plan, picks, score, moves, when) if roster else [],
         roster=[
             S.NbaRosterRow(player=out(p, lg), starts=starts[p.ext_id], lost=lost[p.ext_id],
                            today=call(p))
             for p in sorted(roster, key=lambda p: (p.slot == "IR", -p.fppg, p.ext_id))
         ],
         streams=[_stream_out(s, lg) for s in streams[:5]],
-        moves=moves, warnings=lg.warnings,
+        plan=_plan_out(lg, picks, plan, after), moves=moves, warnings=lg.warnings,
     )
 
 

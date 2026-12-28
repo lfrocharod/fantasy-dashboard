@@ -123,7 +123,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
               : ["Projected", nba.oppName ? `${nba.myProj} vs ${nba.oppName} ${nba.oppProj ?? ""}` : String(nba.myProj)],
             ["Win prob", nba.winPct != null ? `${nba.winPct}%` : "–"],
             ["Next game day", nba.tonight ? `${nba.tonight} to start` : "lineup set"],
-            ["Top stream", nba.topStream ? `${nba.topStream.name} (+${nba.topStream.gain})` : "—"],
+            ["Pickup today", nba.pickup ? `${nba.pickup.name} (+${nba.pickup.gain})` : "—"],
           ]}
         />
       </div>

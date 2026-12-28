@@ -4371,11 +4371,7 @@
             ],
             "title": "Period"
           },
-          "tonight": {
-            "title": "Tonight",
-            "type": "integer"
-          },
-          "topStream": {
+          "pickup": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Claim"
@@ -4384,6 +4380,10 @@
                 "type": "null"
               }
             ]
+          },
+          "tonight": {
+            "title": "Tonight",
+            "type": "integer"
           },
           "winPct": {
             "anyOf": [
@@ -4407,7 +4407,7 @@
           "winPct",
           "live",
           "tonight",
-          "topStream"
+          "pickup"
         ],
         "title": "NbaHome",
         "type": "object"
@@ -4649,6 +4649,16 @@
             "title": "Period",
             "type": "integer"
           },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NbaPickupPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "roster": {
             "items": {
               "$ref": "#/components/schemas/NbaRosterRow"
@@ -4710,6 +4720,7 @@
           "checklist",
           "roster",
           "streams",
+          "plan",
           "moves",
           "warnings"
         ],
@@ -4747,6 +4758,78 @@
           "playoffs"
         ],
         "title": "NbaPeriod",
+        "type": "object"
+      },
+      "NbaPickup": {
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/NbaPlayer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "drop": {
+            "$ref": "#/components/schemas/NbaPlayer"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "starts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Starts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "add",
+          "drop",
+          "starts",
+          "gain"
+        ],
+        "title": "NbaPickup",
+        "type": "object"
+      },
+      "NbaPickupPlan": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "number"
+          },
+          "before": {
+            "title": "Before",
+            "type": "number"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/NbaPickup"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "winPct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winpct"
+          }
+        },
+        "required": [
+          "moves",
+          "before",
+          "after",
+          "winPct"
+        ],
+        "title": "NbaPickupPlan",
         "type": "object"
       },
       "NbaPlayer": {

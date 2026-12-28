@@ -2343,9 +2343,9 @@ export interface components {
             oppProj: number | null;
             /** Period */
             period: number | null;
+            pickup: components["schemas"]["Claim"] | null;
             /** Tonight */
             tonight: number;
-            topStream: components["schemas"]["Claim"] | null;
             /** Winpct */
             winPct: number | null;
         };
@@ -2461,6 +2461,7 @@ export interface components {
             moves: components["schemas"]["NbaMoves"];
             /** Period */
             period: number;
+            plan: components["schemas"]["NbaPickupPlan"] | null;
             /** Roster */
             roster: components["schemas"]["NbaRosterRow"][];
             score: components["schemas"]["NbaScore"] | null;
@@ -2485,6 +2486,28 @@ export interface components {
             period: number;
             /** Playoffs */
             playoffs: boolean;
+        };
+        /** NbaPickup */
+        NbaPickup: {
+            add: components["schemas"]["NbaPlayer"];
+            /** Date */
+            date: string;
+            drop: components["schemas"]["NbaPlayer"];
+            /** Gain */
+            gain: number;
+            /** Starts */
+            starts: string[];
+        };
+        /** NbaPickupPlan */
+        NbaPickupPlan: {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Moves */
+            moves: components["schemas"]["NbaPickup"][];
+            /** Winpct */
+            winPct: number | null;
         };
         /** NbaPlayer */
         NbaPlayer: {

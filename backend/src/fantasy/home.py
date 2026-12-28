@@ -220,14 +220,13 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
     if not roster:
         return S.NbaHome(active=False, period=lg.period if lg.periods else None, days_left=0,
                          my_proj=0, opp_name=None, opp_proj=None, win_pct=None, live=None,
-                         tonight=0, top_stream=None)
+                         tonight=0, pickup=None)
     left = lg.days_left
     plan = lg.plan_left(roster)
     score = nba_views._score(lg, lg.period)
     start, _ = nba_views._today_moves(lg, roster)
-    top = next((s for s in lg.streams() if s.ros_delta >= -50 and s.gain >= 10), None)
-    if nba_views._moves(lg).left == 0:
-        top = None  # no pickups left this matchup
+    picks, _ = nba_views._pickups(lg, nba_views._moves(lg))
+    pickup = next((p for p in picks if p.day == lg.today), None)
     live = None
     if score and (score.my_points or score.opp_points):
         live = S.NflLiveHome(mine=score.my_points, opp=score.opp_points, final=False)
@@ -237,7 +236,8 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
         opp_name=score.opp_name if score else None,
         opp_proj=js_round(score.opp_proj) if score else None,
         win_pct=score.win_pct if score else None, live=live, tonight=len(start),
-        top_stream=S.Claim(name=top.add.name, gain=js_round(top.gain)) if top else None,
+        pickup=S.Claim(name=pickup.add.name, gain=js_round(pickup.gain), drop=pickup.drop.name)
+        if pickup else None,
     )
     when = nba_views._when(lg, lg.pinned)
     if start:
