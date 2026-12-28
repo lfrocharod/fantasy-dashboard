@@ -606,6 +606,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Season
+         * @description Begin a league's next season. Last season's rows are kept apart, not deleted.
+         */
+        post: operations["settings_start_season"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/ucl": {
         parameters: {
             query?: never;
@@ -1686,6 +1706,14 @@ export interface components {
             league: "UCL" | "FPL" | "NFL" | "NBA";
             /** Note */
             note: string | null;
+            /** Result */
+            result: string | null;
+            /**
+             * Season
+             * @default active
+             * @enum {string}
+             */
+            season: "active" | "wrapup" | "paused" | "next";
             /** Stale */
             stale: boolean;
             /** Updatedat */
@@ -3665,6 +3693,24 @@ export interface components {
             /** Starting */
             starting: boolean;
         };
+        /** SeasonStart */
+        SeasonStart: {
+            /**
+             * Entryid
+             * @default
+             */
+            entryId?: string;
+            /**
+             * Leagueid
+             * @default
+             */
+            leagueId?: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "ucl" | "fpl" | "nfl" | "nba";
+        };
         /** SessionInfo */
         SessionInfo: {
             /** Authenticated */
@@ -5449,6 +5495,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DraftConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_start_season: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonStart"];
             };
         };
         responses: {

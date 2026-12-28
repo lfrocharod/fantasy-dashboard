@@ -16,11 +16,81 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold">Settings</h1>
+      <NewSeasons />
       <QueryView query={q}>{(cfg) => <UclSettings cfg={cfg} />}</QueryView>
       <p className="text-sm text-[var(--muted)]">
         FPL Draft and ESPN NFL are set up from their own pages (the <b>Setup</b> button on the FPL overview and
         the NFL draft board).
       </p>
+    </div>
+  );
+}
+
+const LEAGUE_NAME = { UCL: "Champions League", FPL: "FPL Draft", NFL: "NFL", NBA: "NBA" };
+
+/** The leagues whose season is over, each with a button to begin the next one. */
+export function NewSeasons() {
+  const ages = $api.useQuery("get", "/api/freshness");
+  return ages.data
+    ?.filter((f) => f.season === "paused" || f.season === "next")
+    .map((f) => <NewSeason key={f.league} league={f.league} open={f.season === "next"} />);
+}
+
+function NewSeason({ league, open }: { league: Api["Freshness"]["league"]; open: boolean }) {
+  const qc = useQueryClient();
+  const [leagueId, setLeagueId] = useState("");
+  const [entryId, setEntryId] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const fpl = league === "FPL";
+
+  async function start() {
+    setBusy(true);
+    const { error, response } = await fetchClient.POST("/api/settings/season", {
+      body: { sport: league.toLowerCase() as Api["SeasonStart"]["sport"], leagueId, entryId },
+    });
+    setBusy(false);
+    setSure(false);
+    if (response.ok) return void qc.invalidateQueries();
+    const detail = (error as { detail?: unknown } | undefined)?.detail;
+    setMsg(typeof detail === "string" ? detail : "That didn't work. Try again.");
+  }
+
+  return (
+    <div className="card space-y-3 p-4 text-sm">
+      <div className="font-medium">{LEAGUE_NAME[league]}: {open ? "the new season is open" : "season over"}</div>
+      <p className="text-[var(--muted)]">
+        {open
+          ? "Starting it brings the updates back. Last season's numbers are put away, and the pages start empty."
+          : "Updates are paused. Once a week the app looks whether the new season is open, and tells your phone."}
+      </p>
+      {fpl && (
+        <div className="flex flex-wrap gap-4">
+          <Field label="New league id" hint="the number in your league's address">
+            <input className="input w-32" inputMode="numeric" value={leagueId} onChange={(e) => setLeagueId(e.target.value)} />
+          </Field>
+          <Field label="Your new team id" hint="the number in your team's address">
+            <input className="input w-32" inputMode="numeric" value={entryId} onChange={(e) => setEntryId(e.target.value)} />
+          </Field>
+        </div>
+      )}
+      <div className="flex items-center gap-3">
+        {sure ? (
+          <>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={start}>
+              {busy ? "Starting…" : "Yes, start it"}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setSure(false)}>Cancel</button>
+          </>
+        ) : (open || fpl || league === "UCL") && (
+          <button type="button" className={open ? "btn btn-primary" : "btn"} disabled={fpl && !(leagueId && entryId)}
+            onClick={() => setSure(true)}>
+            Start the new season
+          </button>
+        )}
+        {msg && <span className="text-[var(--bad)]">{msg}</span>}
+      </div>
     </div>
   );
 }

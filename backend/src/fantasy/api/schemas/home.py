@@ -10,6 +10,7 @@ from fantasy.api.schemas.common import Schema
 from fantasy.api.schemas.ucl import XgCoverage
 
 LeagueTag = Literal["UCL", "FPL", "NFL", "NBA"]
+LeagueSport = Literal["ucl", "fpl", "nfl", "nba"]
 
 
 class Alert(Schema):
@@ -109,6 +110,8 @@ class Freshness(Schema):
     updated_at: str | None
     stale: bool
     note: str | None = None  # a source behind some of the numbers that has gone quiet
+    season: Literal["active", "wrapup", "paused", "next"] = "active"  # see fantasy/season.py
+    result: str | None = None  # how a finished season ended for you
 
 
 class HomeSummary(Schema):
@@ -172,6 +175,12 @@ class DraftConfigUpdate(Schema):
     espn_s2: str | None = None
     swid: str | None = None
     entry_id: str | None = None
+
+
+class SeasonStart(Schema):
+    sport: LeagueSport
+    league_id: str = ""  # FPL: next season's league and team have new ids
+    entry_id: str = ""
 
 
 # ---- draft board (NFL pre-draft) -------------------------------------------------------

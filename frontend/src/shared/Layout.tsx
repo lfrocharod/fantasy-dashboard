@@ -100,6 +100,22 @@ function DataAge({ league }: { league: string }) {
   );
 }
 
+/** What a finished season looks like: how it ended, and when updates come back. */
+function SeasonOver({ league }: { league: string }) {
+  const f = $api.useQuery("get", "/api/freshness").data?.find((x) => x.league === league);
+  if (!f || f.season === "active") return null;
+  return (
+    <div className="card mt-3 p-3 text-sm">
+      <b>Season over.</b> {f.result}{" "}
+      {f.season === "next" ? (
+        <Link to="/settings" className="text-[var(--accent)]">The new season is open: start it in Settings.</Link>
+      ) : (
+        "These are the final numbers. Updates start again with the new season."
+      )}
+    </div>
+  );
+}
+
 /** Tabs inside a league (Overview, Players & FA, Team watch, …), and how old its data is. */
 export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string][] }) {
   return (
@@ -123,6 +139,7 @@ export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string
         ))}
       </nav>
       <DataAge league={base.slice(1).toUpperCase()} />
+      <SeasonOver league={base.slice(1).toUpperCase()} />
     </div>
   );
 }

@@ -22,6 +22,7 @@ from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from fantasy import season
 from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core import notify
@@ -145,7 +146,8 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
             again = last.get("day") == day
             told = set(last.get("late", [])) if again else set()
             lines, broken = [], ""
-            for lg in wanted:
+            phases = season.phases(session, at)
+            for lg in (lg for lg in wanted if phases[lg] == "active"):
                 try:
                     with session.begin_nested():
                         lines += LEAGUES[lg](session, at)

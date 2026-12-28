@@ -44,32 +44,36 @@ def run() -> str:
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
-    from fantasy import cli, daily
+    from fantasy import cli, daily, season
 
     began = time.monotonic()
     failed: list[str] = []
     spent: dict[str, tuple[float, float]] = {}  # league: seconds, and seconds of processor time
+    phases = season.current()
     for lg in LEAGUES:
-        args = argparse.Namespace(min_age=SYNC_AFTER)
+        if season.resting(phases[lg]):
+            continue
+        args = argparse.Namespace(min_age=season.DAILY if phases[lg] == "wrapup" else SYNC_AFTER)
         wall, cpu = time.monotonic(), time.process_time()
         if not cli.sync_league(lg, args):
             failed.append(lg)
         if not getattr(args, "skipped", False):
             spent[lg] = (time.monotonic() - wall, time.process_time() - cpu)
     print(f"[fantasy] {daily.send(LEAGUES)}", flush=True)
-    print(f"[fantasy] {check_in(failed)}", flush=True)
+    print(f"[fantasy] {check_in(failed, phases)}", flush=True)
     print(f"[fantasy] {report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE))}", flush=True)
     from fantasy.leagues.ucl import reach
 
     print(f"[fantasy] {reach.once()}", flush=True)
+    print(f"[fantasy] {season.next_seasons()}", flush=True)
     if failed:
         raise SyncFailed(", ".join(failed))
     return "synced"
 
 
-def check_in(failed: Sequence[str] = ()) -> str:
+def check_in(failed: Sequence[str] = (), phases: Mapping[str, str] | None = None) -> str:
     """Tell healthchecks.io that every league synced and its data is fresh, whoever
-    synced it. Never raises, and never says where it reports to."""
+    synced it. A finished season has nothing to be late with. Never raises, and never says where it reports to."""
     url = os.environ.get("HEALTHCHECK_URL")
     if not url:
         return "check-in: off"
@@ -81,11 +85,12 @@ def check_in(failed: Sequence[str] = ()) -> str:
 
         db = DB(Env.load().database_url)
         try:
-            ages = {lg: h for lg, h in db.board_ages().items() if lg in LEAGUES}
+            on = [lg for lg in LEAGUES if (phases or {}).get(lg, "active") == "active"]
+            ages = {lg: h for lg, h in db.board_ages().items() if lg in on}
         finally:
             db.close()
         old = [lg for lg, hours in ages.items() if hours > FRESH]
-        if old or not ages:
+        if old or (on and not ages):
             return f"check-in: not sent, old data: {', '.join(old) or 'none at all'}"
         httpx.get(url, timeout=10).raise_for_status()
         return "check-in: sent"

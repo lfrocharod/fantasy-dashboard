@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from fantasy import season
 from fantasy.api.schemas import home as S
 from fantasy.config import Keys
 from fantasy.core import models as M
@@ -280,6 +281,7 @@ def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
 
 def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool]) -> list[S.Freshness]:
     now = datetime.now(UTC)
+    phases = season.phases(session, now)
     quiet = _quiet_sources(session, now)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
@@ -291,9 +293,12 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     out = []
     for tag, at in (("UCL", ucl_at), ("FPL", board.get("fpl")), ("NFL", board.get("nfl")),
                     ("NBA", board.get("nba"))):
-        stale = bool(active[tag] and at and now - at > STALE_AFTER)
+        phase = phases[tag.lower()]
+        stale = bool(phase == "active" and active[tag] and at and now - at > STALE_AFTER)
         out.append(S.Freshness(
-            league=tag, updated_at=at.isoformat() if at else None, stale=stale, note=quiet.get(tag),  # type: ignore[arg-type]
+            league=tag, updated_at=at.isoformat() if at else None, stale=stale,  # type: ignore[arg-type]
+            note=quiet.get(tag) if phase == "active" else None, season=phase,
+            result=season.result(session, tag.lower()) if phase != "active" else None,
         ))
         if stale and at:
             hours = js_round((now - at).total_seconds() / 3600)
@@ -317,6 +322,11 @@ def summary(session: Session) -> S.HomeSummary:
     nba = _nba(session, alerts)
     fresh = _freshness(session, alerts, {"UCL": ucl.active, "FPL": fpl.active, "NFL": nfl.active,
                                          "NBA": nba.active})
+    # a finished season asks nothing of you, except to start the next one
+    phase = {f.league: f.season for f in fresh}
+    alerts = [a for a in alerts if phase[a.league] == "active"] + [
+        S.Alert(league=lg, tone="accent", href="/settings", text=f"The new {lg} season is open. Start it in Settings.")
+        for lg, p in phase.items() if p == "next"]
     # most urgent first; stable within a tone so the order above still reads
     alerts.sort(key=lambda a: TONE_ORDER[a.tone])
     return S.HomeSummary(ucl=ucl, fpl=fpl, nfl=nfl, nba=nba, alerts=alerts, freshness=fresh)

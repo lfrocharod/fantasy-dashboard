@@ -2688,6 +2688,28 @@
             ],
             "title": "Note"
           },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "season": {
+            "default": "active",
+            "enum": [
+              "active",
+              "wrapup",
+              "paused",
+              "next"
+            ],
+            "title": "Season",
+            "type": "string"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -2708,7 +2730,9 @@
           "league",
           "updatedAt",
           "stale",
-          "note"
+          "note",
+          "season",
+          "result"
         ],
         "title": "Freshness",
         "type": "object"
@@ -8437,6 +8461,35 @@
         "title": "RosterRow",
         "type": "object"
       },
+      "SeasonStart": {
+        "properties": {
+          "entryId": {
+            "default": "",
+            "title": "Entryid",
+            "type": "string"
+          },
+          "leagueId": {
+            "default": "",
+            "title": "Leagueid",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "ucl",
+              "fpl",
+              "nfl",
+              "nba"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sport"
+        ],
+        "title": "SeasonStart",
+        "type": "object"
+      },
       "SessionInfo": {
         "properties": {
           "authenticated": {
@@ -12468,6 +12521,66 @@
           }
         },
         "summary": "Save Draft",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/season": {
+      "post": {
+        "description": "Begin a league's next season. Last season's rows are kept apart, not deleted.",
+        "operationId": "settings_start_season",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Season",
         "tags": [
           "settings"
         ]
