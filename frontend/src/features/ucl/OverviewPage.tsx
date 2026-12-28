@@ -42,7 +42,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
         <StatCard
           label={inPlay ? (final ? "Final score" : "Proj. finish") : "Proj. total"}
           value={fmt(inPlay ? inPlay.projectedFinish : c.projTotal, 0)}
-          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : "best XI + captain"}
+          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : "best XI + your captain"}
         />
         <StatCard label="Captain pick" value={lastName(c.captainPickName)} sub={`${fmt(c.captainPickXpts)} xPts`} />
         <StatCard label="Squad value" value={money(c.squadValue)} />
