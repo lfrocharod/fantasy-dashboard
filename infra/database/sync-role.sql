@@ -12,7 +12,7 @@ grant usage on schema public to fantasy_sync;
 -- the tables those syncs write
 grant select, insert, update, delete on
   leagues, league_entries, matchups, my_lineup, draft_players, draft_picks,
-  documents, model_predictions
+  documents, model_predictions, advice_log
 to fantasy_sync;
 
 -- Settings also hold the UEFA login. This login sees only the draft leagues'
