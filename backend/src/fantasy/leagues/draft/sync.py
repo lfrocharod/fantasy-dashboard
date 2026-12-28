@@ -333,7 +333,6 @@ def _bootstrap_events() -> dict:  # pragma: no cover - network
 def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
     if sport == "nfl":
         year = int(cfg.get("year") or 2026)
-        scoring = cfg.get("scoring") or "ppr"
         s2, swid = _espn_cookies(cfg, env)
         lid = cfg.get("league_id")
         # In-season if we can reach the league; otherwise the pre-draft board.
@@ -342,7 +341,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
             _log(f"building nfl IN-SEASON board · {year}")
             rows, meta = nfl_season.build(
-                year, lid, s2, swid, scoring,
+                year, lid, s2, swid,
                 int(cfg["my_team_id"]) if cfg.get("my_team_id") else None,
             )
             db.replace_draft_players(sport, rows)
@@ -356,11 +355,10 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
         roster = json.loads(cfg["roster"]) if cfg.get("roster") else dict(DEFAULT_ROSTER)
         teams = int(cfg.get("teams") or 12)
-        _log(f"building nfl DRAFT board · {year} · {scoring} · {teams} teams")
-        rows = nfl.build(year, scoring, roster, teams)
+        _log(f"building nfl DRAFT board · {year} · {teams} teams")
+        rows = nfl.build(year, roster, teams)
         db.replace_draft_players(sport, rows)
-        _log(f"wrote {len(rows)} players "
-             f"({sum(1 for r in rows if r.ecr_rank)} matched to FantasyPros)")
+        _log(f"wrote {len(rows)} players")
         return
 
     if sport == "fpl":
@@ -383,6 +381,8 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
              + (f" · {len(overrides)} role overrides" if overrides else ""))
         rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
                      learned=db.predictions("fpl", "ml", next_gw))
+        if league_id and not any(r.owner for r in rows):
+            _keep_owners(db, rows)
         db.replace_draft_players(sport, rows)
         db.upsert_league("fpl", current_round=next_gw)
         # kept per gameweek, to be graded: the board's own model, and the number
@@ -390,12 +390,22 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         db.put_predictions("fpl", next_gw, "structural", {r.ext_id: r.raw["own_next"] for r in rows})
         db.put_predictions("fpl", next_gw, "shown", {r.ext_id: r.proj_points for r in rows})
         _grade_fpl(db, data, next_gw)
-        owned = sum(1 for r in rows if not r.available)
-        _log(f"wrote {len(rows)} players · {owned} owned in league · "
-             f"{len(rows) - owned} free agents")
+        _log(f"wrote {len(rows)} players · {sum(1 for r in rows if r.owner)} owned in league · "
+             f"{sum(1 for r in rows if r.available)} free agents")
         return
 
     _log(f"{sport} adapter not implemented yet")
+
+
+def _keep_owners(db: DB, rows: list) -> None:
+    """FPL gave no owners this time. Without them everyone looks like a free
+    agent, your own players too, so the ones already stored stay."""
+    kept = db.fpl_owners()
+    for r in rows:
+        if r.ext_id in kept:
+            r.owner, r.owner_name, r.available = kept[r.ext_id]
+    if kept:
+        _log(f"fpl ownership: keeping the {sum(bool(o) for o, *_ in kept.values())} stored owners")
 
 
 def _next_gw(data: dict) -> int:

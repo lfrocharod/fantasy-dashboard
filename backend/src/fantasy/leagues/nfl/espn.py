@@ -59,6 +59,11 @@ def _season_proj(stats: list[dict], year: int) -> float:
     return 0.0
 
 
+def draft_rank(p: dict) -> int | None:
+    """ESPN's own preseason draft rank (PPR)."""
+    return ((p.get("draftRanksByRankType") or {}).get("PPR") or {}).get("rank")
+
+
 def parse(players: list[dict], year: int) -> list[DraftRow]:
     rows: list[DraftRow] = []
     for e in players:
@@ -82,7 +87,7 @@ def parse(players: list[dict], year: int) -> list[DraftRow]:
                 primary_pos=primary,
                 proj_points=_season_proj(p.get("stats", []), year),
                 adp=round(float(own.get("averageDraftPosition") or 0), 1),
-                provider_rank=ppr.get("rank"),
+                provider_rank=draft_rank(p),
                 injury_status=(p.get("injuryStatus") or "").replace("_", " ").title()
                 if p.get("injured")
                 else "",

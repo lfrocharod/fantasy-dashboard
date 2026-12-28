@@ -32,6 +32,7 @@ import httpx
 from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
+from fantasy.leagues.fpl.league import whose
 
 _DRAFT = "https://draft.premierleague.com/api"
 _CLASSIC = "https://fantasy.premierleague.com/api"
@@ -143,7 +144,15 @@ def _rank_pstart(rank) -> float:
     return 0.14
 
 
+# A doubt starts less often than FPL's percentage says, since that is his chance
+# of being there at all. Of regulars flagged 75, 50 and 25% in 2025-26 and the
+# first 17 gameweeks of 2026-27, 48, 24 and 9% started (260, 51 and 32 cases),
+# against 86% of the fit ones. These are shares of his usual start chance.
+_DOUBT_START = {75: 0.55, 50: 0.28, 25: 0.10}
+
+
 def _avail(el: dict, assume_fit: bool) -> float:
+    """What's left of his usual start chance for the next match."""
     if assume_fit:
         return 1.0
     status = el.get("status", "a")
@@ -151,7 +160,7 @@ def _avail(el: dict, assume_fit: bool) -> float:
         return 0.0
     chance = el.get("chance_of_playing_next_round")
     if chance is not None:
-        return _num(chance) / 100.0
+        return _DOUBT_START.get(int(_num(chance)), _num(chance) / 100.0)
     return 0.55 if status == "d" else 1.0
 
 
@@ -604,11 +613,12 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             el["duties"] = duties.get(el["id"], "")
         ownership: dict[int, int] = {}
         owner_names: dict[int, str] = {}
+        locked: set[int] = set()
         if league_id:
             from fantasy.leagues.fpl import league as fpl_league
 
             try:
-                ownership, owner_names = fpl_league.fetch_ownership(c, league_id)
+                ownership, owner_names, locked = fpl_league.fetch_ownership(c, league_id)
             except Exception as e:  # noqa: BLE001
                 print(f"[draft] fpl ownership skipped: {reason(e)}", flush=True)
 
@@ -775,7 +785,6 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             and _num(el.get("chance_of_playing_next_round")) < 75
         )
         gone = AV.absence(el, today)
-        owner = ownership.get(el["id"], 0)
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),
             name=el.get("web_name") or f"{el.get('first_name','')} {el.get('second_name','')}".strip(),
@@ -785,9 +794,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             provider_rank=el.get("draft_rank"),
             injury_status=el.get("status", "a"),
             outlook=el.get("news") or "",
-            owner=str(owner) if owner else "",
-            owner_name=owner_names.get(owner, "") if owner else "",
-            available=not owner,
+            **whose(el["id"], ownership, owner_names, locked),
             set_piece=el["duties"],
             next_opp=gws[0]["opp"] if gws else "",
             next_fdr=int(gws[0]["fdr"]) if gws else 0,

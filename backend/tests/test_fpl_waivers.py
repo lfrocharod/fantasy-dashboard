@@ -11,7 +11,7 @@ import pytest
 
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl import views
-from fantasy.leagues.fpl.league import parse_waivers
+from fantasy.leagues.fpl.league import parse_ownership, parse_waivers
 from fantasy.leagues.fpl.players import FplPlayer
 
 SHAPE = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
@@ -115,8 +115,17 @@ EVENTS = {"next": 18, "data": [{"id": 18, "waivers_time": "2026-12-28T18:00:00Z"
 def test_the_order_and_deadline_come_from_fpls_public_pages() -> None:
     assert parse_waivers(_details(), EVENTS) == {
         "gw": 18, "order": ["8", "7"], "waivers_at": "2026-12-28T18:00:00Z", "deadline": "2026-12-29T18:00:00Z"}
-    assert parse_waivers(_details("free"), EVENTS) is None
+    # the claims have run: the lineup still locks a day later
+    assert parse_waivers(_details("free-agency"), EVENTS) == parse_waivers(_details(), EVENTS)
+    assert parse_waivers(_details("finished"), EVENTS) is None
     assert parse_waivers(_details(), {"next": None}) is None
+
+
+def test_someone_dropped_cant_be_added_once_the_claims_have_run() -> None:
+    status = [{"element": 1, "owner": 7, "status": "o"}, {"element": 2, "owner": None, "status": "a"},
+              {"element": 3, "owner": None, "status": "l"}]
+    assert parse_ownership(_details("free-agency"), status) == ({1: 7}, {7: "", 8: ""}, {3})
+    assert parse_ownership(_details(), status)[2] == set()  # until then he can be claimed
 
 
 def test_an_old_gameweeks_deadline_isnt_shown(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,8 +133,44 @@ def test_an_old_gameweeks_deadline_isnt_shown(monkeypatch: pytest.MonkeyPatch) -
     doc = parse_waivers(_details(), EVENTS)
     assert doc is not None
     monkeypatch.setattr(views, "get_document", lambda *_a: doc)
-    plan = views.waiver_plan(None, board, [])  # type: ignore[arg-type]
+    plan = views.waiver_plan(board, [], views.waiver_times(None, board))  # type: ignore[arg-type]
     assert (plan.place, plan.managers) == (2, 2)
     assert plan.closes_at == datetime(2026, 12, 28, 18, tzinfo=UTC)
     doc["gw"] = 17
-    assert views.waiver_plan(None, board, []).closes_at is None  # type: ignore[arg-type]
+    assert views.waiver_times(None, board) is None  # type: ignore[arg-type]
+    assert views.waiver_plan(board, [], None).closes_at is None
+
+
+def test_the_optimizer_shows_the_lineup_with_the_pickups_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """While claims are open only the first is likely to work. Then every one
+    that still adds something is yours to add."""
+    free = [_player("Star", "FWD", 9), _player("Good", "MID", 7), _player("Also", "MID", 6)]
+    board = views.Board(players=[*SQUAD, *free], by_id={p.ext_id: p for p in (*SQUAD, *free)}, my_entry_id="7",
+                        lineup=[], league=None, entries=[])
+    doc = parse_waivers(_details(), EVENTS)
+    assert doc is not None
+    monkeypatch.setattr(views, "load_board", lambda _s: board)
+    monkeypatch.setattr(views, "get_document", lambda *_a: doc)
+
+    def page(day: int) -> Any:
+        return views.optimizer_page(None, "short", datetime(2026, 12, day, 19, tzinfo=UTC))  # type: ignore[arg-type]
+
+    def came(lineup: Any) -> set[str]:
+        return {r.player.name for r in lineup.rows if r.new}
+
+    before, after = page(27), page(28)  # they close on the 28th at 18:00 UTC
+    assert came(before.lineup) == came(after.lineup) == set() and len(before.lineup.rows) == 15
+    assert before.lineup.points == after.lineup.points < before.lineup_after.points < after.lineup_after.points
+    assert came(before.lineup_after) == {"Star"} and before.lineup_after.gone == ["FWD0"]
+    assert came(after.lineup_after) == {"Star", "Good"} and set(after.lineup_after.gone) == {"FWD0", "MID4"}
+    board.players = list(SQUAD)
+    assert page(28).lineup_after is None
+
+
+def test_a_pickup_that_adds_nothing_after_the_others_is_left_out() -> None:
+    star, twin = _player("Star", "FWD", 9), _player("Twin", "MID", 7)
+    [out_f, out_m] = [next(p for p in SQUAD if p.name == n) for n in ("FWD0", "MID0")]
+    claims = [A.Claim(out_f, star, 5, 5), A.Claim(out_f, twin, 4, 4, backup=True), A.Claim(out_m, twin, 4, 4),
+              A.Claim(out_m, _player("Late", "MID", 6), 3, 3)]  # MID0 has gone by then
+    names = {p.name for p in A.with_pickups(SQUAD, claims)}
+    assert {"Star", "Twin"} <= names and not {"FWD0", "MID0", "Late"} & names and len(names) == 15

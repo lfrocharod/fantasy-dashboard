@@ -119,6 +119,29 @@ class FplLiveView(Schema):
 class FplSquadRow(Schema):
     player: FplPlayer
     starting: bool
+    new: bool = False  # came in after the squad this one is compared with
+
+
+class LineupCover(Schema):
+    """Why someone who may not play starts: the man who'd come on for him."""
+
+    starter: str
+    sub: str
+    starter_points: float  # if he plays
+    sub_points: float
+
+
+class FplLineup(Schema):
+    """The lineup to set for the next gameweek."""
+
+    gw: int
+    deadline: datetime | None = None  # when it locks
+    formation: str
+    points: float  # projected, automatic substitutions included
+    rows: list[FplSquadRow]  # the XI by position, then the bench in the order to put it in
+    cover: list[LineupCover]
+    since_gw: int | None = None  # compared with the squad you had in this gameweek
+    gone: list[str] = []  # who has left it since
 
 
 class FixtureRunRow(Schema):
@@ -146,19 +169,23 @@ class ModelCheckRow(Schema):
     fpl_ep: float | None
 
 
+class SquadsRead(Schema):
+    at: datetime | None  # when the owners were last read from FPL
+    answered: bool  # False: FPL didn't answer, what's stored stays
+    changed: bool  # someone has moved: load the pages again
+
+
 class FplOverview(Schema):
     teams: int
     gws: list[int]
     next_gw: int
     has_squad: bool
-    formation: str
-    next_gw_proj: float
+    lineup: FplLineup | None
     ros_per_gw: float
     my_rank: int | None
     league_size: int
     live: FplLiveView | None
     checklist: list[CheckItem]
-    squad: list[FplSquadRow]
     fixture_run: FixtureRun | None
     model_check: list[ModelCheckRow]
 
@@ -229,6 +256,8 @@ class FplOptimizerResponse(Schema):
     best_xi_horizon: float
     targets: dict[str, list[FplPlayer]]  # top free agents by 6-GW total: ALL / GKP / DEF / MID / FWD
     waivers: WaiverPlan
+    lineup: FplLineup | None  # from the squad you have
+    lineup_after: FplLineup | None  # and with the pickups in `waivers`
     stash: list[FplPlayer]
 
 
