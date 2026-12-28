@@ -114,8 +114,9 @@ def test_a_round_is_settled_once_on_real_points(session: Session) -> None:
 @pytest.mark.db
 def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     kickoff = NOW + timedelta(days=2)
-    session.add_all([M.Team(uefa_team_id=1, name="One"), M.Team(uefa_team_id=2, name="Two"),
-                     M.League(sport="ucl", current_round=7, deadline=kickoff)])
+    league = session.get_one(M.League, "ucl")  # the migrations make the rows
+    league.current_round, league.deadline = 7, kickoff
+    session.add_all([M.Team(uefa_team_id=1, name="One"), M.Team(uefa_team_id=2, name="Two")])
     session.flush()
     session.add_all([M.Player(uefa_player_id=i, name=f"P{i}", display_name=f"P{i}", team_id=1, position="MID")
                      for i in range(1, 16)])
@@ -153,11 +154,11 @@ def test_an_empty_league_saves_nothing(migrated_db: str, sport: str) -> None:
 def test_before_the_table_exists_a_sync_still_works(migrated_db: str) -> None:
     """The laptop can sync in the minute before the migration, or after it's undone."""
     with psycopg.connect(migrated_db, autocommit=True) as c:
-        c.execute("insert into leagues (sport, current_round) values ('fpl', 20)")
+        c.execute("update leagues set current_round = 20 where sport = 'fpl'")
         c.execute("insert into settings (key, value) values ('draft.fpl.entry_id', '1')")
         command.downgrade(migrations.config(), "0004_drop_legacy_settings")
         assert X.record("fpl", NOW).startswith("advice not saved (")
-        assert c.execute("select count(*) from leagues").fetchone() == (1,)
+        assert c.execute("select current_round from leagues where sport = 'fpl'").fetchone() == (20,)
 
 
 @pytest.mark.db
