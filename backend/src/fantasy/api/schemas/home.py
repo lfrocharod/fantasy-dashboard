@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import Field
+
 from fantasy.api.schemas.common import Schema
 from fantasy.api.schemas.ucl import XgCoverage
 
@@ -140,6 +142,7 @@ class UclSettingsUpdate(Schema):
     matchday_override: int | None = None  # 0 clears the pin
     uefa_token: str | None = None
     model_params: str | None = None
+    free_transfers: int | None = Field(default=None, ge=0, le=5)  # as UEFA's app shows them now
 
 
 class DraftConfig(Schema):

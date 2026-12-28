@@ -575,6 +575,10 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
     # squad at all it has nothing to score: build_live_state returns None.
     if replay:
         live_picks, sheet = _replay_squad(db, client, my_entry_id, matchday, notes) if not dry else ([], None)
+        # saved before the deadline, with no sync until after the matchday: this
+        # is the squad that played, and the one transfers are counted from
+        if sheet and {p.player_id for p in live_picks} != {p.player_id for p in db.load_my_squad(matchday)}:
+            db.replace_my_squad(matchday, live_picks)
     else:
         live_picks = picks or (db.load_my_squad(matchday) if not dry else [])
     live = build_live_state(
@@ -1109,7 +1113,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                md_info=()):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import suggest_initial_squad, transfers_left
+    from fantasy.leagues.ucl.model.optimizer import UNLIMITED, suggest_initial_squad, transfers_left
 
     picks = picks_override or db.load_my_squad(matchday)
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
@@ -1187,10 +1191,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     # "Ideal" from-scratch squad — the target for a wildcard or the season start.
     ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon)
 
-    # Before matchday 1 locks, every change is free. Later matchdays have an open
-    # deadline too, but only `transfers_left` are free.
+    # Before matchday 1, the play-offs and the round of 16, every change is free.
+    # Other matchdays have an open deadline too, but only `transfers_left` are.
     deadline = (db.get_league("ucl") or {}).get("deadline")
-    pre_season = matchday == 1 and bool(deadline and deadline > datetime.now(UTC))
+    pre_season = matchday in UNLIMITED and bool(deadline and deadline > datetime.now(UTC))
 
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
@@ -1306,11 +1310,13 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
             bank = float(b)
         except ValueError:
             pass
-    squads = {md: ids for md, ids in db.load_squad_ids().items() if md < matchday}
-    free_transfers = transfers_left(
-        {**squads, matchday: [pk.player_id for pk in picks]}, matchday,
-        {m.matchday: (m.subs_allowed, m.subs_carry) for m in md_info})
-    # Before the MD1 deadline the squad isn't locked — every change is free, so
+    saved = {md: v for md, v in db.load_squad_ids().items() if md < matchday}
+    deadlines = {m.matchday: m.deadline for m in md_info if m.deadline}
+    free_transfers, sure = transfers_left(
+        {**{md: ids for md, (ids, _) in saved.items()}, matchday: [pk.player_id for pk in picks]}, matchday,
+        early=[md for md, (_, at) in saved.items() if md in deadlines and at < deadlines[md]],
+        told=_told_transfers(db))
+    # Before these deadlines the squad isn't locked — every change is free, so
     # the planner shouldn't be pricing in −4 hits for the 3rd+ move.
     ft_effective = 15 if pre_season else free_transfers
     starters = {pk.player_id for pk in picks if pk.is_starter}
@@ -1322,6 +1328,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     out["preSeason"] = False
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change
     out["freeTransfers"] = free_transfers
+    out["freeTransfersSure"] = sure
     if ideal:
         owned = {p.player_id for p in squad}
         ideal["changesFromCurrent"] = 15 - sum(1 for p in ideal["squad"] if p["playerId"] in owned)
@@ -1338,6 +1345,15 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
 
     attach_analyses(out, [pk.player_id for pk in picks], free_transfers)
     return out
+
+
+def _told_transfers(db) -> tuple[int, int, list[int]] | None:
+    """The free transfers the user read off UEFA's app, if they corrected ours."""
+    try:
+        d = json.loads(db.get_settings([Keys.FREE_TRANSFERS]).get(Keys.FREE_TRANSFERS) or "null")
+        return (int(d["matchday"]), int(d["left"]), [int(p) for p in d["squad"]]) if d else None
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _plan_row(o, owned: bool, fx_md: dict, club_of: dict) -> dict:

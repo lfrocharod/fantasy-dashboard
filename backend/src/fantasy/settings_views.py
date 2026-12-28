@@ -55,12 +55,26 @@ def update_ucl_settings(session: Session, body: S.UclSettingsUpdate) -> None:
         if body.model_params.strip():
             json.loads(body.model_params)  # reject malformed JSON (ValueError -> 400)
         set_setting(session, Keys.MODEL_PARAMS, body.model_params)
+    if body.free_transfers is not None:
+        _save_free_transfers(session, body.free_transfers)
     if body.uefa_token:
         set_setting(session, Keys.UEFA_TOKEN, encrypt(body.uefa_token.strip()))
         set_setting(session, Keys.UEFA_TOKEN_SAVED_AT, datetime.now(UTC).isoformat())
         # the next sync verifies it and sets "authed" / "public_only"
         set_setting(session, Keys.UEFA_AUTH_STATE, "unverified")
     session.commit()
+
+
+def _save_free_transfers(session: Session, left: int) -> None:
+    """Kept with the matchday and squad it was true for: the next sync takes off
+    the transfers made since, and counts on from there."""
+    doc = get_document(session, Docs.UCL_OPTIMIZER)
+    latest = session.scalar(select(func.max(M.MySquad.matchday)))
+    if not isinstance(doc, dict) or not doc.get("matchday") or latest is None:
+        return
+    squad = session.scalars(select(M.MySquad.player_id).where(M.MySquad.matchday == latest)).all()
+    set_setting(session, Keys.FREE_TRANSFERS, json.dumps(
+        {"matchday": doc["matchday"], "left": left, "squad": sorted(squad)}))
 
 
 def draft_config(session: Session, sport: str) -> S.DraftConfig:

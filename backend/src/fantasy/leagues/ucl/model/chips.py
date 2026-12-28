@@ -21,6 +21,7 @@ reminds you to confirm.
 from __future__ import annotations
 
 from fantasy.leagues.ucl.model.optimizer import FREE_TRANSFERS, best_xi, build_squad
+from fantasy.leagues.ucl.model.optimizer import free_transfers as new_transfers
 
 # Only recommend Limitless when the unconstrained XI is this much better than
 # what your own squad can field — otherwise a couple of free transfers do it.
@@ -94,7 +95,7 @@ def evaluate_chips(
     # Limitless / Wildcard both keep your owned players available in the pool.
     rows = [
         _md_row(md, squad_by_md[md], pool_by_md.get(md, []) + squad_by_md[md],
-                free_transfers if md == start_md else FREE_TRANSFERS)
+                free_transfers if md == start_md else new_transfers(md))
         for md in mds
     ]
     by_md = {r["matchday"]: r for r in rows}
