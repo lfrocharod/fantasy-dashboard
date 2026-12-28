@@ -48,7 +48,8 @@ last 60 days are kept.
 
 ## The FPL model
 
-`fpl-model` runs once a day, before the first sync, and predicts the six gameweeks
+`fpl-model` runs once a day at about 21:35, early enough for a deadline at five the
+next morning; the 22:05 sync uses its numbers. It predicts the six gameweeks
 ahead with the learned model. pandas and scikit-learn are too big for the hourly
 sync, so it's a service of its own with its own package list (`model/`). Vercel
 installs what doesn't fit in the function when it starts.

@@ -1,7 +1,7 @@
 import { $api, type Api } from "@/api/client";
 import { BYE_BG, FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
-import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
+import { EmptyState, Fold, Legend, PosBadge, QueryView } from "@/shared/ui";
 
 export default function NflTeamsPage() {
   const q = $api.useQuery("get", "/api/nfl/teams");
@@ -25,15 +25,24 @@ export function WeekChip({ c }: { c: Api["WeekOpp"] }) {
 function Clubs({ clubs }: { clubs: Api["NflClubDossier"][] }) {
   if (clubs.length === 0) return <EmptyState title="No teams yet" hint="Waiting for the first NFL sync." />;
   return (
-    <>
+    <div className="space-y-2">
       <p className="text-sm text-[var(--muted)]">
-        One card per NFL team, easiest fixture run first: the fantasy-relevant projected starters (QB1, RB1-2, WR1-3,
+        Tap a team to open its card. Easiest fixture run first: the fantasy-relevant projected starters (QB1, RB1-2, WR1-3,
         TE1), injury designations, bye week, and the next weeks' matchups.
       </p>
       {clubs.map((d) => (
-        <Section key={d.team} title={d.team}
-          right={<span className="text-xs text-[var(--muted)]">avg matchup {fmt(d.avgFdr, 1)}{d.bye ? ` · bye W${d.bye}` : ""}</span>}>
-          <div className="card space-y-3 p-3">
+        <Fold
+          key={d.team}
+          title={d.team}
+          right={
+            <>
+              <span className="text-xs text-[var(--muted)]">avg matchup {fmt(d.avgFdr, 1)}</span>
+              {d.fixtures[0] && <WeekChip c={d.fixtures[0]} />}
+            </>
+          }
+        >
+          <>
+            {!!d.bye && <div className="text-xs text-[var(--muted)]">bye in week {d.bye}</div>}
             <div className="flex flex-wrap gap-1">
               {d.fixtures.map((c) => (
                 <WeekChip key={c.week} c={c} />
@@ -79,8 +88,8 @@ function Clubs({ clubs }: { clubs: Api["NflClubDossier"][] }) {
                 {d.doubts.slice(0, 8).map((p) => `${p.name} (${p.injury})`).join(", ")}
               </div>
             )}
-          </div>
-        </Section>
+          </>
+        </Fold>
       ))}
       <Legend
         items={[
@@ -90,6 +99,6 @@ function Clubs({ clubs }: { clubs: Api["NflClubDossier"][] }) {
           ["Projected starter", "most-started player at that slot who isn't OUT/IR"],
         ]}
       />
-    </>
+    </div>
   );
 }

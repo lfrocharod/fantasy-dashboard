@@ -11,7 +11,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from fantasy.api.schemas import home as S
-from fantasy.api.schemas.ucl import XgCoverage
 from fantasy.config import Docs, Keys
 from fantasy.core import models as M
 from fantasy.core.secretbox import encrypt
@@ -26,7 +25,6 @@ def ucl_settings(session: Session) -> S.UclSettings:
         Keys.UEFA_AUTH_STATE, Keys.UEFA_TOKEN_SAVED_AT, Keys.MODEL_PARAMS,
     ])
     league = session.get(M.League, "ucl")
-    cov = get_document(session, Docs.UCL_XG_COVERAGE)
     return S.UclSettings(
         league_id=s.get(Keys.LEAGUE_ID, ""),
         league_code=s.get(Keys.LEAGUE_CODE, ""),
@@ -37,7 +35,6 @@ def ucl_settings(session: Session) -> S.UclSettings:
         token_saved_at=s.get(Keys.UEFA_TOKEN_SAVED_AT) or None,
         has_token=bool(s.get(Keys.UEFA_TOKEN_SAVED_AT)),
         model_params=s.get(Keys.MODEL_PARAMS, ""),
-        xg_coverage=XgCoverage.model_validate(cov) if cov else None,
     )
 
 

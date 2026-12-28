@@ -22,7 +22,7 @@ PAGES = [
     "/api/ucl/overview", "/api/ucl/players", "/api/ucl/players?position=MID&maxPrice=8",
     "/api/ucl/teams", "/api/ucl/fixtures", "/api/ucl/optimizer", "/api/ucl/rivals",
     "/api/ucl/league",
-    "/api/fpl/board", "/api/fpl/overview", "/api/fpl/teams", "/api/fpl/fixtures",
+    "/api/fpl/board", "/api/fpl/overview", "/api/fpl/teams", "/api/fpl/starts", "/api/fpl/fixtures",
     "/api/fpl/optimizer?horizon=short", "/api/fpl/optimizer?horizon=medium",
     "/api/fpl/optimizer?horizon=season", "/api/fpl/rivals", "/api/fpl/standings",
     "/api/fpl/trade?horizon=medium",
@@ -155,6 +155,7 @@ def test_demo_mode_is_open_but_read_only(client, monkeypatch: pytest.MonkeyPatch
     assert client.get("/api/home").status_code == 200
     assert client.post("/api/settings/ucl", json={"leagueCode": "X"}).status_code == 403
     assert client.post("/api/draft/pick", json={"extId": "1"}).status_code == 403
+    assert client.post("/api/fpl/squads").status_code == 403
 
 
 def test_home_ranks_alerts_by_urgency(client) -> None:  # type: ignore[no-untyped-def]

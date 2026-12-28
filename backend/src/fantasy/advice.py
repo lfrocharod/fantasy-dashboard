@@ -7,9 +7,10 @@ fielded, which in the ESPN leagues you can change player by player after that.
 
 Once the points are in, the row gets the only number that matters: how many
 more (or fewer) the advice would have scored than your own lineup. Both sides
-are the plain sum of the starters, the captain's twice: no automatic subs.
-FPL and the Champions League are settled here; ESPN's points per player and
-round aren't stored yet, so NFL and NBA rows wait.
+are the sum of the starters, the captain's twice. In FPL both get their automatic
+substitutions too, because the advised lineup counts on them. FPL and the
+Champions League are settled here; ESPN's points per player and round aren't
+stored yet, so NFL and NBA rows wait.
 
 Nothing here can fail a sync: `record` runs after the league is stored, on a
 connection of its own with a time limit, and reports a problem in one line.
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, null, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -38,17 +39,34 @@ SETTLED_AFTER = timedelta(days=3)  # UEFA corrects a matchday for a couple of da
 class Lineup:
     start: list[str]
     captain: str | None = None
+    # FPL only: who comes on for a starter who doesn't play, in that order, and
+    # everyone's position, which decides whether he can
+    bench: list[str] = field(default_factory=list)
+    pos: dict[str, str] = field(default_factory=dict)
 
-    def points(self, by_player: Mapping[str, float]) -> float:
+    def points(self, by_player: Mapping[str, float], plays: Mapping[str, float] | None = None) -> float:
+        """`plays`: how likely each player is to play at all, or 0 and 1 once it's
+        known. With that, the automatic substitutions count."""
+        if plays is not None:
+            from fantasy.leagues.fpl.lineup import Man, expected
+
+            xi, bench = ([Man(p, self.pos[p], by_player.get(p, 0.0), plays.get(p, 0.0)) for p in side]
+                         for side in (self.start, self.bench))
+            return expected(xi, bench)
         total = sum(by_player.get(p, 0.0) for p in self.start)
         return total + (by_player.get(self.captain, 0.0) if self.captain else 0.0)
 
+    @property
+    def has_subs(self) -> bool:
+        return bool(self.bench) and self.pos.keys() >= {*self.start, *self.bench}
+
     def json(self) -> dict[str, Any]:
-        return {"start": sorted(self.start), "captain": self.captain}
+        out = {"start": sorted(self.start), "captain": self.captain}
+        return {**out, "bench": self.bench, "pos": self.pos} if self.bench else out
 
     @classmethod
     def load(cls, d: Mapping[str, Any]) -> Lineup:
-        return cls([str(x) for x in d["start"]], d.get("captain"))
+        return cls([str(x) for x in d["start"]], d.get("captain"), d.get("bench") or [], d.get("pos") or {})
 
 
 @dataclass
@@ -57,6 +75,7 @@ class Decision:
     advice: Lineup | None  # None: the round has begun, only your side can still change
     choice: Lineup | None
     proj: dict[str, float] = field(default_factory=dict)
+    plays: dict[str, float] = field(default_factory=dict)  # FPL: his chance of a minute
 
 
 def season_of(now: datetime) -> int:
@@ -92,15 +111,19 @@ def ucl(session: Session, now: datetime) -> list[Decision]:
 
 
 def fpl(session: Session, now: datetime) -> list[Decision]:
-    from fantasy.leagues.fpl import analysis as A
+    from fantasy.leagues.fpl.lineup import best_lineup, plays
     from fantasy.leagues.fpl.players import FplPlayer
 
     league = session.get(M.League, "fpl")
     if league is None or not league.current_round:
         return []
-    slots = session.scalars(select(M.LineupSlot).where(M.LineupSlot.sport == "fpl")).all()
+    slots = session.scalars(select(M.LineupSlot).where(M.LineupSlot.sport == "fpl")
+                            .order_by(M.LineupSlot.position)).all()
     source = slots[0].source if slots else ""
-    fielded = Lineup([s.ext_id for s in slots if s.starter])
+    pos = session.execute(select(M.DraftPlayer.ext_id, M.DraftPlayer.primary_pos).where(
+        M.DraftPlayer.sport == "fpl", M.DraftPlayer.ext_id.in_([s.ext_id for s in slots]))).tuples().all()
+    fielded = Lineup([s.ext_id for s in slots if s.starter],
+                     bench=[s.ext_id for s in slots if not s.starter], pos=dict(pos))
     out = []
     if source.startswith("event/") and source[6:].isdigit():
         # FPL shows a lineup once its gameweek has begun: what you really fielded
@@ -111,11 +134,14 @@ def fpl(session: Session, now: datetime) -> list[Decision]:
     squad = [FplPlayer.from_row(r) for r in rows]
     if len(squad) >= 11:
         # current_round is the next gameweek to start: it moves on at the deadline
+        best = best_lineup(squad)
         out.append(Decision(
             round=league.current_round,
-            advice=Lineup([p.ext_id for p in A.best_xi(squad).xi]),
+            advice=Lineup([p.ext_id for p in best.xi], bench=[p.ext_id for p in best.bench],
+                          pos={p.ext_id: p.pos for p in squad}),
             choice=None,  # known once the deadline has passed
             proj={p.ext_id: round(p.gws[0].xpts if p.gws else p.proj, 2) for p in squad},
+            plays={p.ext_id: round(plays(p), 3) for p in squad},
         ))
     return out
 
@@ -178,12 +204,12 @@ def save(session: Session, sport: str, season: int, d: Decision) -> None:
             return  # nothing was advised in time, or it's done
         row.choice = d.choice.json()
         proj = {k: float(v) for k, v in row.advice["proj"].items()}
-        row.predicted_gain = _gain(Lineup.load(row.advice), d.choice, proj)
+        row.predicted_gain = _gain(Lineup.load(row.advice), d.choice, proj, row.advice.get("plays"))
         return
-    gain = _gain(d.advice, d.choice, d.proj) if d.choice else None
+    gain = _gain(d.advice, d.choice, d.proj, d.plays) if d.choice else None
     stmt = insert(T).values(
-        **key, advice={**d.advice.json(), "proj": d.proj},
-        choice=d.choice.json() if d.choice else None, predicted_gain=gain)
+        **key, advice={**d.advice.json(), "proj": d.proj, **({"plays": d.plays} if d.plays else {})},
+        choice=d.choice.json() if d.choice else null(), predicted_gain=gain)
     session.execute(stmt.on_conflict_do_update(
         index_elements=[T.season, T.sport, T.round, T.kind],
         set_={"advice": stmt.excluded.advice, "choice": stmt.excluded.choice,
@@ -191,21 +217,35 @@ def save(session: Session, sport: str, season: int, d: Decision) -> None:
         where=T.settled_at.is_(None)))
 
 
-def _gain(advice: Lineup, choice: Lineup, points: Mapping[str, float]) -> float:
-    return round(advice.points(points) - choice.points(points), 2)
+def _gain(advice: Lineup, choice: Lineup, points: Mapping[str, float],
+          plays: Mapping[str, float] | None = None) -> float:
+    """What the advice makes on top of your own lineup, both counted the same way."""
+    chances = plays if plays and advice.has_subs and choice.has_subs else None
+    return round(advice.points(points, chances) - choice.points(points, chances), 2)
 
 
 # ---- settling --------------------------------------------------------------------------------
 
+# everyone's points in a round, and in FPL whether he played (0 or 1)
+Result = tuple[dict[str, float], dict[str, float] | None]
 
-def _fpl_points(session: Session, rnd: int, now: datetime) -> dict[str, float] | None:
+
+def _fpl_points(session: Session, rnd: int, now: datetime) -> Result | None:
     P = M.ModelPrediction
     rows = session.execute(select(P.ext_id, func.max(P.actual)).where(
         P.sport == "fpl", P.round == rnd, P.actual.is_not(None)).group_by(P.ext_id)).tuples()
-    return {k: float(v or 0) for k, v in rows} or None
+    points = {k: float(v or 0) for k, v in rows}
+    if not points:
+        return None
+    # The gameweek's own document has the minutes of the 15 you had. Of anyone
+    # else, no points at all says he didn't play: a minute is worth one.
+    live = get_document(session, Docs.FPL_LIVE) or {}
+    minutes = live.get("elements") if live.get("gw") == rnd else None
+    played = {k: float(v != 0) for k, v in points.items()}
+    return points, played | {str(k): float(v[1] > 0) for k, v in (minutes or {}).items()}
 
 
-def _ucl_points(session: Session, rnd: int, now: datetime) -> dict[str, float] | None:
+def _ucl_points(session: Session, rnd: int, now: datetime) -> Result | None:
     F = M.Fixture
     left, last = session.execute(select(
         func.count().filter(F.status != "finished"), func.max(F.kickoff)).where(F.matchday == rnd)).one()
@@ -220,10 +260,11 @@ def _ucl_points(session: Session, rnd: int, now: datetime) -> dict[str, float] |
         return None  # some results never came in: better no grade than a wrong one
     rows = session.execute(select(M.PlayerScore.player_id, M.PlayerScore.points)
                            .where(M.PlayerScore.matchday == rnd)).tuples()
-    return {str(k): float(v) for k, v in rows} or None
+    points = {str(k): float(v) for k, v in rows}
+    return (points, None) if points else None
 
 
-POINTS: dict[str, Callable[[Session, int, datetime], dict[str, float] | None]] = {
+POINTS: dict[str, Callable[[Session, int, datetime], Result | None]] = {
     "fpl": _fpl_points, "ucl": _ucl_points}
 
 
@@ -234,11 +275,12 @@ def settle(session: Session, sport: str, season: int, now: datetime) -> int:
     T = M.AdviceLog
     done = 0
     for row in session.scalars(select(T).where(
-            T.sport == sport, T.season == season, T.settled_at.is_(None), T.choice.is_not(None))):
-        points = points_of(session, row.round, now)
-        if points is None:
+            T.sport == sport, T.season == season, T.settled_at.is_(None),
+            func.jsonb_typeof(T.choice) == "object")):  # not null, in SQL or in JSON
+        result = points_of(session, row.round, now)
+        if result is None:
             continue
-        row.actual_gain = _gain(Lineup.load(row.advice), Lineup.load(row.choice or {}), points)
+        row.actual_gain = _gain(Lineup.load(row.advice), Lineup.load(row.choice or {}), *result)
         row.settled_at = now
         done += 1
     return done
