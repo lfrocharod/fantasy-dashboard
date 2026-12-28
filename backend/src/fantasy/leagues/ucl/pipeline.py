@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -240,11 +239,7 @@ def run(args: argparse.Namespace) -> int:
             # blend in whatever the finished UCL games say — weight grows with
             # the sample so by ~MD6 the live data dominates.
             observed = team_strength.ratings_from_fixtures(fixtures, teams.keys())
-            played: dict[int, int] = {}
-            for f in fixtures:
-                if f.status == "finished":
-                    played[f.home_team_id] = played.get(f.home_team_id, 0) + 1
-                    played[f.away_team_id] = played.get(f.away_team_id, 0) + 1
+            played = _finished_matches(fixtures)
             ratings = {
                 tid: club_strength.blend_prior_observed(tid, observed.get(tid), played.get(tid, 0))
                 for tid in teams
@@ -970,7 +965,12 @@ def _drop_namesakes(players, form_by_id, stats) -> None:
 
 def _finished_matches(fixtures) -> dict[int, int]:
     """team_id -> matches it has finished."""
-    return dict(Counter(t for f in fixtures if f.status == "finished" for t in (f.home_team_id, f.away_team_id)))
+    out: dict[int, int] = {}
+    for f in fixtures:
+        if f.status == "finished":
+            for t in (f.home_team_id, f.away_team_id):
+                out[t] = out.get(t, 0) + 1
+    return out
 
 
 def _build_projections(players, teams, fixtures, stats, matchday, params, form_by_id=None,
