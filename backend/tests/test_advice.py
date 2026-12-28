@@ -55,7 +55,7 @@ def test_the_sync_result_never_depends_on_it(monkeypatch: pytest.MonkeyPatch, sy
 
     monkeypatch.setitem(X.LEAGUES, "nba", broken)
     monkeypatch.setattr(cli, "_sync_nba", lambda _a: 0 if synced else 1)
-    assert cli._sync_league("nba", argparse.Namespace()) is synced
+    assert cli.sync_league("nba", argparse.Namespace()) is synced
     out = capsys.readouterr().out
     assert ("advice not saved" in out) is synced and "rival" not in out
 

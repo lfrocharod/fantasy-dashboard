@@ -33,6 +33,8 @@ class DB:
         return psycopg.connect(
             self.url, autocommit=True, connect_timeout=15,
             keepalives=1, keepalives_idle=30,
+            # Neon's pooled address (the website's): see core/database.py
+            prepare_threshold=None if "-pooler." in self.url else 5,
         )
 
     def _connect(self) -> psycopg.Connection:

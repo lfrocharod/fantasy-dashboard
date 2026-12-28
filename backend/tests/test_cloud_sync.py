@@ -157,7 +157,7 @@ def home(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, float]], list[t
     monkeypatch.setenv("FANTASY_LEAGUES", "ucl")
     monkeypatch.setattr(cli, "_predict_fpl", lambda: 0)
     monkeypatch.setattr(
-        cli, "_sync_league", lambda lg, args: ran.append((lg, getattr(args, "backup", False))) or True)
+        cli, "sync_league", lambda lg, args: ran.append((lg, getattr(args, "min_age", None) is not None)) or True)
 
     def go(ages: dict[str, float]) -> list[tuple[str, bool]]:
         monkeypatch.setattr(DB, "board_ages", lambda _self: ages)
@@ -188,7 +188,7 @@ def test_not_knowing_the_ages_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setenv("FANTASY_LEAGUES", "ucl")
     monkeypatch.setattr(cli, "_predict_fpl", lambda: 0)
-    monkeypatch.setattr(cli, "_sync_league", lambda *_: True)
+    monkeypatch.setattr(cli, "sync_league", lambda *_: True)
     monkeypatch.setattr(cli, "_overdue", broken)
     assert cli.main(["sync", "all"]) == 1
 
@@ -205,7 +205,7 @@ def test_two_syncs_of_a_league_never_overlap(sync_login: str, monkeypatch: pytes
     monkeypatch.setattr(sync, "build_board", lambda _db, sport, *_: synced.append(sport))
     monkeypatch.setattr(sync, "sync_picks", lambda *_: None)
     db = DB(sync_login)
-    args = argparse.Namespace(backup=True)
+    args = argparse.Namespace(min_age=cli.BACKUP_AFTER)
 
     def age(hours: int) -> None:
         db.replace_draft_players("fpl", [DraftRow("fpl", "7", "P")])
@@ -266,7 +266,7 @@ def test_the_home_machine_keeps_the_model_when_fpl_syncs_elsewhere(monkeypatch: 
     from fantasy import cli
 
     ran: list[str] = []
-    monkeypatch.setattr(cli, "_sync_league", lambda lg, args: ran.append(lg) or True)
+    monkeypatch.setattr(cli, "sync_league", lambda lg, args: ran.append(lg) or True)
     monkeypatch.setattr(cli, "_predict_fpl", lambda: ran.append("model") or 0)
     monkeypatch.setattr(cli, "_overdue", lambda *_: 0)
     monkeypatch.setenv("FANTASY_LEAGUES", "ucl")

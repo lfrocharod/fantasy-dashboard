@@ -5,7 +5,7 @@ anything a sync prints on a GitHub runner is public too, and an error's message
 can quote what it was working on: a request's address (with the league id), a
 database host, a row. There, only the error's type and where it happened are
 printed. GitHub sets GITHUB_ACTIONS on its own runners, so nothing has to be
-switched on for this.
+switched on for this. A sync on Vercel (scheduled.py) keeps the same rule.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from types import TracebackType
 
 
 def public() -> bool:
-    return os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    return os.environ.get("GITHUB_ACTIONS", "").lower() == "true" or bool(os.environ.get("VERCEL"))
 
 
 def reason(e: BaseException) -> str:
