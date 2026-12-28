@@ -102,10 +102,9 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     lines = []
     if healthy := [p for p in roster if p.slot == "IR" and p.injury not in OUT_STATUS]:
         lines.append(Line(f"NBA: take {_names(healthy)} off IR, or ESPN blocks your other moves"))
-    picks, _ = views._pickups(lg, views._moves(lg))
-    if picks and picks[0].day == today:
-        p = picks[0]
-        lines.append(Line(f"NBA pickup today: {p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)"))
+    if picks := [p for p in views._pickups(lg, views._moves(lg))[0] if p.day == today]:
+        lines.append(Line("NBA pickup today: " + ", then ".join(
+            f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks)))
     start, bench = views._today_moves(lg, roster, now)
     if start and lg.date(today) == now.astimezone(views.ET).date():
         tips = [t for p in (*start, *bench) if (t := lg.tips.get(p.pro_team_id, {}).get(today))]

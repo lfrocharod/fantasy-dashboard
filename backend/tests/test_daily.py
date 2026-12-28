@@ -151,15 +151,15 @@ def test_nba_pickup_lineup_and_injured_reserve(monkeypatch: pytest.MonkeyPatch) 
     now, tip = at(5, 8), at(5, 18, 30)
     out = player("1", 40, ["PG"], team=1, slot="PG", injury="OUT", droppable=False)
     bench = player("2", 20, ["PG"], team=2, slot="BE")
-    weak = player("3", 1, ["SG"], team=9, slot="BE")
+    weak, idle = player("3", 1, ["SG"], team=9, slot="BE"), player("6", 1, ["SF"], team=9, slot="BE")
     back = player("4", 30, ["C"], team=9, slot="IR")
-    free = player("5", 30, ["SG"], team=3)
-    for p in (out, bench, weak, back):
+    free, other = player("5", 30, ["SG"], team=3), player("7", 28, ["SF"], team=3)
+    for p in (out, bench, weak, idle, back):
         p.owner_team_id, p.status = 1, "ONTEAM"
     ms = int(tip.timestamp() * 1000)
     lg = nba_views.League(
-        name="", players=[out, bench, weak, back, free], my_team_id=1, entries=[], matchups=[],
-        slot_counts={"PG": 1, "SG": 1}, ir_slots=1, limits={}, periods={1: (1, 3)},
+        name="", players=[out, bench, weak, idle, back, free, other], my_team_id=1, entries=[], matchups=[],
+        slot_counts={"PG": 1, "SG": 1, "SF": 1}, ir_slots=1, limits={}, periods={1: (1, 3)},
         day_dates={d: date(2027, 1, 4 + d) for d in (1, 2, 3)},
         games={1: {1: (9, True)}, 2: {1: (8, True)}, 3: {1: (7, True)}},
         abbrev={}, pro_names={}, team_names={}, today=1, pinned=False, reg_periods=1, playoff_periods=[],
@@ -176,7 +176,7 @@ def test_nba_pickup_lineup_and_injured_reserve(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(nba_views, "datetime", Clock)
     assert daily._nba(None, now) == [  # type: ignore[arg-type]
         Line("NBA: take P4 off IR, or ESPN blocks your other moves"),
-        Line("NBA pickup today: P5 for P3 (+30 this matchup)"),
+        Line("NBA pickup today: P5 for P3 (+30 this matchup), then P7 for P6 (+28 this matchup)"),
         Line("NBA tonight: start P2 over P1, before 18:30", late=("P1",)),
     ]
     # once his game has begun he can't be replaced, so it isn't news any more
