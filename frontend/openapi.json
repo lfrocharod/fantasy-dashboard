@@ -7255,6 +7255,16 @@
             "title": "Preseason",
             "type": "boolean"
           },
+          "saveOne": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaveOne"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "squad": {
             "default": [],
             "items": {
@@ -7304,6 +7314,7 @@
           "bestXI",
           "bench",
           "transfers",
+          "saveOne",
           "captains",
           "captaincy",
           "chips",
@@ -8437,6 +8448,80 @@
         "title": "RosterRow",
         "type": "object"
       },
+      "SaveOne": {
+        "description": "Every free transfer now, or one saved for a matchday that starts all at once.",
+        "properties": {
+          "free": {
+            "title": "Free",
+            "type": "integer"
+          },
+          "kickoff": {
+            "title": "Kickoff",
+            "type": "string"
+          },
+          "matchday": {
+            "title": "Matchday",
+            "type": "integer"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/SavingPlan"
+            },
+            "title": "Plans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matchday",
+          "kickoff",
+          "free",
+          "plans"
+        ],
+        "title": "SaveOne",
+        "type": "object"
+      },
+      "SavingPlan": {
+        "description": "Transfers to make now, and what both matchdays then bring.",
+        "properties": {
+          "in": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OptPlayer"
+            },
+            "title": "In",
+            "type": "array"
+          },
+          "later": {
+            "title": "Later",
+            "type": "number"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "now": {
+            "title": "Now",
+            "type": "number"
+          },
+          "out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OptPlayer"
+            },
+            "title": "Out",
+            "type": "array"
+          }
+        },
+        "required": [
+          "out",
+          "in",
+          "left",
+          "now",
+          "later"
+        ],
+        "title": "SavingPlan",
+        "type": "object"
+      },
       "SessionInfo": {
         "properties": {
           "authenticated": {
@@ -9495,6 +9580,11 @@
       },
       "Transfer": {
         "properties": {
+          "frees": {
+            "default": 0.0,
+            "title": "Frees",
+            "type": "number"
+          },
           "hitCost": {
             "default": 0.0,
             "title": "Hitcost",
@@ -9522,7 +9612,8 @@
           "in",
           "horizonGain",
           "hitCost",
-          "netGain"
+          "netGain",
+          "frees"
         ],
         "title": "Transfer",
         "type": "object"

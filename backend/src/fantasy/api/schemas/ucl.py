@@ -385,6 +385,26 @@ class Transfer(Schema):
     horizon_gain: float = 0.0
     hit_cost: float = 0.0
     net_gain: float = 0.0
+    frees: float = 0.0  # money left over for the others, in €m
+
+
+class SavingPlan(Schema):
+    """Transfers to make now, and what both matchdays then bring."""
+
+    out: list[OptPlayer] = []
+    in_: list[OptPlayer] = Field(default=[], alias="in")
+    left: int  # free transfers for the next matchday
+    now: float
+    later: float
+
+
+class SaveOne(Schema):
+    """Every free transfer now, or one saved for a matchday that starts all at once."""
+
+    matchday: int  # the next one
+    kickoff: str
+    free: int  # free transfers you have now
+    plans: list[SavingPlan]  # best first
 
 
 class SquadPick(FixtureContext):
@@ -475,6 +495,7 @@ class OptimizerOutput(Schema):
     best_xi: list[OptPlayer] = Field(default=[], alias="bestXI")
     bench: list[OptPlayer] = []
     transfers: list[Transfer] = []
+    save_one: SaveOne | None = None
     captains: CaptainAnalysis | None = None
     captaincy: CaptaincyVerdict | None = None  # the same call as the Overview's
     chips: ChipEval | None = None
