@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -17,13 +18,13 @@ SHAPE = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 
 
 def _player(name: str, pos: str, pts: float, owner: str = "", *, later: float | None = None,
-            season: float | None = None) -> FplPlayer:
+            season: float | None = None, rank: int = 100, ppg: float = 0, out: bool = False) -> FplPlayer:
     """`pts` next gameweek and, unless `later` says otherwise, in the five after it."""
     each = [pts, *[pts if later is None else later] * 5]
     return FplPlayer.from_row(SimpleNamespace(
-        ext_id=name, name=name, team="ARS", primary_pos=pos, proj_points=pts, provider_rank=100, vbd=0,
+        ext_id=name, name=name, team="ARS", primary_pos=pos, proj_points=pts, provider_rank=rank, vbd=0,
         injury_status="a", outlook="",
-        raw={"owner": owner, "available": not owner, "horizon_xpts": sum(each),
+        raw={"owner": owner, "available": not owner, "ppg": ppg, "unavailable": out, "horizon_xpts": sum(each),
              "ros_xpts": sum(each) * 3 if season is None else season, "p_start": 0.9, "yc_to_ban": 4,
              "gws": [{"gw": 18 + i, "opp": "CHE (H)", "home": True, "fdr": 3, "xpts": x} for i, x in enumerate(each)]},
     ))
@@ -61,6 +62,20 @@ def test_the_next_gameweek_decides_and_later_ones_only_break_near_ties() -> None
 
 def test_a_better_season_isnt_given_up_for_one_good_gameweek() -> None:
     assert _plan(_player("One good fixture", "FWD", 8, later=0.1, season=8)) == []
+
+
+def test_a_star_only_makes_room_for_someone_who_scores_more_a_game() -> None:
+    def drops(ppg: float, out: bool = False) -> bool:
+        star = _player("Star", "MID", 1, "7", ppg=ppg, rank=8, out=out)
+        squad = [star if p.name == "MID0" else replace(p, ros=500) for p in SQUAD]
+        new = _player("New", "MID", 7, ppg=4.3)
+        found = [c.out.name for c in A.waiver_plan(squad, [new])]
+        assert [u.out.name for u in A.weak_spots([star], [new], "short")] == found
+        return found == ["Star"]
+
+    assert drops(3.2)
+    assert not drops(5.3)  # he's better than his projection
+    assert not drops(3.2, out=True)  # hurt: worth more than it shows once he's back
 
 
 def test_a_claim_that_only_helps_if_the_first_fails_is_a_backup() -> None:

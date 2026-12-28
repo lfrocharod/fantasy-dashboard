@@ -222,6 +222,13 @@ class Upgrade:
     gain: float
 
 
+def _star_stays(p: FplPlayer, newcomer: FplPlayer) -> bool:
+    """A top-20 draft pick whose projection looks weak is often a thin sample: a
+    new signing, someone back from injury. He only makes room while he's fit, and
+    for someone who has scored more points a game."""
+    return 0 < p.provider_rank <= 20 and (p.unavailable or p.ppg >= newcomer.ppg)
+
+
 def weak_spots(
     lineup: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], h: str = "medium"
 ) -> list[Upgrade]:
@@ -241,12 +248,8 @@ def weak_spots(
     bar = 1.5 if h == "short" else 6 if h == "medium" else 18
     out: list[Upgrade] = []
     for s in lineup:
-        # An elite draft asset (top ~20) whose projection looks weak is almost
-        # always a thin-sample artefact — a new signing, an injury returnee.
-        if s.provider_rank and s.provider_rank <= 20:
-            continue
         cands = sorted((p for p in fit_free if p.pos == s.pos), key=lambda p: -val(p))
-        if not cands:
+        if not cands or _star_stays(s, cands[0]):
             continue
         best = cands[0]
         gain = val(best) - val(s)
@@ -281,17 +284,17 @@ class Claim:
 def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Claim]:
     """Every swap that adds enough to the points your best XI projects next
     gameweek: someone at the same position (a draft squad is always 2-5-5-3),
-    not a top-20 draft pick, and not worth more than the newcomer over the rest
-    of the season. Best first."""
+    who isn't worth more than the newcomer over the rest of the season, nor a
+    star who should stay. Best first."""
     now, now_all = xi_value(squad, "short"), xi_value(squad, "medium")
     found: list[Claim] = []
     for pos in POSITIONS:
         cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "short")),
                        key=lambda p: -p.gw_xpts(0))[:PICKUP_POOL]
-        drops = [p for p in squad if p.pos == pos and not 0 < p.provider_rank <= 20]
+        drops = sorted((p for p in squad if p.pos == pos), key=lambda p: value_for(p, "season"))
         for c in cands:
-            for d in sorted(drops, key=lambda p: value_for(p, "season")):
-                if value_for(d, "season") > value_for(c, "season"):
+            for d in drops:
+                if value_for(d, "season") > value_for(c, "season") or _star_stays(d, c):
                     continue
                 after = [p for p in squad if p is not d] + [c]
                 gain = xi_value(after, "short") - now

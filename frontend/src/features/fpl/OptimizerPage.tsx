@@ -217,26 +217,30 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
         <p className="text-sm text-[var(--muted)]">No free agent clearly improves your best XI next gameweek. Keep your squad.</p>
       ) : (
         <ol className="card divide-y divide-[var(--border)]">
-          {plan.claims.map((c, i) => (
-            <li key={c.in.extId} className="flex items-center gap-3 px-3 py-2 text-sm">
-              <b className="w-4 text-[var(--muted)]">{i + 1}</b>
-              <PosBadge position={c.in.pos} small />
-              <div className="min-w-0 flex-1">
-                <div>
-                  <span className="font-medium">{c.in.name}</span>{" "}
-                  <span className="text-[var(--muted)]">
-                    {c.in.team} · {c.in.nextOpp}
-                  </span>
+          {plan.claims.map((c, i) => {
+            // an earlier claim that drops the same player: if it goes through, FPL skips this one
+            const same = plan.claims.findIndex((x) => x.out.extId === c.out.extId);
+            return (
+              <li key={c.in.extId} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <b className="w-4 text-[var(--muted)]">{i + 1}</b>
+                <PosBadge position={c.in.pos} small />
+                <div className="min-w-0 flex-1">
+                  <div>
+                    <span className="font-medium">{c.in.name}</span>{" "}
+                    <span className="text-[var(--muted)]">
+                      {c.in.team} · {c.in.nextOpp}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--muted)]">
+                    drop {c.out.name} · {c.gainAll > 0 ? "+" : ""}
+                    {fmt(c.gainAll, 0)} over {weeks} gameweeks
+                    {same < i && ` · backup if claim ${same + 1} fails`}
+                  </div>
                 </div>
-                <div className="text-xs text-[var(--muted)]">
-                  drop {c.out.name} · {c.gainAll > 0 ? "+" : ""}
-                  {fmt(c.gainAll, 0)} over {weeks} gameweeks
-                  {c.backup && " · backup if claim 1 fails"}
-                </div>
-              </div>
-              <span className="font-semibold text-[var(--good)]">+{fmt(c.gain)}</span>
-            </li>
-          ))}
+                <span className="font-semibold text-[var(--good)]">+{fmt(c.gain)}</span>
+              </li>
+            );
+          })}
         </ol>
       )}
       <p className="text-xs text-[var(--muted)]">
