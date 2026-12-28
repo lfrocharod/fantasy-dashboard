@@ -11,7 +11,7 @@ few things that do need a human.
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
 | **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
-| **Deploys** | Vercel's Git integration | Every push builds a preview; `main` builds production, which runs `fantasy db upgrade` before the new version takes traffic. |
+| **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 
 ## The schedule (nothing to run by hand)
 
@@ -142,9 +142,7 @@ with `DEMO_MODE=1`: no sign-in, and every endpoint that writes answers 403.
   league data first, and the role keeps it away from the real database.
 * **Vercel.** Import the repository a second time: *Framework Preset* →
   **Services**, *Root Directory* → empty. Set two variables, `DATABASE_URL`
-  (the demo role's) and `DEMO_MODE=1`. Then set Settings → Git → *Ignored Build
-  Step* → **Only build production**, so a pull request gets one preview, not
-  two.
+  (the demo role's) and `DEMO_MODE=1`.
 * **Upkeep.** Production builds of the demo migrate its database, as they do
   the real one. Re-run `fantasy demo seed` when what the demo shows changes.
   `fantasy demo record` refreshes the recorded public data first.
