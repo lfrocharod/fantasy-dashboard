@@ -104,11 +104,11 @@ def _in(hours: float) -> str:
 def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     b = fpl_views.load_board(session)
     squad = b.my_squad
-    xi = FA.best_xi(squad) if len(squad) >= 11 else None
+    lineup = fpl_views.recommend(squad)
     injured = sum(1 for p in squad if p.unavailable)
     mine = {p.ext_id for p in squad}
     free = [p for p in b.players if p.available and p.ext_id not in mine]
-    move = FA.best_pickup(squad, free) if xi else None
+    move = FA.best_pickup(squad, free) if lineup else None
     claim = S.Claim(name=move.in_.name, gain=js_round(move.gain), drop=move.out.name) if move else None
     live_doc = session.scalar(select(M.Document.payload).where(M.Document.key == "fpl.live"))
     lv = (fpl_views.live_view(live_doc, b, fpl_views.gw_projections(session, int(live_doc.get("gw") or 0)))
@@ -117,7 +117,7 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     out = S.FplHome(
         active=bool(squad),
         gw=b.gws[0] if b.gws else None,
-        xi_proj=js_round(sum(p.proj for p in xi.xi)) if xi else 0,
+        xi_proj=js_round(lineup.points) if lineup else 0,
         rank=me.rank if me else None,
         top_claim=claim,
         injured=injured,
@@ -142,8 +142,10 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
         ))
     elif claim:
+        now_free = closes is not None and locks is not None and closes <= 0 < locks
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+            league="FPL", tone="accent", href="/fpl/optimizer",
+            text=f"{'Free agent upgrade' if now_free else 'Waiver upgrade'}: {upgrade}",
         ))
     if locks is not None and 0 < locks < 24:
         alerts.append(S.Alert(

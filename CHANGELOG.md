@@ -8,6 +8,14 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ### Added
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
+- **FPL:** opening an FPL page or Home asks FPL who owns whom, so a player you
+  have just added or dropped counts at once, without a login and without waiting
+  for the next sync. The page opens with next gameweek's lineup and says who is
+  new; the gameweek that's over has moved to the bottom.
+- **FPL:** the recommended lineup counts automatic substitutions. Someone who may
+  not play can start if the first man on the bench would come on for him and he
+  is worth more when he does play, and the page says so. The Optimizer shows
+  that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
@@ -24,6 +32,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
   player's usual chance to start; over two seasons such regulars started about
   half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.
+- **FPL:** once the claims have run, the app still knows when the lineup locks.
+  Until then the waiver plan, Home and the phone message show the free agents
+  worth adding, without the players dropped that day: nobody can add those yet.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.
@@ -89,6 +100,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   follow this season's goals.
 - You stay signed in for 30 days after your last visit, not after signing in.
 - Vercel builds only `main`. Preview links on pull requests are gone.
+- **NFL:** projections are ESPN's alone. FantasyPros' expert ranks are gone from
+  them and from the draft board, which shows ESPN's own draft rank instead: in
+  this season's weeks they changed the average miss by 0.05 points a player.
+- Vercel's hourly sync covers the NFL too, saves how much processor time each
+  league took, and tells your phone which league keeps failing.
 - GitHub tries to sync three times an hour, because it drops some scheduled runs.
   The home machine also syncs FPL, NFL or NBA when its data is more than two
   hours old.

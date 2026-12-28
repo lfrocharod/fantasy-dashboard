@@ -4,6 +4,7 @@ import { FDR_BG } from "@/shared/fdr";
 import { dateTime, fmt, timeUntil } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, SubHeading, Toggle } from "@/shared/ui";
 import { Flags, HORIZON_LABEL, HORIZONS, News, type Horizon, type Player } from "./common";
+import { Lineup } from "./Lineup";
 
 const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
@@ -30,6 +31,8 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
   return (
     <>
       <WaiverPlan plan={d.waivers} weeks={d.gws.length} />
+
+      {d.lineup && <LineupToSet now={d.lineup} after={d.lineupAfter} closed={closed(d.waivers)} />}
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -81,8 +84,8 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
         )}
         <p className="text-xs text-[var(--muted)]">
           <b>Cell colour = fixture difficulty</b> (green easy → red hard); the number is that player's projected
-          points. Σ is the sum over the shown gameweeks. The footer is your best legal XI total per GW (no captaincy in
-          draft) — watch it for the weeks a waiver or trade buys you the most.
+          points. Σ is the sum over the shown gameweeks. The footer is your best legal XI total per GW (starters only,
+          no captaincy in draft) — watch it for the weeks a waiver or trade buys you the most.
         </p>
       </section>
 
@@ -189,14 +192,45 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
   );
 }
 
-function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number }) {
-  const open = plan.closesAt != null && new Date(plan.closesAt) > new Date();
+const closed = (plan: Api["WaiverPlan"]) => plan.closesAt != null && new Date(plan.closesAt) <= new Date();
+
+/** The lineup to set with your squad, or with the pickups above in it. */
+function LineupToSet({ now, after, closed }: { now: Api["FplLineup"]; after: Api["FplLineup"] | null; closed: boolean }) {
+  const [which, setWhich] = useState<"now" | "after">("now");
+  const lineup = (which === "after" && after) || now;
   return (
     <section className="space-y-2">
-      <SubHeading>Waiver plan{plan.gw != null && ` for GW${plan.gw}`}</SubHeading>
+      <div className="flex flex-wrap items-center gap-2">
+        <SubHeading>
+          Lineup for GW{lineup.gw || "?"} ({lineup.formation})
+        </SubHeading>
+        {after && (
+          <div className="ml-auto">
+            <Toggle value={which} onChange={setWhich}
+              options={[["now", "Your squad"], ["after", closed ? "With the pickups" : "If claim 1 works"]] as const} />
+          </div>
+        )}
+      </div>
+      <p className="text-sm">
+        <b>{fmt(lineup.points)}</b> projected points, automatic subs included
+        {after && which === "after" && `, against ${fmt(now.points)} with the squad you have`}.
+      </p>
+      <Lineup lineup={lineup} />
+    </section>
+  );
+}
+
+function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number }) {
+  const over = closed(plan);
+  return (
+    <section className="space-y-2">
+      <SubHeading>
+        {over ? "Free agents" : "Waiver plan"}
+        {plan.gw != null && ` for GW${plan.gw}`}
+      </SubHeading>
       {plan.closesAt != null && (
         <p className="text-sm">
-          {open ? (
+          {!over ? (
             <>
               Claims close <b>{dateTime(plan.closesAt)}</b> (in {timeUntil(plan.closesAt)}).
               {plan.place != null && (
@@ -234,7 +268,7 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
                   <div className="text-xs text-[var(--muted)]">
                     drop {c.out.name} · {c.gainAll > 0 ? "+" : ""}
                     {fmt(c.gainAll, 0)} over {weeks} gameweeks
-                    {same < i && ` · backup if claim ${same + 1} fails`}
+                    {same < i && (over ? ` · if ${plan.claims[same].in.name} is gone` : ` · backup if claim ${same + 1} fails`)}
                   </div>
                 </div>
                 <span className="font-semibold text-[var(--good)]">+{fmt(c.gain)}</span>
@@ -244,9 +278,10 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
         </ol>
       )}
       <p className="text-xs text-[var(--muted)]">
-        Enter them on FPL in this order. The points are what each adds to your best XI next gameweek; from the second
-        on, that assumes claim 1 worked, except for backups. When two are about level, the one that adds more later goes
-        first.
+        {over ? "You can add them on FPL right away." : "Enter them on FPL in this order."} The points are what each
+        adds to your best XI next gameweek; from the second on, that assumes{" "}
+        {over ? "you made the first swap" : "claim 1 worked, except for backups"}. When two are about level, the one
+        that adds more later goes first.
       </p>
     </section>
   );

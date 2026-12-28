@@ -9,7 +9,7 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
+| **Syncs** | systemd user timers on a home machine; FPL, NFL and NBA also on [Vercel's scheduler](vercel-sync.md), or optionally GitHub Actions | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
 | **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 
@@ -42,11 +42,12 @@ gets one more try a minute later.
 home page also flags any league whose data is going stale.
 
 **One message a day** goes to the same topic, and only when there is something to
-do: FPL waivers or a deadline coming up, an NBA pickup or a lineup to fix, the
-Champions League deadline. The first sync after 8:00 that finds something sends
-it, on whichever machine. After that only an NBA starter ruled out later is told.
-`DAILY_MESSAGE=0` in the env file stops it at home; a repository variable of that
-name stops it on GitHub, and an environment variable on Vercel.
+do: FPL waivers, free agents or a deadline coming up, an NBA pickup or a lineup
+to fix, the Champions League deadline. The first sync after 8:00 that finds
+something sends it, on whichever machine. After that only an NBA starter ruled
+out later is told. `DAILY_MESSAGE=0` in the env file stops it at home; a
+repository variable of that name stops it on GitHub, and an environment variable
+on Vercel.
 
 **What the logs say.** No sync prints a league's name or id. On a GitHub
 runner, whose logs are public here, errors show only their type and where they
@@ -69,8 +70,9 @@ their data is more than 2 hours old. It's off until you switch it on: see
 `advice_log` keeps the lineup each league's page advised beside the one you
 fielded, so the advice can be judged on real points. `fantasy sync all` writes it
 after each league (`src/fantasy/advice.py`); the advice is final once the round
-begins. FPL and the Champions League are settled when their points are in. If it
-can't be saved, the log says `advice not saved` and the sync carries on.
+begins. FPL and the Champions League are settled when their points are in; FPL's
+automatic substitutions count for both lineups. If it can't be saved, the log
+says `advice not saved` and the sync carries on.
 
 To undo it, revert the change; the unused table can stay. To remove it too, after
 the revert is live: `drop table advice_log` and `update alembic_version set
