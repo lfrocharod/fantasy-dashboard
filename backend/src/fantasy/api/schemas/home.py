@@ -46,6 +46,7 @@ class UclHome(Schema):
 class Claim(Schema):
     name: str
     gain: int
+    drop: str | None = None  # who to let go for him
 
 
 class FplLiveHome(Schema):

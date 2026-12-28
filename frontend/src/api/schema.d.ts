@@ -1035,6 +1035,8 @@ export interface components {
         };
         /** Claim */
         Claim: {
+            /** Drop */
+            drop: string | null;
             /** Gain */
             gain: number;
             /** Name */
