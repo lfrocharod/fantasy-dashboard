@@ -423,19 +423,18 @@ def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
     return doc if isinstance(doc, dict) and b.gws and doc.get("gw") == b.gws[0] else None
 
 
-def waiver_plan(
-    b: Board, plan: Sequence[A.Claim], later: A.Claim | None, times: Mapping[str, Any] | None,
-) -> S.WaiverPlan:
+def waiver_plan(b: Board, plan: Sequence[A.Claim], times: Mapping[str, Any] | None,
+                later: A.Claim | None = None) -> S.WaiverPlan:
     def claim(c: A.Claim) -> S.WaiverClaim:
         return S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
 
-    claims, long = [claim(c) for c in plan], claim(later) if later else None
+    claims, more = [claim(c) for c in plan], claim(later) if later else None
     if not times:
-        return S.WaiverPlan(claims=claims, later=long)
+        return S.WaiverPlan(claims=claims, later=more)
     order = times["order"]
     return S.WaiverPlan(
         gw=times["gw"], closes_at=times["waivers_at"], deadline=times["deadline"], managers=len(order),
-        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims, later=long)
+        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims, later=more)
 
 
 def optimizer_page(session: Session, now: datetime | None = None) -> S.FplOptimizerResponse:
@@ -466,7 +465,7 @@ def optimizer_page(session: Session, now: datetime | None = None) -> S.FplOptimi
         best_xi_totals=per_gw,
         best_xi_horizon=A.squad_horizon(squad, range(len(gws))) if lineup else 0.0,
         targets=targets,
-        waivers=waiver_plan(b, plan, A.for_later(squad, free, plan) if lineup else None, times),
+        waivers=waiver_plan(b, plan, times, A.for_later(squad, free, plan) if lineup else None),
         lineup=lineup_view(b, lineup, (), times) if lineup else None,
         lineup_after=lineup_view(b, after, mine, times) if after else None,
         stash=outs(A.stash_candidates(b.players, mine)),
