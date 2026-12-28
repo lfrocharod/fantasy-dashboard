@@ -9,7 +9,7 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
+| **Syncs** | systemd user timers on a home machine; FPL, NFL and NBA also on [Vercel's scheduler](vercel-sync.md), or optionally GitHub Actions | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
 | **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 

@@ -68,6 +68,7 @@ def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool
     min_age = getattr(args, "min_age", None)
     if min_age is None or (held and db.board_ages().get(sport, 0.0) > min_age):
         return False
+    args.skipped = True
     _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
     return True
 

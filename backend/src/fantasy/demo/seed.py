@@ -413,7 +413,7 @@ def seed_nfl(db: DB, rng: random.Random) -> None:
     _vor(rows, SLOTS, len(NFL_TEAMS))
     rows.sort(key=lambda r: -(r.raw or {})["rosProj"])
     for i, r in enumerate(rows, start=1):
-        r.ecr_rank = r.provider_rank = i
+        r.provider_rank = i
         pct = max(0.5, min(99.5, 100 * math.exp(-i / 140)))
         assert r.raw is not None
         r.raw["pctOwned"] = round(pct, 1)
@@ -421,7 +421,7 @@ def seed_nfl(db: DB, rng: random.Random) -> None:
 
     # draft: 16 rounds, snake, a starting lineup's worth of positions first
     need = {t: {"QB": 2, "RB": 5, "WR": 5, "TE": 2, "K": 1, "DST": 1} for t, _ in NFL_TEAMS}
-    order = sorted(rows, key=lambda r: (r.ecr_rank or 999) + rng.gauss(0, 10))
+    order = sorted(rows, key=lambda r: (r.provider_rank or 999) + rng.gauss(0, 10))
     owner: dict[str, int] = {}
     seq = [t for rnd in range(16) for t, _ in (NFL_TEAMS if rnd % 2 == 0 else NFL_TEAMS[::-1])]
     for team_id in seq:
