@@ -24,7 +24,8 @@ from fantasy.core.joblog import print_exception, reason
 from fantasy.leagues.ucl import fetch, live_window
 from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
 from fantasy.leagues.ucl.model import club_strength, team_strength
-from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
+from fantasy.leagues.ucl.model.chips import chips_played
+from fantasy.leagues.ucl.model.optimizer import BUDGET, OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import (
     blank_projection,
@@ -1113,13 +1114,8 @@ def _form_from_sample(db, samples, players, teams, dry):
 def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override, form_by_id=None,
                md_info=()):
     from fantasy.leagues.ucl.model.captains import analyse_captains
-    from fantasy.leagues.ucl.model.chips import chips_played, evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import (
-        BUDGET,
-        UNLIMITED,
-        suggest_initial_squad,
-        transfers_left,
-    )
+    from fantasy.leagues.ucl.model.chips import evaluate_chips
+    from fantasy.leagues.ucl.model.optimizer import UNLIMITED, suggest_initial_squad, transfers_left
 
     picks = picks_override or db.load_my_squad(matchday)
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
