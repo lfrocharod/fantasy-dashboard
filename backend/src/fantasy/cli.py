@@ -112,6 +112,15 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
 
 
 def _sync_league(lg: str, args: argparse.Namespace) -> bool:
+    ok = _sync_one(lg, args)
+    if ok:
+        from fantasy import advice
+
+        _log(f"   {advice.record(lg)}")
+    return ok
+
+
+def _sync_one(lg: str, args: argparse.Namespace) -> bool:
     if lg == "ucl":
         return _run_isolated("Champions League", functools.partial(_sync_ucl, args))
     if lg == "nba":

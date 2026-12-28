@@ -200,9 +200,12 @@ def today_day(day_dates: dict[int, date], now: datetime | None = None) -> int:
     return max(day_dates) + 1 if day_dates else 1
 
 
-def load(session: Session, now: datetime | None = None) -> League:
+def load(session: Session, now: datetime | None = None, *, mine_only: bool = False) -> League:
     doc: dict[str, Any] = get_document(session, Docs.NBA_LEAGUE) or {}
-    rows = session.scalars(select(M.DraftPlayer).where(M.DraftPlayer.sport == "nba")).all()
+    wanted = select(M.DraftPlayer).where(M.DraftPlayer.sport == "nba")
+    if mine_only:
+        wanted = wanted.where(M.DraftPlayer.raw["ownerTeamId"].astext == str(doc.get("myTeamId")))
+    rows = session.scalars(wanted).all()
     players = sorted((NbaPlayer.from_row(r) for r in rows), key=lambda p: (-p.fppg, p.ext_id))
     entries = list(session.scalars(select(M.LeagueEntry).where(M.LeagueEntry.sport == "nba")))
     day_dates = {k: date.fromisoformat(v) for k, v in _int_keys(doc.get("dayDates")).items()}
