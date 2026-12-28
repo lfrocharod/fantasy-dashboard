@@ -27,9 +27,11 @@ def _el(eid: int, team: int = 1, **kw):
     }
 
 
-def _board(*els, minutes: dict[int, dict[int, int]] | None = None) -> dict[str, FplPlayer]:
+def _board(*els, minutes: dict[int, dict[int, int]] | None = None,
+           gw17: list[dict] | None = None) -> dict[str, FplPlayer]:
     """Build the real board from FPL-shaped responses: two clubs, a match a
-    week from gameweek 18 to 38. `minutes`: {element: {gw: minutes}}, 90 if unsaid."""
+    week from gameweek 18 to 38. `minutes`: {element: {gw: minutes}}, 90 if unsaid.
+    `gw17`: gameweek 17's matches, as its live feed lists them."""
     boot = {
         "teams": [{"id": 1, "short_name": "ARS"}, {"id": 2, "short_name": "AVL"}],
         "elements": list(els), "settings": {},
@@ -51,9 +53,12 @@ def _board(*els, minutes: dict[int, dict[int, int]] | None = None) -> dict[str, 
         if path.endswith("/fixtures/"):
             return httpx.Response(200, json=fixtures)
         gw = int(path.split("/event/")[1].split("/")[0])
-        return httpx.Response(200, json={"elements": {
-            str(e["id"]): {"stats": {"minutes": (minutes or {}).get(e["id"], {}).get(gw, 90)}} for e in els
-        }})
+        live = {str(e["id"]): {"stats": {"minutes": (minutes or {}).get(e["id"], {}).get(gw, 90)}} for e in els}
+        if gw == 17 and gw17:
+            for e in els:
+                live[str(e["id"])]["explain"] = [
+                    [[], f["id"]] for f in gw17 if e["team"] in (f["team_h"], f["team_a"])]
+        return httpx.Response(200, json={"elements": live, "fixtures": gw17 if gw == 17 and gw17 else []})
 
     client = lambda: httpx.Client(transport=httpx.MockTransport(handler))  # noqa: E731
     with mock.patch.object(board, "_client", client):
@@ -166,3 +171,15 @@ def test_a_rival_still_values_a_banned_star():
     assert A.neutral_value(p, "short") == 0
     fit = _board(FIT, _el(2, 2))["2"]
     assert A.neutral_value(p, "season") > 0.9 * A.neutral_value(fit, "season")
+
+
+def test_a_match_still_to_come_isnt_a_game_on_the_bench() -> None:
+    """Gameweek 17 is being played: Arsenal's match is over (its bonus points
+    aren't in yet), Villa's hasn't started, so its feed has 0 minutes for all."""
+    gw17 = [
+        {"id": 170, "team_h": 1, "team_a": 3, "started": True, "finished": False, "finished_provisional": True},
+        {"id": 171, "team_h": 4, "team_a": 2, "started": False, "finished": False, "finished_provisional": False},
+    ]
+    b = _board(_el(1), _el(2), _el(3, team=2), minutes={2: {17: 0}, 3: {17: 0}}, gw17=gw17)
+    assert min(b["1"].p_start, b["3"].p_start) >= 0.93  # both regulars, the second judged on 15 and 16
+    assert b["2"].p_start < 0.85  # left out of a match that was played

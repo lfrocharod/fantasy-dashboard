@@ -250,22 +250,25 @@ def _fpl_live_score(c, gw: int, lineup: list[dict], det: dict, entry_id, *,
     score. Returns None if nobody has kicked off yet (caller clears the value).
     `finished` is FPL's own flag for the gameweek; an H2H league's matchup
     carries one too, but a classic league has no matchups to read it from."""
+    from fantasy.leagues.fpl.board import match_over
     from fantasy.leagues.fpl.league import _get
 
-    els = _get(c, f"event/{gw}/live").get("elements", {})
+    feed = _get(c, f"event/{gw}/live")
+    els, fixtures = feed.get("elements", {}), feed.get("fixtures") or []
     items = els if isinstance(els, dict) else {str(e.get("id")): e for e in els}
 
     def stat(eid) -> tuple[int, int]:
         st = ((items.get(str(eid)) or {}).get("stats")) or {}
         return int(st.get("total_points") or 0), int(st.get("minutes") or 0)
 
-    elements: dict[str, list[int]] = {}
+    elements: dict[str, list[int]] = {}  # [points, minutes, 1 once his match is over]
     starters = [p for p in lineup if p.get("starter")]
     secured = played = 0
     any_minutes = False
     for p in lineup:
         pts, mins = stat(p["element"])
-        elements[str(p["element"])] = [pts, mins]
+        elements[str(p["element"])] = [
+            pts, mins, int(match_over(items.get(str(p["element"])) or {}, fixtures))]
         if p.get("starter"):
             secured += pts  # draft scores every starter once — no captain
             if mins > 0:

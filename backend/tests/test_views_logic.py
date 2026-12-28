@@ -87,6 +87,25 @@ def test_fpl_live_auto_sub_respects_formation() -> None:
     assert view.projected_finish == 2 * 11
 
 
+def test_fpl_live_knows_who_is_left_before_the_bonus_is_in() -> None:
+    xi = [("1", "GKP"), *((f"d{i}", "DEF") for i in range(4)), *((f"m{i}", "MID") for i in range(4)),
+          ("f0", "FWD"), ("f1", "FWD")]
+    bench = [("2", "GKP"), ("bm", "MID"), ("bd", "DEF"), ("bf", "FWD")]
+    players = [_fpl(e, p) for e, p in xi + bench]
+    board = Board(players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1", lineup=[],
+                  league=None, entries=[])  # type: ignore[arg-type]
+    elements = {e: [2, 90, 1] for e, _ in xi + bench}
+    elements["d0"] = [0, 0, 1]  # his match is over and he never came on
+    elements["m0"] = [0, 0, 0]  # his is still to come
+    lineup = [{"element": e, "slot": i, "starter": i <= 11} for i, (e, _) in enumerate(xi + bench, start=1)]
+    view = live_view({"gw": 8, "state": "live", "secured": 18, "played": 9, "starters": 11,
+                      "elements": elements, "lineup": lineup, "lineupSource": "event/8"}, board, {"m0": 4.0, "d0": 3.0})
+    assert view is not None
+    assert view.not_played == ["Nm0"]
+    assert [(s.out, s.in_) for s in view.auto_subs] == [("Nd0", "Nbm")]
+    assert view.projected_finish == 9 * 2 + 4 + 2  # nine who played, m0's projection, the sub's 2
+
+
 def test_fpl_live_scores_the_lineup_the_gameweek_was_played_with() -> None:
     xi = [("1", "GKP"), *((f"d{i}", "DEF") for i in range(3)), *((f"m{i}", "MID") for i in range(5)),
           ("f0", "FWD"), ("f1", "FWD")]

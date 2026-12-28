@@ -175,7 +175,7 @@ function FplLive({ live }: { live: Api["FplLiveView"] }) {
         <div className="card space-y-1 p-3 text-sm">
           {live.autoSubs.map((s) => (
             <div key={s.out}>
-              <b className="text-[var(--good)]">AUTO-SUB</b> {s.out} → <b>{s.in}</b>
+              <b className="text-[var(--good)]">{finished ? "AUTO-SUB" : "LIKELY AUTO-SUB"}</b> {s.out} → <b>{s.in}</b>
             </div>
           ))}
         </div>
@@ -207,7 +207,7 @@ function FplLive({ live }: { live: Api["FplLiveView"] }) {
                   {r.role === "bench" && <span className="ml-1 text-[10px] text-[var(--muted)]">bench</span>}
                 </td>
                 <td className="num">{r.minutes || (r.dnp ? "0" : "–")}</td>
-                <td className="num font-semibold">{r.minutes > 0 || finished ? r.points : "–"}</td>
+                <td className="num font-semibold">{r.minutes > 0 || r.dnp || finished ? r.points : "–"}</td>
                 <td className="num text-[var(--muted)]">{finished ? "–" : fmt(r.proj, 0)}</td>
               </tr>
             ))}
