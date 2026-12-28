@@ -64,6 +64,19 @@ def parse_standings(det: dict) -> list[dict]:
     return out
 
 
+def parse_waivers(det: dict, events: dict) -> dict | None:
+    """Who claims in which order, and the next gameweek's deadlines. None for a
+    league without waivers, or when FPL left something out."""
+    order = sorted((e["waiver_pick"], str(e["entry_id"])) for e in det.get("league_entries", [])
+                   if e.get("waiver_pick") and e.get("entry_id"))
+    gw = events.get("next")
+    event: dict = next((e for e in events.get("data") or [] if gw and e.get("id") == gw), {})
+    if (det.get("league") or {}).get("transaction_mode") != "waivers" or not order or not event.get("waivers_time"):
+        return None
+    return {"gw": gw, "order": [entry for _, entry in order],
+            "waivers_at": event["waivers_time"], "deadline": event.get("deadline_time")}
+
+
 def parse_choices(client: httpx.Client, league_id: str) -> list[dict]:
     ch = _get(client, f"draft/{league_id}/choices").get("choices", [])
     return [{

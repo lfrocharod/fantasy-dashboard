@@ -1842,6 +1842,9 @@
             },
             "title": "Upgrades",
             "type": "array"
+          },
+          "waivers": {
+            "$ref": "#/components/schemas/WaiverPlan"
           }
         },
         "required": [
@@ -1852,6 +1855,7 @@
           "bestXiHorizon",
           "targets",
           "upgrades",
+          "waivers",
           "stash"
         ],
         "title": "FplOptimizerResponse",
@@ -10085,6 +10089,104 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WaiverClaim": {
+        "properties": {
+          "backup": {
+            "title": "Backup",
+            "type": "boolean"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "in": {
+            "$ref": "#/components/schemas/FplPlayer"
+          },
+          "out": {
+            "$ref": "#/components/schemas/FplPlayer"
+          }
+        },
+        "required": [
+          "in",
+          "out",
+          "gain",
+          "backup"
+        ],
+        "title": "WaiverClaim",
+        "type": "object"
+      },
+      "WaiverPlan": {
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/WaiverClaim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "closesAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closesat"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "gw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gw"
+          },
+          "managers": {
+            "default": 0,
+            "title": "Managers",
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          }
+        },
+        "required": [
+          "gw",
+          "closesAt",
+          "deadline",
+          "place",
+          "managers",
+          "claims"
+        ],
+        "title": "WaiverPlan",
         "type": "object"
       },
       "WeekOpp": {

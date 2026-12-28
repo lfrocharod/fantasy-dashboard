@@ -387,6 +387,18 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
 # ---- optimizer ------------------------------------------------------------------------------
 
 
+def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
+    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, backup=c.backup)
+              for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
+    doc = get_document(session, Docs.FPL_WAIVERS)
+    if not isinstance(doc, dict) or not b.gws or doc.get("gw") != b.gws[0]:
+        return S.WaiverPlan(claims=claims)
+    order = doc["order"]
+    return S.WaiverPlan(
+        gw=doc["gw"], closes_at=doc["waivers_at"], deadline=doc["deadline"], managers=len(order),
+        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims)
+
+
 def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
     b = load_board(session)
     squad = b.my_squad
@@ -416,6 +428,7 @@ def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
                       out_value=A.value_for(u.out, horizon))
             for u in upgrades
         ],
+        waivers=waiver_plan(session, b, free),
         stash=outs(A.stash_candidates(b.players, mine)),
     )
 

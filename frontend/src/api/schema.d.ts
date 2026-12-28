@@ -1396,6 +1396,7 @@ export interface components {
             };
             /** Upgrades */
             upgrades: components["schemas"]["Upgrade"][];
+            waivers: components["schemas"]["WaiverPlan"];
         };
         /** FplOverview */
         FplOverview: {
@@ -4137,6 +4138,33 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WaiverClaim */
+        WaiverClaim: {
+            /** Backup */
+            backup: boolean;
+            /** Gain */
+            gain: number;
+            in: components["schemas"]["FplPlayer"];
+            out: components["schemas"]["FplPlayer"];
+        };
+        /** WaiverPlan */
+        WaiverPlan: {
+            /** Claims */
+            claims: components["schemas"]["WaiverClaim"][];
+            /** Closesat */
+            closesAt: string | null;
+            /** Deadline */
+            deadline: string | null;
+            /** Gw */
+            gw: number | null;
+            /**
+             * Managers
+             * @default 0
+             */
+            managers: number;
+            /** Place */
+            place: number | null;
         };
         /** WeekOpp */
         WeekOpp: {

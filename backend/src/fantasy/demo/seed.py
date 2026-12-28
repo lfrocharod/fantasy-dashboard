@@ -32,7 +32,7 @@ from unittest import mock
 
 import httpx
 
-from fantasy.config import Env, Keys
+from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
 from fantasy.demo.record import DEMO_DIR
 from fantasy.leagues.draft.types import FPL_ROSTER, DraftRow
@@ -275,6 +275,12 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
         {"entry_id": e, "name": n, "is_mine": e == "101", "rank": i, "total": t, "points_for": t}
         for i, (e, n, t) in enumerate(totals, start=1)
     ])
+
+    # the season's sample feed is old: the claims close two days from now
+    closes = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=2)
+    db.put_document(Docs.FPL_WAIVERS, {
+        "gw": next_gw, "order": [e for e, _, _ in reversed(totals)],
+        "waivers_at": closes.isoformat(), "deadline": (closes + timedelta(days=1)).isoformat()})
 
     # the lineup you fielded: the model's best XI, then the bench
     squad = [

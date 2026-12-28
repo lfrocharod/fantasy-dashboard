@@ -1,0 +1,88 @@
+"""The waiver plan: which claims to enter, in which order, and until when."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from fantasy.leagues.fpl import analysis as A
+from fantasy.leagues.fpl import views
+from fantasy.leagues.fpl.league import parse_waivers
+from fantasy.leagues.fpl.players import FplPlayer
+
+SHAPE = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
+
+
+def _player(name: str, pos: str, pts: float, owner: str = "") -> FplPlayer:
+    """`pts` a gameweek, over six of them."""
+    return FplPlayer.from_row(SimpleNamespace(
+        ext_id=name, name=name, team="ARS", primary_pos=pos, proj_points=pts, provider_rank=100, vbd=0,
+        injury_status="a", outlook="",
+        raw={"owner": owner, "available": not owner, "horizon_xpts": pts * 6, "ros_xpts": pts * 20,
+             "p_start": 0.9, "yc_to_ban": 4,
+             "gws": [{"gw": 18 + i, "opp": "CHE (H)", "home": True, "fdr": 3, "xpts": pts} for i in range(6)]},
+    ))
+
+
+# one weak midfielder and one weak forward in a squad that starts them both
+SQUAD = [_player(f"{pos}{i}", pos, 1.5 if (pos, i) in (("MID", 0), ("FWD", 0)) else 1 if i > 3 else 4, "7")
+         for pos, n in SHAPE.items() for i in range(n)]
+
+
+def _plan(*free: FplPlayer) -> list[tuple[str, str, bool]]:
+    return [(c.in_.name, c.out.name, c.backup) for c in A.waiver_plan(SQUAD, free)]
+
+
+def test_the_best_claim_comes_first_then_what_still_helps() -> None:
+    plan = A.waiver_plan(SQUAD, [_player("Star", "FWD", 9), _player("Good", "MID", 7)])
+    assert [c.in_.name for c in plan] == ["Star", "Good"]
+    first, second = plan
+    assert first.out is not second.out and not second.backup
+    # each on top of the one before: together they add what both swaps add
+    after = [p for p in SQUAD if p is not first.out and p is not second.out] + [first.in_, second.in_]
+    assert first.gain + second.gain == pytest.approx(A.xi_value(after, "medium") - A.xi_value(SQUAD, "medium"))
+
+
+def test_a_claim_that_only_helps_if_the_first_fails_is_a_backup() -> None:
+    plan = _plan(_player("Keeper A", "GKP", 7), _player("Keeper B", "GKP", 6))
+    assert [(name, backup) for name, _, backup in plan] == [("Keeper A", False), ("Keeper B", True)]
+    assert plan[0][1] == plan[1][1]  # both drop the same keeper, so only one can go through
+
+
+def test_nobody_is_claimed_or_dropped_for_nothing() -> None:
+    assert _plan(_player("Same", "MID", 1)) == []
+    crowd = [_player(f"New{i}", "MID", 6 + i / 10) for i in range(9)]
+    plan = _plan(*crowd)
+    assert len(plan) == 5 and len({name for name, _, _ in plan}) == 5
+    assert all(drop in {p.name for p in SQUAD} for _, drop, _ in plan)
+
+
+def _details(mode: str = "waivers") -> dict[str, Any]:
+    return {"league": {"transaction_mode": mode},
+            "league_entries": [{"entry_id": 7, "waiver_pick": 2}, {"entry_id": 8, "waiver_pick": 1}]}
+
+
+EVENTS = {"next": 18, "data": [{"id": 18, "waivers_time": "2026-12-28T18:00:00Z",
+                                "deadline_time": "2026-12-29T18:00:00Z"}]}
+
+
+def test_the_order_and_deadline_come_from_fpls_public_pages() -> None:
+    assert parse_waivers(_details(), EVENTS) == {
+        "gw": 18, "order": ["8", "7"], "waivers_at": "2026-12-28T18:00:00Z", "deadline": "2026-12-29T18:00:00Z"}
+    assert parse_waivers(_details("free"), EVENTS) is None
+    assert parse_waivers(_details(), {"next": None}) is None
+
+
+def test_an_old_gameweeks_deadline_isnt_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    board = views.Board(players=SQUAD, by_id={}, my_entry_id="7", lineup=[], league=None, entries=[])
+    doc = parse_waivers(_details(), EVENTS)
+    assert doc is not None
+    monkeypatch.setattr(views, "get_document", lambda *_a: doc)
+    plan = views.waiver_plan(None, board, [])  # type: ignore[arg-type]
+    assert (plan.place, plan.managers) == (2, 2)
+    assert plan.closes_at == datetime(2026, 12, 28, 18, tzinfo=UTC)
+    doc["gw"] = 17
+    assert views.waiver_plan(None, board, []).closes_at is None  # type: ignore[arg-type]

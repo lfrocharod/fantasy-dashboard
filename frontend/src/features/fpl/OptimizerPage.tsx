@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
-import { fmt } from "@/shared/format";
+import { dateTime, fmt, timeUntil } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, SubHeading, Toggle } from "@/shared/ui";
 import { Flags, HORIZON_LABEL, HORIZONS, News, type Horizon, type Player } from "./common";
 
@@ -29,6 +29,8 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
   const away = rows.filter((p) => p.returnNote);
   return (
     <>
+      <WaiverPlan plan={d.waivers} weeks={d.gws.length} />
+
       <section className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <SubHeading>Rotation planner</SubHeading>
@@ -86,7 +88,7 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <SubHeading>Waiver claims</SubHeading>
+          <SubHeading>Weak starters</SubHeading>
           <div className="ml-auto">
             <Toggle value={horizon} options={HORIZONS} label={(h) => HORIZON_LABEL[h]} onChange={setHorizon} />
           </div>
@@ -184,6 +186,63 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
         ]}
       />
     </>
+  );
+}
+
+function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number }) {
+  const open = plan.closesAt != null && new Date(plan.closesAt) > new Date();
+  return (
+    <section className="space-y-2">
+      <SubHeading>Waiver plan{plan.gw != null && ` for GW${plan.gw}`}</SubHeading>
+      {plan.closesAt != null && (
+        <p className="text-sm">
+          {open ? (
+            <>
+              Claims close <b>{dateTime(plan.closesAt)}</b> (in {timeUntil(plan.closesAt)}).
+              {plan.place != null && (
+                <>
+                  {" "}
+                  You pick <b>{plan.place}</b> of {plan.managers}.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              Claims are closed. Free agents are first come, first served until <b>{dateTime(plan.deadline)}</b>.
+            </>
+          )}
+        </p>
+      )}
+      {plan.claims.length === 0 ? (
+        <p className="text-sm text-[var(--muted)]">No free agent clearly improves your best XI. Keep your squad.</p>
+      ) : (
+        <ol className="card divide-y divide-[var(--border)]">
+          {plan.claims.map((c, i) => (
+            <li key={c.in.extId} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <b className="w-4 text-[var(--muted)]">{i + 1}</b>
+              <PosBadge position={c.in.pos} small />
+              <div className="min-w-0 flex-1">
+                <div>
+                  <span className="font-medium">{c.in.name}</span>{" "}
+                  <span className="text-[var(--muted)]">
+                    {c.in.team} · {c.in.nextOpp}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--muted)]">
+                  drop {c.out.name}
+                  {c.backup && " · backup if claim 1 fails"}
+                </div>
+              </div>
+              <span className="font-semibold text-[var(--good)]">+{fmt(c.gain, 0)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="text-xs text-[var(--muted)]">
+        Enter them on FPL in this order. Points are what each adds to your best XI over {weeks} gameweeks; from the
+        second on, that assumes claim 1 worked, except for backups.
+      </p>
+    </section>
   );
 }
 

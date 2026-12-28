@@ -261,13 +261,13 @@ PICKUP_BAR = 6  # projected points over the shown gameweeks, as on the Optimizer
 PICKUP_POOL = 8  # free agents tried per position
 
 
-def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Upgrade | None:
-    """The one claim that adds most to the points your best XI projects over the
-    shown gameweeks, and who goes for it: someone at the same position (a draft
-    squad is always 2-5-5-3), not a top-20 draft pick, and not worth more than
-    the newcomer over the rest of the season."""
+def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Upgrade]:
+    """Every swap that adds enough to the points your best XI projects over the
+    shown gameweeks: someone at the same position (a draft squad is always
+    2-5-5-3), not a top-20 draft pick, and not worth more than the newcomer over
+    the rest of the season. Best first."""
     base = xi_value(squad, "medium")
-    best: Upgrade | None = None
+    found: list[Upgrade] = []
     for pos in POSITIONS:
         cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "medium")),
                        key=lambda p: -p.horizon)[:PICKUP_POOL]
@@ -277,9 +277,43 @@ def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) ->
                 if value_for(d, "season") > value_for(c, "season"):
                     continue
                 gain = xi_value([p for p in squad if p is not d] + [c], "medium") - base
-                if gain > PICKUP_BAR and (best is None or gain > best.gain + 1e-9):
-                    best = Upgrade(out=d, in_=c, gain=gain)
-    return best
+                if gain > PICKUP_BAR:
+                    found.append(Upgrade(out=d, in_=c, gain=gain))
+    return sorted(found, key=lambda u: -round(u.gain, 6))
+
+
+def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Upgrade | None:
+    """The one claim that adds the most, and who goes for it."""
+    return next(iter(_pickups(squad, free_agents)), None)
+
+
+@dataclass(slots=True)
+class Claim:
+    out: FplPlayer
+    in_: FplPlayer
+    gain: float
+    backup: bool  # only counts if the first claim fails: it drops the same player
+
+
+def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], limit: int = 5) -> list[Claim]:
+    """Claims in the order to enter them. FPL gives each manager one successful
+    claim a round and skips a claim whose player, or drop, is gone. So: the best
+    swap, then what's still worth having if it works (another drop) or if someone
+    else gets there first (the same drop), by what each adds."""
+    swaps = _pickups(squad, free_agents)
+    if not swaps:
+        return []
+    first = swaps[0]
+    after = [p for p in squad if p is not first.out] + [first.in_]
+    rest: dict[str, Claim] = {}
+    for u in _pickups(after, [p for p in free_agents if p is not first.in_]):
+        if u.out is not first.in_:
+            rest.setdefault(u.in_.ext_id, Claim(u.out, u.in_, u.gain, backup=False))
+    for u in swaps:
+        if u.out is first.out and u.in_ is not first.in_:
+            rest.setdefault(u.in_.ext_id, Claim(u.out, u.in_, u.gain, backup=True))
+    then = sorted(rest.values(), key=lambda c: -round(c.gain, 6))
+    return [Claim(first.out, first.in_, first.gain, backup=False), *then][:limit]
 
 
 LONG_TERM_NEWS = re.compile(

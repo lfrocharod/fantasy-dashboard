@@ -113,6 +113,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
         league_details,
         parse_choices,
         parse_standings,
+        parse_waivers,
     )
 
     league_id = cfg.get("league_id")
@@ -208,6 +209,9 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
         n = len(det["league_entries"])
         db.set_setting("draft.fpl.teams", str(n))  # the board's VBD baseline
         db.upsert_league("fpl", n_teams=n)
+
+    if det and events:  # else keep the last ones: the page checks their gameweek
+        db.put_document(Docs.FPL_WAIVERS, parse_waivers(det, events))
 
     # Live gameweek: per-player points + your H2H matchup score for the current
     # GW, from its first kickoff until the next one's. The web FPL page turns
