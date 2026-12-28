@@ -180,6 +180,20 @@ def test_github_never_fills_in(home: Callable[..., list[tuple[str, bool]]], monk
     assert home({"ucl": 99.0, "fpl": 99.0}) == [("fpl", False), ("nfl", False), ("nba", False)]
 
 
+def test_the_home_machine_also_sends_the_message_of_the_other_leagues(
+    home: Callable[..., list[tuple[str, bool]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fantasy import daily
+
+    asked: list[list[str]] = []
+    monkeypatch.setattr(daily, "send", lambda leagues: asked.append(list(leagues)) or "")
+    home({"fpl": 0.5})
+    assert asked == [["ucl"], ["fpl", "nfl", "nba"]]  # the second as GitHub asks for it: sent once
+    monkeypatch.setenv("FANTASY_LEAGUES", "fpl,nfl,nba")
+    home({})
+    assert asked[2:] == [["fpl", "nfl", "nba"]]
+
+
 def test_not_knowing_the_ages_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     from fantasy import cli
 

@@ -87,7 +87,9 @@ Do these in order. No command below prints a secret.
   read the UEFA session or change the tables' structure. If you suspect a leak:
   switch off, `alter role fantasy_sync password '…'`, and log out of ESPN
   everywhere.
-* **The daily phone message** for FPL and the NBA leaves from here, the one for
-  the Champions League from the home machine ([operations.md](operations.md)). It
-  uses the `NTFY_TOPIC` secret. Set the variable `DAILY_MESSAGE` to `0` to stop it.
+* **The daily phone message** for FPL and the NBA leaves once, from whichever
+  machine syncs first after 8:00: this one, Vercel or the home machine. The one
+  for the Champions League comes from the home machine
+  ([operations.md](operations.md)). It uses the `NTFY_TOPIC` secret. Set the
+  variable `DAILY_MESSAGE` to `0` to stop it here.
 * **A new table** the syncs write needs its own `grant` to `fantasy_sync`.

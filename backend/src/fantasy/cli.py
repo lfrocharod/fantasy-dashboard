@@ -187,7 +187,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             _run_isolated("FPL model", _predict_fpl)
         from fantasy import daily
 
-        _log(daily.send(wanted))
+        for leagues in filter(None, (wanted, others)):  # `others`: in case nobody else syncs this morning
+            _log(daily.send(leagues))
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1
