@@ -251,7 +251,7 @@ def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
     )
     notes = {
         "UCL": (form_at, "Recent form and chance quality are from {}: Understat has stopped answering."),
-        "FPL": (model_at, "The learned model's numbers are from {}. It runs on the home machine."),
+        "FPL": (model_at, "The learned model's numbers are from {}: it hasn't run since."),
     }
     return {
         league: text.format(f"{at.day} {at:%B}")
