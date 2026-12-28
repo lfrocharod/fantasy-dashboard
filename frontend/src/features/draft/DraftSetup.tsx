@@ -57,16 +57,10 @@ function FplForm({ cfg }: { cfg: Api["DraftConfig"] }) {
   const { save, msg, busy } = useSave("fpl");
   const [leagueId, setLeagueId] = useState(cfg.leagueId);
   const [entryId, setEntryId] = useState(cfg.entryId);
-  const [token, setToken] = useState("");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const ok = await save({
-      leagueId: leagueId.trim() || null,
-      entryId: entryId.trim() || null,
-      ...(token.trim() ? { plProfile: token.trim() } : {}),
-    });
-    if (ok) setToken("");
+    await save({ leagueId: leagueId.trim() || null, entryId: entryId.trim() || null });
   }
 
   return (
@@ -81,23 +75,9 @@ function FplForm({ cfg }: { cfg: Api["DraftConfig"] }) {
             placeholder="from your team URL /entry/<id>/event/…" />
         </Field>
       </div>
-      <div className="border-t border-[var(--border)] pt-3">
-        <div className="text-xs text-[var(--muted)]">
-          <b>Login token</b> — optional. Standings, ownership and rosters sync without it, but it's what lets us read
-          your <b>live Pick Team</b> (this week's starting XI) before the deadline, instead of just your last fielded
-          team.
-          {cfg.hasCookies && <b className="text-[var(--good)]"> stored ✓</b>}
-          <div className="mt-1">
-            Sign in at <span className="font-mono">draft.premierleague.com</span>, open <b>Pick Team</b>, then{" "}
-            <b>F12 → Network</b> → reload → right-click any <span className="font-mono">api/</span> request →{" "}
-            <b>Copy → Copy as cURL</b> → paste the whole thing below (or just the{" "}
-            <span className="font-mono">x-api-authorization: Bearer …</span> value). Stored encrypted. The token lasts
-            ~8 h, so re-paste it when you want a pre-deadline look; after each deadline your real XI syncs on its own.
-          </div>
-        </div>
-        <textarea className="input mt-2 h-20 w-full font-mono text-[11px]" value={token}
-          onChange={(e) => setToken(e.target.value)} placeholder="paste the curl command, or  Bearer eyJ…" />
-      </div>
+      <p className="text-xs text-[var(--muted)]">
+        No login needed: it all comes from FPL&apos;s public pages.
+      </p>
       <Actions busy={busy} msg={msg} />
     </form>
   );

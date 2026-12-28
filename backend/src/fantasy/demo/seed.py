@@ -220,7 +220,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
     events = boot.get("events", {})
     next_gw = int(events.get("next") or events.get("current") or 1)
     with mock.patch.object(board, "_client", lambda: httpx.Client(transport=transport)):
-        rows: list[DraftRow] = board.build(next_gw, dict(FPL_ROSTER), len(FPL_MANAGERS), None, None)
+        rows: list[DraftRow] = board.build(next_gw, dict(FPL_ROSTER), len(FPL_MANAGERS), None)
 
     # a snake draft that looks like week 7: pre-season rank blended with current
     # projection (managers have been working the waiver wire), plus some noise
@@ -276,7 +276,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
         for i, (e, n, t) in enumerate(totals, start=1)
     ])
 
-    # your set lineup: the model's best XI, then the bench
+    # the lineup you fielded: the model's best XI, then the bench
     squad = [
         FplPlayer.from_row(type("R", (), {
             "ext_id": r.ext_id, "name": r.name, "team": r.team, "primary_pos": r.primary_pos,
@@ -287,7 +287,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
     ]
     lineup = A.best_xi(squad)
     db.replace_my_lineup("fpl", [
-        {"ext_id": p.ext_id, "position": i, "starter": i <= 11, "source": "my-team"}
+        {"ext_id": p.ext_id, "position": i, "starter": i <= 11, "source": f"event/{next_gw - 1}"}
         for i, p in enumerate([*lineup.xi, *lineup.bench], start=1)
     ])
 

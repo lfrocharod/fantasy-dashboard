@@ -57,7 +57,7 @@ def _board(*els, minutes: dict[int, dict[int, int]] | None = None) -> dict[str, 
 
     client = lambda: httpx.Client(transport=httpx.MockTransport(handler))  # noqa: E731
     with mock.patch.object(board, "_client", client):
-        rows = board.build(NEXT_GW, {}, 8, None, None)
+        rows = board.build(NEXT_GW, {}, 8, None)
     return {
         r.ext_id: FplPlayer.from_row(SimpleNamespace(
             ext_id=r.ext_id, name=r.name, team=r.team, primary_pos=r.primary_pos,

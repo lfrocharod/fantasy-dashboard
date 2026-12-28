@@ -5,6 +5,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 ## [Unreleased]
 
+### Changed
+- **FPL:** no login. The overview recommends an XI for the next gameweek, and
+  shows the one you really fielded once it's public. It no longer compares the
+  recommendation with an earlier gameweek's lineup.
+
 ## [2.1.5] — 2026-10-15
 
 ### Fixed

@@ -109,16 +109,10 @@ class FplLiveView(Schema):
     my_points: float | None
     opp_points: float | None
     opp_name: str | None
-    # where the scored lineup came from: "event/<gw>" (that gameweek's own),
-    # "my-team" (the Pick Team), or an earlier "event/<gw>"
+    # where the scored lineup came from: "event/<gw>" (that gameweek's own)
+    # or an earlier one
     lineup_source: str | None
     estimated: bool
-
-
-class Swap(Schema):
-    out: FplPlayer
-    in_: FplPlayer = Field(alias="in")
-    gain: float
 
 
 class FplSquadRow(Schema):
@@ -155,15 +149,12 @@ class FplOverview(Schema):
     gws: list[int]
     next_gw: int
     has_squad: bool
-    from_app: bool
-    lineup_source: str | None  # "my-team" | "event/N" | None
     formation: str
     next_gw_proj: float
     ros_per_gw: float
     my_rank: int | None
     league_size: int
     live: FplLiveView | None
-    swaps: list[Swap]
     checklist: list[CheckItem]
     squad: list[FplSquadRow]
     fixture_run: FixtureRun | None

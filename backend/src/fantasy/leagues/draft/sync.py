@@ -27,7 +27,7 @@ def config_for(db: DB, sport: str) -> dict:
         f"draft.{sport}.my_team_id", f"draft.{sport}.teams", f"draft.{sport}.roster",
         f"draft.{sport}.scoring", f"draft.{sport}.year",
         # FPL Draft
-        f"draft.{sport}.pl_profile", f"draft.{sport}.entry_id",
+        f"draft.{sport}.entry_id",
         f"draft.{sport}.role_overrides",
     ]
     s = db.get_settings(keys)
@@ -110,7 +110,6 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
         _client,
         fetch_gw_lineup,
         fetch_my_squad,
-        has_auth,
         league_details,
         parse_choices,
         parse_standings,
@@ -120,10 +119,8 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
     if not league_id:
         _log("fpl sync skipped — set draft.fpl.league_id in Settings")
         return 0
-    auth = _fpl_cookie(cfg, env)
-    authed = has_auth(auth)
     entry_id = cfg.get("entry_id")
-    with _client(auth) as c:
+    with _client() as c:
         # draft.premierleague.com increasingly wants a live session cookie even
         # for the "public" league endpoints. A stale/expired token must NOT sink
         # the whole FPL refresh — the player board + projections already built
@@ -132,8 +129,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             det = league_details(c, league_id)
             standings = parse_standings(det)
         except Exception as e:  # noqa: BLE001
-            _log(f"fpl standings: keeping stored ({type(e).__name__}) — re-paste your "
-                 "x-api-authorization Bearer token in Settings if this persists")
+            _log(f"fpl standings: keeping stored ({type(e).__name__})")
             det = {}
             standings = []
         try:
@@ -148,19 +144,16 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             try:
                 events = _bootstrap_events()
                 next_gw = events.get("next") or events.get("current") or 1
-                my_lineup = fetch_my_squad(c, entry_id, next_gw, authed=authed, log=_log)
+                my_lineup = fetch_my_squad(c, entry_id, next_gw)
                 my_ids = [p["element"] for p in my_lineup]
                 if my_lineup:
                     src = my_lineup[0].get("source", "?")
-                    _log(f"fpl lineup: {len(my_ids)} picks from {src}"
-                         + ("" if authed else "  (no login token — paste your "
-                            "x-api-authorization Bearer token in Settings to read "
-                            "your live Pick Team, not last week's)"))
+                    _log(f"fpl lineup: {len(my_ids)} picks from {src}")
             except Exception as e:  # noqa: BLE001
                 _log(f"fpl my-squad skipped: {reason(e)}")
     for p in picks:
         p["is_mine"] = str(p.get("team_id")) == str(entry_id)
-    if picks:  # never wipe a good stored board with an auth-failed empty pull
+    if picks:  # never wipe a good stored board with an empty pull
         db.replace_draft_picks("fpl", picks, source="fpl")
     if standings:
         db.replace_league_entries("fpl", [
@@ -220,7 +213,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
     # GW, from its first kickoff until the next one's. The web FPL page turns
     # this into the same secured / projected-finish / auto-sub view the CL
     # overview has. It's scored with the lineup fielded for that gameweek:
-    # `my_lineup` is the *next* one's Pick Team (or an older XI) by then.
+    # `my_lineup` can be an older one, until FPL shows it.
     live = None
     try:
         if entry_id and my_lineup:
@@ -229,7 +222,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             if cur_gw:
                 gw = int(cur_gw)
                 # a fresh client: the one above closed with its `with` block
-                with _client(auth) as c:
+                with _client() as c:
                     lineup = (fetch_gw_lineup(c, entry_id, gw)
                               or _kept_lineup(db.get_document(Docs.FPL_LIVE), gw)
                               or my_lineup)
@@ -372,14 +365,13 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         roster = json.loads(cfg["roster"]) if cfg.get("roster") else dict(FPL_ROSTER)
         teams = int(cfg.get("teams") or 8)
         league_id = cfg.get("league_id")
-        cookie = _fpl_cookie(cfg, env)
         try:
             overrides = json.loads(cfg["role_overrides"]) if cfg.get("role_overrides") else {}
         except (ValueError, TypeError):
             overrides = {}
         _log(f"building fpl board · GW{next_gw} · {teams} teams · {'league linked' if league_id else 'no league set'}"
              + (f" · {len(overrides)} role overrides" if overrides else ""))
-        rows = build(next_gw, roster, teams, league_id, cookie, role_overrides=overrides)
+        rows = build(next_gw, roster, teams, league_id, role_overrides=overrides)
         db.replace_draft_players(sport, rows)
         db.upsert_league("fpl", current_round=int(next_gw))
         # the board's own projections for the gameweek, kept per gameweek: once
@@ -418,18 +410,6 @@ def predict_fpl(db: DB) -> None:
     with db.conn() as c:
         rows = c.execute("select ext_id, proj_points from draft_players where sport='fpl'").fetchall()
     _fpl_model(db, data, next_gw, {str(ext): float(pts or 0) for ext, pts in rows})
-
-
-def _fpl_cookie(cfg: dict, env: Env | None) -> str | None:
-    raw = cfg.get("pl_profile")
-    if not raw:
-        return None
-    if env and env.web_crypto_key:
-        try:
-            return decrypt(raw)
-        except Exception as e:  # noqa: BLE001
-            _log(f"pl_profile decrypt failed, using as-is: {reason(e)}")
-    return raw  # allow a plaintext cookie for local use
 
 
 def _store_nfl_league(db: DB, meta: dict, rows: list, my_team_id: str | None) -> None:
