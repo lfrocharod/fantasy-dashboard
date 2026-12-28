@@ -80,6 +80,17 @@ def _xpts(p: FplPlayer) -> list[float]:
     return [g.xpts for g in p.gws]
 
 
+def test_a_booking_only_means_a_ban_up_to_the_cut_off() -> None:
+    """5 bookings in a club's first 19 matches, 10 in its first 32, 15 in the season."""
+    to_ban = board.bookings_to_ban
+    assert to_ban(4, 18) == to_ban(4, 19) == 1
+    assert to_ban(4, 20) == 6  # a fifth no longer counts: 10 is next
+    assert to_ban(5, 12) == 5 and to_ban(9, 32) == 1 and to_ban(9, 33) == 6
+    assert to_ban(14, 38) == 1 and to_ban(15, 20) == 99
+    b = _board(_el(1, yellow_cards=4), _el(2, yellow_cards=5))  # match 18 is next
+    assert b["1"].susp_risk and not b["2"].susp_risk
+
+
 def test_a_one_match_ban_costs_one_match():
     b = _board(FIT, _el(2, 2), _el(3, 2))
     banned = _board(FIT, _out("Suspended until 6 Jan", "s"), _el(3, 2))["2"]
@@ -166,14 +177,3 @@ def test_a_rival_still_values_a_banned_star():
     assert A.neutral_value(p, "short") == 0
     fit = _board(FIT, _el(2, 2))["2"]
     assert A.neutral_value(p, "season") > 0.9 * A.neutral_value(fit, "season")
-
-
-def test_a_booking_only_means_a_ban_up_to_the_cut_off() -> None:
-    """5 bookings in a club's first 19 matches, 10 in its first 32, 15 in the season."""
-    to_ban = board.bookings_to_ban
-    assert to_ban(4, 18) == to_ban(4, 19) == 1
-    assert to_ban(4, 20) == 6  # a fifth no longer counts: 10 is next
-    assert to_ban(5, 12) == 5 and to_ban(9, 32) == 1 and to_ban(9, 33) == 6
-    assert to_ban(14, 38) == 1 and to_ban(15, 20) == 99
-    b = _board(_el(1, yellow_cards=4), _el(2, yellow_cards=5))  # match 18 is next
-    assert b["1"].susp_risk and not b["2"].susp_risk
