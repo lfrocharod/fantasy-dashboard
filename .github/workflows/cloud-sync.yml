@@ -1,0 +1,71 @@
+name: cloud sync
+
+# FPL, NFL and NBA refreshed from GitHub's runners, so they keep updating while
+# the home machine is off. UEFA's fantasy API refuses cloud IPs (it times out),
+# so the Champions League stays at home. Public-repo Actions minutes are free.
+#
+# Off until the repository variable CLOUD_SYNC is "1". The secrets live in the
+# `cloud-sync` environment, which only `main` can use. Setup, and how to switch
+# it off again: docs/cloud-sync.md.
+
+on:
+  schedule:
+    # hourly at :17 (the start of the hour is GitHub's busiest), 05:17–22:17
+    # Mexico City (UTC−6). Every run is these leagues' full update.
+    - cron: "17 0-4,11-23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one at a time: a late run waits for the one before it
+concurrency:
+  group: cloud-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: vars.CLOUD_SYNC == '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: cloud-sync
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # No secret exists in the job until the packages are in, and then only in
+      # the step that needs it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.18"
+          enable-cache: false
+      - name: Install exactly what the lockfile pins
+        run: uv sync --frozen --extra jobs --extra sources
+      - name: Sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEB_CRYPTO_KEY: ${{ secrets.WEB_CRYPTO_KEY }}
+          FANTASY_LEAGUES: fpl,nfl,nba
+        run: uv run --frozen --no-sync fantasy sync all --mode full
+      # Both addresses are secrets: curl reads them from stdin and its output is
+      # dropped, so neither can reach the log. Unset, each step does nothing.
+      - name: Check in
+        env:
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+        run: |
+          [ -n "$HEALTHCHECK_URL" ] || exit 0
+          printf 'url = "%s"\n' "$HEALTHCHECK_URL" |
+            curl -fsS -m 10 --retry 3 -K - >/dev/null 2>&1 || echo "check-in not delivered"
+      - name: Alert
+        if: failure() || cancelled()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] || exit 0
+          printf 'url = "https://ntfy.sh/%s"\n' "$NTFY_TOPIC" |
+            curl -fsS -m 10 --retry 3 -K - -H "Title: Fantasy cloud sync failed" -H "Tags: warning" \
+              -d "FPL, NFL and NBA did not all update. See the Actions tab on GitHub." \
+              >/dev/null 2>&1 || echo "alert not delivered"

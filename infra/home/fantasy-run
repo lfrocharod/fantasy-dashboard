@@ -9,7 +9,9 @@
 #                                     a match is in play (no network, no database)
 #   fantasy-run train  weekly       — refit the learned FPL points model
 #
-# Runs from home on purpose: UEFA's and ESPN's edges block datacenter IPs.
+# Runs from home on purpose: UEFA's fantasy API refuses datacenter IPs. When the
+# other leagues sync from GitHub (cloud-sync.yml), FANTASY_LEAGUES=ucl in the env
+# file leaves only the Champions League here.
 set -euo pipefail
 
 mode=${1:?usage: fantasy-run fast|full|live}

@@ -85,6 +85,19 @@ def _sync_nba(args: argparse.Namespace) -> int:
         db.close()
 
 
+def _predict_fpl() -> int:
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+    from fantasy.leagues.draft import sync
+
+    db = DB(Env.load().database_url)
+    try:
+        sync.predict_fpl(db)
+    finally:
+        db.close()
+    return 0
+
+
 def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     _log(f"── {label} " + "─" * max(4, 60 - len(label)))
     started = time.monotonic()
@@ -114,6 +127,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             _log(f"retrying in {RETRY_AFTER}s: {', '.join(failed)}")
             time.sleep(RETRY_AFTER)
             failed = [lg for lg in failed if not _sync_league(lg, args)]
+        if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here
+            _run_isolated("FPL model", _predict_fpl)
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1
