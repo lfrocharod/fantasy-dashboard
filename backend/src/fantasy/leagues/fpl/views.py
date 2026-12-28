@@ -20,7 +20,7 @@ from fantasy.api.schemas.common import CheckItem
 from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core.store import get_document, get_setting
-from fantasy.football.jsmath import js_round
+from fantasy.football.jsmath import js_round, round1
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl.players import FplPlayer
 
@@ -552,7 +552,8 @@ def standings_page(session: Session) -> S.FplStandingsResponse:
     base = []
     for e in b.entries:
         mg = by_entry.get(e.entry_id)
-        ros = mg.total_season if mg else 0.0
+        # the bench scores nothing: fifteen players would favour deep squads
+        ros = round1(A.xi_value(mg.players, "season")) if mg else 0.0
         base.append((e, ros, (e.total or 0) + ros))
     proj_order = sorted(base, key=lambda t: -t[2])
     proj_rank = {t[0].entry_id: i + 1 for i, t in enumerate(proj_order)}
