@@ -211,6 +211,13 @@ def _ucl_points(session: Session, rnd: int, now: datetime) -> dict[str, float] |
         func.count().filter(F.status != "finished"), func.max(F.kickoff)).where(F.matchday == rnd)).one()
     if left or last is None or last > now - SETTLED_AFTER:
         return None
+    clubs = {t for pair in session.execute(
+        select(F.home_team_id, F.away_team_id).where(F.matchday == rnd)).tuples() for t in pair}
+    final = set(session.scalars(select(M.Player.team_id).join(
+        M.PlayerScore, M.PlayerScore.player_id == M.Player.uefa_player_id).where(
+        M.PlayerScore.matchday == rnd, M.PlayerScore.final.is_(True)).distinct()))
+    if clubs - final:
+        return None  # some results never came in: better no grade than a wrong one
     rows = session.execute(select(M.PlayerScore.player_id, M.PlayerScore.points)
                            .where(M.PlayerScore.matchday == rnd)).tuples()
     return {str(k): float(v) for k, v in rows} or None
