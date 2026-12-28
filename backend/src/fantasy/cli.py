@@ -63,10 +63,10 @@ def _sync_ucl(args: argparse.Namespace) -> int:
 
 
 def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool:
-    """For a backup sync: is another one still at it, or did it just finish?"""
-    if not getattr(args, "backup", False):
-        return False
-    if held and db.board_ages().get(sport, 0.0) > BACKUP_AFTER:
+    """For a sync that only runs when the data is older than `min_age` hours: is
+    another one still at it, or did it just finish?"""
+    min_age = getattr(args, "min_age", None)
+    if min_age is None or (held and db.board_ages().get(sport, 0.0) > min_age):
         return False
     _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
     return True
@@ -148,7 +148,7 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     return rc == 0
 
 
-def _sync_league(lg: str, args: argparse.Namespace) -> bool:
+def sync_league(lg: str, args: argparse.Namespace) -> bool:
     ok = _sync_one(lg, args)
     if ok:
         from fantasy import advice
@@ -169,18 +169,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if args.league == "all":
         wanted = [x.strip() for x in os.environ.get("FANTASY_LEAGUES", ",".join(LEAGUES)).split(",")]
         jobs = {lg: args for lg in LEAGUES if lg in wanted}
-        failed = [lg for lg in jobs if not _sync_league(lg, args)]
+        failed = [lg for lg in jobs if not sync_league(lg, args)]
         # Leagues synced elsewhere (GitHub), when that hasn't happened for a while.
         # Only the home machine, which has the Champions League, fills in.
         others = [lg for lg in LEAGUES if lg not in wanted and "ucl" in wanted]
         late: list[str] = []
         checked = not others or _run_isolated("Other leagues' age", lambda: _overdue(others, late))
-        jobs |= dict.fromkeys(late, argparse.Namespace(**{**vars(args), "backup": True}))
-        failed += [lg for lg in late if not _sync_league(lg, jobs[lg])]
+        jobs |= dict.fromkeys(late, argparse.Namespace(**{**vars(args), "min_age": BACKUP_AFTER}))
+        failed += [lg for lg in late if not sync_league(lg, jobs[lg])]
         if failed:
             _log(f"retrying in {RETRY_AFTER}s: {', '.join(failed)}")
             time.sleep(RETRY_AFTER)
-            failed = [lg for lg in failed if not _sync_league(lg, jobs[lg])]
+            failed = [lg for lg in failed if not sync_league(lg, jobs[lg])]
         if not checked:
             failed.append("the other leagues' age")
         if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here

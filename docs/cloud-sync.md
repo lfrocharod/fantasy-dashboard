@@ -13,6 +13,8 @@ which is trained there and keeps predicting there whenever the machine is on.
 It predicts six gameweeks at a time, and the FPL sync here keeps using those
 numbers while the machine is off.
 
+[The Vercel sync](vercel-sync.md) is meant to replace this one.
+
 ## Switching it on
 
 Do these in order. No command below prints a secret.
