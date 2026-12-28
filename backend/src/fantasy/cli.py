@@ -7,6 +7,7 @@ Vercel build (migrations) and in the compose stack.
     fantasy draft-board --sport nfl --sync --loop 15       # draft-night pick tracker
     fantasy calibrate [--matchday N] [--played-only]       # grade the UCL model
     fantasy ucl-cloud hourly | match-night | resume        # UCL from GitHub
+    fantasy cloud-secrets                                  # set up the cloud sync
     fantasy db upgrade | current | stamp REV               # Alembic migrations
     fantasy ml backtest | train                            # the learned FPL points model
     fantasy nba snapshot --league-id ID --season Y --out F # raw ESPN basketball JSON (dev)
@@ -136,6 +137,15 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
 
 
 def _sync_league(lg: str, args: argparse.Namespace) -> bool:
+    ok = _sync_one(lg, args)
+    if ok:
+        from fantasy import advice
+
+        _log(f"   {advice.record(lg)}")
+    return ok
+
+
+def _sync_one(lg: str, args: argparse.Namespace) -> bool:
     if lg == "ucl":
         return _run_isolated("Champions League", functools.partial(_sync_ucl, args))
     if lg == "nba":
@@ -269,6 +279,12 @@ def cmd_nba_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cloud_secrets(args: argparse.Namespace) -> int:
+    from fantasy import cloud_secrets
+
+    return cloud_secrets.main(args.env_file, args.ucl)
+
+
 def cmd_openapi(args: argparse.Namespace) -> int:
     """Print the API's OpenAPI schema (the frontend generates its client from it)."""
     import json
@@ -324,6 +340,10 @@ def build_parser() -> argparse.ArgumentParser:
     uc = sub.add_parser("ucl-cloud", help="the Champions League from GitHub (docs/cloud-sync-ucl.md)")
     uc.add_argument("action", choices=("hourly", "match-night", "resume"))
     uc.set_defaults(func=cmd_ucl_cloud)
+
+    cs = sub.add_parser("cloud-secrets", help="give the cloud sync its secrets (docs/cloud-sync.md)")
+    cs.add_argument("--ucl", action="store_true", help="the Champions League's (docs/cloud-sync-ucl.md)")
+    cs.set_defaults(func=cmd_cloud_secrets)
 
     d = sub.add_parser("draft-board", help="draft-night board + live pick sync")
     d.add_argument("--sport", choices=("nfl", "fpl"), default="nfl")

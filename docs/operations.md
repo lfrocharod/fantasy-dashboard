@@ -58,6 +58,19 @@ GitHub's runners, for free. It's off until you switch it on: see
 The Champions League has a separate one, also off:
 [cloud-sync-ucl.md](cloud-sync-ucl.md).
 
+## The advice log
+
+`advice_log` keeps the lineup each league's page advised beside the one you
+fielded, so the advice can be judged on real points. `fantasy sync all` writes it
+after each league (`src/fantasy/advice.py`); the advice is final once the round
+begins. FPL and the Champions League are settled when their points are in. If it
+can't be saved, the log says `advice not saved` and the sync carries on.
+
+To undo it, revert the change; the unused table can stay. To remove it too, after
+the revert is live: `drop table advice_log` and `update alembic_version set
+version_num = '0004_drop_legacy_settings'`, which is all the migration's
+downgrade does.
+
 ## What does need a human
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /

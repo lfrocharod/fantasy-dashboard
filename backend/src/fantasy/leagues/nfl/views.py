@@ -78,8 +78,12 @@ class League:
         )
 
 
-def load(session: Session) -> League:
-    rows = session.scalars(select(M.DraftPlayer).where(M.DraftPlayer.sport == "nfl")).all()
+def load(session: Session, teams: Sequence[str] | None = None) -> League:
+    """`teams`: only these fantasy teams' players, for a job that needs no more."""
+    wanted = select(M.DraftPlayer).where(M.DraftPlayer.sport == "nfl")
+    if teams is not None:
+        wanted = wanted.where(M.DraftPlayer.raw["ownerTeamId"].astext.in_(teams))
+    rows = session.scalars(wanted).all()
     players = sorted(
         (NflPlayer.from_row(r) for r in rows),
         key=lambda p: (int(p.ext_id), "") if p.ext_id.isdigit() else (1 << 62, p.ext_id),
@@ -204,16 +208,26 @@ def overview(session: Session) -> S.NflOverview:
 # ---- optimizer -------------------------------------------------------------------------------
 
 
+def _mode(lg: League) -> tuple[int, A.LineupMode]:
+    """Your chance this week on projections alone, and how to set up for it."""
+    opp, _ = _opponent(lg)
+    mean_mine = A.optimal_lineup(lg.my_roster, lg.slots, 0).total
+    mean_opp = A.optimal_lineup(opp.players, lg.slots, 0).total if opp else None
+    win_pct = A.win_prob_from_margin(mean_mine - mean_opp) if mean_opp is not None else 50
+    return win_pct, A.lineup_mode(win_pct, _seed_by_points(lg))
+
+
+def recommended(lg: League) -> A.Lineup:
+    """The lineup the optimizer page advises."""
+    return A.optimal_lineup(lg.my_roster, lg.slots, 0, A.mode_score(_mode(lg)[1]))
+
+
 def optimizer_page(session: Session) -> S.NflOptimizer:
     lg = load(session)
     roster = lg.my_roster
-    opp, _ = _opponent(lg)
-    mean_mine = A.optimal_lineup(roster, lg.slots, 0).total
-    mean_opp = A.optimal_lineup(opp.players, lg.slots, 0).total if opp else None
-    win_pct = A.win_prob_from_margin(mean_mine - mean_opp) if mean_opp is not None else 50
+    win_pct, mode = _mode(lg)
     seed_by_points = _seed_by_points(lg)
-    mode = A.lineup_mode(win_pct, seed_by_points)
-    lineup = A.optimal_lineup(roster, lg.slots, 0, A.mode_score(mode))
+    lineup = recommended(lg)
     starters = [s.player for s in lineup.starters if s.player]
     starter_ids = {p.ext_id for p in starters}
     return S.NflOptimizer(

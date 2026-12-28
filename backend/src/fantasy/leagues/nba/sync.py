@@ -10,14 +10,16 @@ basketball the NFL ones are used, since it's the same ESPN account.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fantasy.config import Docs, Env
 from fantasy.core.db import DB
 from fantasy.leagues.draft.sync import _espn_cookies, config_for
-from fantasy.leagues.nba import board, espn
+from fantasy.leagues.nba import board, espn, grading
 from fantasy.leagues.nba import league as L
 from fantasy.leagues.nba.league import default_season
+from fantasy.leagues.nba.players import NbaPlayer
 
 
 def _log(m: str) -> None:
@@ -128,3 +130,11 @@ def store(db: DB, lg: dict[str, Any], pool: list[dict[str, Any]], schedule: dict
     _log(f"{rules.scoring_type} · {len(teams)} teams · {len(rows)} players · "
          f"matchup {rules.current_period} · "
          + (f"{len(mine.roster)} on your roster" if mine else "no team of yours set"))
+    if pinned_today is None:  # the demo's day never moves on
+        try:
+            said = grading.run(db, [NbaPlayer.from_row(r) for r in rows], cal.periods, pro, datetime.now(UTC))
+        except Exception as e:  # noqa: BLE001 - the league is stored: keeping score can't fail the sync
+            _log(f"predictions not saved ({type(e).__name__})")
+        else:
+            if said:
+                _log(said)

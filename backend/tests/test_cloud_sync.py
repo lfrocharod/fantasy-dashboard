@@ -118,7 +118,7 @@ def test_the_login_can_do_every_write_the_syncs_do(sync_login: str) -> None:
             nba.store(db, lg, [], {"settings": {"proTeams": []}}, 2027, 1)
             db.set_setting("draft.nfl.teams", "10")
             db.put_predictions("fpl", 1, "structural", {"1": 2.0})
-            db.replace_draft_picks("fpl", [], source="fpl")
+            db.replace_draft_picks("fpl", [{"overall": 1, "player_ext_id": "1"}], source="fpl")
             db.put_document("fpl.live", {"gw": 1})
             db.put_document("fpl.live", None)
         assert db.ungraded_rounds("fpl", 2) == [1]
@@ -132,6 +132,7 @@ def test_the_login_can_do_every_write_the_syncs_do(sync_login: str) -> None:
 @pytest.mark.parametrize("sql", [
     "select 1 from players",
     "delete from settings",
+    "delete from advice_log",
     "insert into settings (key, value) values ('ucl.league_id', '9')",
     "drop table draft_players",
     "create table mine (a int)",

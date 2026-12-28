@@ -92,6 +92,10 @@ def _sync(db: DB, mode: str) -> int:
     if rc is None:
         _log("the home machine is syncing right now: leaving it to it")
         return 0
+    if rc == 0:
+        from fantasy import advice
+
+        _log(advice.record("ucl"))
     return rc
 
 

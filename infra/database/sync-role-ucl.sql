@@ -17,7 +17,7 @@ to fantasy_sync_ucl;
 
 -- what the sync writes
 grant select, insert, update on
-  teams, players, fixtures, player_scores, live_snapshots, ingest_runs, leagues
+  teams, players, fixtures, player_scores, live_snapshots, ingest_runs, leagues, advice_log
 to fantasy_sync_ucl;
 grant select, insert, update, delete on projections, documents to fantasy_sync_ucl;
 grant usage on all sequences in schema public to fantasy_sync_ucl;

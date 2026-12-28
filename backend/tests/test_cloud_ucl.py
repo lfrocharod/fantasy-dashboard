@@ -258,16 +258,21 @@ def _uefa(asked: list[httpx.Request]) -> httpx.MockTransport:
 @pytest.mark.db
 def test_a_whole_sync_with_that_login(cloud_login: str, migrated_db: str, monkeypatch: pytest.MonkeyPatch,
                                       capsys: pytest.CaptureFixture[str]) -> None:
+    from fantasy.core import database
     from fantasy.core.db import DB
 
     asked: list[httpx.Request] = []
     monkeypatch.setenv("DATABASE_URL", cloud_login)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    for made in (database.engine, database.session_factory):  # for another test's login
+        made.cache_clear()
     here = cloud.Cloud(cloud.Polite(_uefa(asked)))
     monkeypatch.setattr(cloud, "Cloud", lambda: here)
     db = DB(cloud_login)
     try:
         assert cloud.hourly(db) == 0, capsys.readouterr()
+        said = capsys.readouterr().out
+        assert "advice: " in said and "not saved" not in said
         assert cloud.hourly(db) == 0  # nothing: it has just been done
         assert db.has_projections(1) and db.get_settings([cloud.PAUSED]) == {}
         db.upsert_player_scores([(db.load_players()[0].uefa_player_id, 1, 3, True, True)])
@@ -279,6 +284,9 @@ def test_a_whole_sync_with_that_login(cloud_login: str, migrated_db: str, monkey
             assert c.execute("select count(*) from ingest_runs where not ok").fetchone() == (0,)
     finally:
         db.close()
+        database.engine().dispose()
+        for made in (database.engine, database.session_factory):
+            made.cache_clear()
     assert asked and {r.headers["user-agent"] for r in asked} == {"fantasy-dashboard/1.0"}
     assert not [r for r in asked if "cookie" in r.headers or "/services/api/" in r.url.path or "_=" in str(r.url)]
 
@@ -310,6 +318,7 @@ def test_a_refusal_stops_every_later_run(cloud_login: str, monkeypatch: pytest.M
     "delete from settings",
     "update my_squad set matchday = 1",
     "delete from league_standings",
+    "delete from advice_log",
     "insert into settings (key, value) values ('ucl.league_id2', '9')",
     "select 1 from draft_players",
     "create table mine (a int)",
@@ -320,7 +329,12 @@ def test_the_login_can_do_nothing_else(cloud_login: str, sql: str) -> None:
 
 
 @pytest.mark.db
-def test_the_login_cannot_see_any_other_login(cloud_login: str) -> None:
+def test_the_login_cannot_see_any_other_login(cloud_login: str, migrated_db: str) -> None:
+    from fantasy import cloud_secrets
+
+    cloud_secrets.try_login(cloud_login, cloud_secrets.UCL)
+    with pytest.raises(cloud_secrets.Stop):
+        cloud_secrets.try_login(migrated_db, cloud_secrets.UCL)
     with psycopg.connect(cloud_login) as c:
         keys = {k for (k,) in c.execute("select key from settings")}
         assert keys == {Keys.ENTRY_ID, Keys.LEAGUE_ID}

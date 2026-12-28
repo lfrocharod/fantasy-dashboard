@@ -61,11 +61,11 @@ Do these in order. No command prints a secret.
 3. **The two secrets**, from a terminal on the home machine:
 
    ```bash
-   read -rsp 'Password from step 1: ' P; sed -nE "s#^DATABASE_URL=(postgres(ql)?://)[^@]*@#\1fantasy_sync_ucl:$P@#p" ~/.config/fantasy-dashboard/env | gh secret set DATABASE_URL --env cloud-sync-ucl --repo lfrocharod/fantasy-dashboard; unset P
+   ~/.local/share/fantasy-dashboard/runner/backend/.venv/bin/fantasy cloud-secrets --ucl
    ```
-   ```bash
-   sed -n 's/^NTFY_TOPIC=//p' ~/.config/fantasy-dashboard/env | gh secret set NTFY_TOPIC --env cloud-sync-ucl --repo lfrocharod/fantasy-dashboard
-   ```
+
+   It asks for the password from step 1, signs in with it, and only then saves
+   `DATABASE_URL` (as the restricted login) and `NTFY_TOPIC`.
 4. **The switch.** **Settings → Secrets and variables → Actions → Variables →
    New repository variable**: `CLOUD_SYNC_UCL` with the value `1`.
 5. **Try it once.** **Actions → cloud sync (Champions League) → Run workflow** on

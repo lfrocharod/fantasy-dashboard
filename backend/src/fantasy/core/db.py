@@ -610,21 +610,25 @@ class DB:
             ).fetchall()
         return [int(r[0]) for r in rows]
 
-    def grade_predictions(self, sport: str, round_: int, actual: Mapping[str, float]) -> int:
-        """Fill in what each player actually scored; returns rows graded."""
+    def grade_predictions(self, sport: str, round_: int, actual: Mapping[str, float],
+                          *, missing_scored_nothing: bool = True) -> int:
+        """Fill in what each player actually scored; returns rows graded.
+        Someone missing from `actual` scored nothing, unless it only means his
+        score isn't known: then his rows stay ungraded."""
         with self.conn() as c, c.cursor() as cur:
             cur.executemany(
                 """update model_predictions set actual=%s
                    where sport=%s and round=%s and ext_id=%s and actual is null""",
                 [(float(v), sport, round_, ext) for ext, v in actual.items()],
             )
-            # anyone missing from the round's results scored nothing
-            c.execute(
-                "update model_predictions set actual=0 where sport=%s and round=%s and actual is null",
-                (sport, round_),
-            )
+            if missing_scored_nothing:
+                c.execute(
+                    "update model_predictions set actual=0 where sport=%s and round=%s and actual is null",
+                    (sport, round_),
+                )
             row = c.execute(
-                "select count(*) from model_predictions where sport=%s and round=%s", (sport, round_)
+                "select count(*) from model_predictions where sport=%s and round=%s and actual is not null",
+                (sport, round_),
             ).fetchone()
         return int(row[0]) if row else 0
 
