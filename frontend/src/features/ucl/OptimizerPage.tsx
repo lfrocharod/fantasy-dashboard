@@ -381,6 +381,12 @@ function AnalysisSections({ data }: { data: Output }) {
 
       {caps && caps.candidates.length > 0 && (
         <Section title="Captain analysis (this matchday)">
+          {data.captaincy && (
+            <p className="text-sm">
+              {{ keep: "Keep", change: "Change to", set: "Pick" }[data.captaincy.recommendation]}{" "}
+              <b>{data.captaincy.pick.name}</b>: {data.captaincy.why}.
+            </p>
+          )}
           <p className="text-sm text-[var(--muted)]">
             Safe pick: <b>{caps.safePick?.name ?? "—"}</b>
             {caps.safePick && (

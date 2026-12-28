@@ -5,13 +5,20 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from fantasy.api.schemas.ucl import CaptainAnalysis, CaptainCandidate, LeagueStrategy, UclSquadRow
+from fantasy.api.schemas.ucl import (
+    CaptainAnalysis,
+    CaptainCandidate,
+    LeagueStrategy,
+    OptPlayer,
+    UclSquadRow,
+)
 from fantasy.leagues.fpl.players import FplPlayer
 from fantasy.leagues.fpl.views import Board, live_view
 from fantasy.leagues.ucl.views import (
     best_xi_plus_captain,
     captain_call,
     captaincy_verdict,
+    give_armband,
     league_phase_strategy,
     pre_deadline_checklist,
 )
@@ -78,6 +85,21 @@ def test_keep_means_the_captain_you_have() -> None:
     assert change.recommendation == "change" and change.pick.player_id == 2
     check = pre_deadline_checklist(squad, None, change)[0]
     assert not check.ok and check.text == "Captain is P1 — model prefers P2"
+
+
+def test_the_optimizers_xi_wears_the_same_armband() -> None:
+    def xi() -> list[OptPlayer]:
+        return [OptPlayer(player_id=1, name="P1"), OptPlayer(player_id=2, name="P2", is_captain=True),
+                OptPlayer(player_id=3, name="P3", is_vice=True)]
+
+    def marks(rows: list[OptPlayer]) -> list[str]:
+        return ["C" if p.is_captain else "V" if p.is_vice else "" for p in rows]
+
+    ours, same, benched = xi(), xi(), xi()
+    give_armband(ours, 1)  # the call is P1, the optimizer had P2: he becomes the backup
+    give_armband(same, 2)
+    give_armband(benched, 9)  # not in this XI: leave it
+    assert [marks(rows) for rows in (ours, same, benched)] == [["C", "V", ""], ["", "C", "V"], ["", "C", "V"]]
 
 
 def test_the_captain_isnt_on_the_list_to_bench() -> None:

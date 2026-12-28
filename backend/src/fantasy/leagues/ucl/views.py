@@ -710,8 +710,22 @@ def overview(session: Session) -> S.UclOverview:
     )
 
 
+def give_armband(xi: Sequence[S.OptPlayer], captain: int) -> None:
+    """Mark `captain` in the recommended XI; the optimizer's own pick backs him up."""
+    his = next((p for p in xi if p.player_id == captain), None)
+    if his and not his.is_captain:
+        for p in xi:
+            p.is_captain, p.is_vice = p is his, p.is_captain
+
+
 def optimizer_page(session: Session) -> S.UclOptimizerResponse:
     opt = optimizer_output(session)
+    if opt and not opt.pre_season:
+        _, me, table = league_table(session, current_matchday(session))
+        opt.captaincy = captain_call(
+            my_squad(session, opt.matchday), opt, league_phase_strategy(table, me, opt.matchday))
+        if opt.captaincy:
+            give_armband(opt.best_xi, opt.captaincy.pick.player_id)
     return S.UclOptimizerResponse(available=opt is not None, output=opt)
 
 

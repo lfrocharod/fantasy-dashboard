@@ -6986,6 +6986,16 @@
             ],
             "title": "Budget"
           },
+          "captaincy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptaincyVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "captains": {
             "anyOf": [
               {
@@ -7179,6 +7189,7 @@
           "bench",
           "transfers",
           "captains",
+          "captaincy",
           "chips",
           "matchdayPlan",
           "matchdayTiming",
