@@ -121,7 +121,7 @@ def test_fpl_waivers_then_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
         return [ln.text for ln in daily._fpl(None, at(day, 8))]  # type: ignore[arg-type]
 
     assert said(3) == []
-    assert said(4) == ["FPL waivers close at 5:00 tomorrow: claim Striker for F2 (+12 over 6 gameweeks), "
+    assert said(4) == ["FPL waivers close at 5:00 tomorrow: claim Striker for F2 (+2 next gameweek), "
                        "then Next for F0"]
     assert said(5) == ["FPL lineup locks at 12:00 tomorrow: bench D3, D4, F2, GK1"]
     assert said(6) == ["FPL lineup locks at 12:00: bench D3, D4, F2, GK1"]

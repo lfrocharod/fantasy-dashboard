@@ -396,7 +396,7 @@ def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
 
 
 def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
-    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, backup=c.backup)
+    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
               for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
     doc = waiver_times(session, b)
     if not doc:
@@ -422,7 +422,7 @@ def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
     targets: dict[str, list[S.FplPlayer]] = {}
     for pos in ("ALL", *POS_ORDER):
         pool = [p for p in free if pos == "ALL" or p.pos == pos]
-        targets[pos] = outs(A.sort_players(pool, "horizon")[:30])
+        targets[pos] = outs(A.sort_players(pool, "proj")[:30])
     return S.FplOptimizerResponse(
         horizon=horizon,  # type: ignore[arg-type]
         gws=gws,

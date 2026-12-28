@@ -25,7 +25,7 @@ from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core import notify
 from fantasy.core.store import get_document
-from fantasy.football.jsmath import js_round
+from fantasy.football.jsmath import js_round, round1
 
 ZONE = ZoneInfo("America/Mexico_City")
 FROM_HOUR = 8
@@ -84,7 +84,7 @@ def _fpl(session: Session, now: datetime) -> list[Line]:
             first, *more = [f"{c.in_.name} for {c.out.name}" for c in claims[:3]]
             lines.append(Line(
                 f"FPL waivers close at {clock(closes, now)}: claim {first} "
-                f"(+{js_round(claims[0].gain)} over {len(b.gws)} gameweeks)" + "".join(f", then {c}" for c in more)))
+                f"(+{round1(claims[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
     if now < locks < now + AHEAD:
         lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(A.best_xi(squad).bench)}"))
     return lines

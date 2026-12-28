@@ -10,7 +10,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fantasy.football.formation import pick_formation_xi
@@ -257,42 +257,52 @@ def weak_spots(
     return sorted(out, key=lambda u: -u.gain)[:6]
 
 
-PICKUP_BAR = 6  # projected points over the shown gameweeks, as on the Optimizer
+PICKUP_BAR = 1  # points a claim has to add next gameweek
 PICKUP_POOL = 8  # free agents tried per position
-
-
-def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Upgrade]:
-    """Every swap that adds enough to the points your best XI projects over the
-    shown gameweeks: someone at the same position (a draft squad is always
-    2-5-5-3), not a top-20 draft pick, and not worth more than the newcomer over
-    the rest of the season. Best first."""
-    base = xi_value(squad, "medium")
-    found: list[Upgrade] = []
-    for pos in POSITIONS:
-        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "medium")),
-                       key=lambda p: -p.horizon)[:PICKUP_POOL]
-        drops = [p for p in squad if p.pos == pos and not 0 < p.provider_rank <= 20]
-        for c in cands:
-            for d in sorted(drops, key=lambda p: value_for(p, "season")):
-                if value_for(d, "season") > value_for(c, "season"):
-                    continue
-                gain = xi_value([p for p in squad if p is not d] + [c], "medium") - base
-                if gain > PICKUP_BAR:
-                    found.append(Upgrade(out=d, in_=c, gain=gain))
-    return sorted(found, key=lambda u: -round(u.gain, 6))
-
-
-def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Upgrade | None:
-    """The one claim that adds the most, and who goes for it."""
-    return next(iter(_pickups(squad, free_agents)), None)
+LATER, LATER_MAX = 0.1, 0.5  # what a point after next gameweek counts for, and all of them together
 
 
 @dataclass(slots=True)
 class Claim:
     out: FplPlayer
     in_: FplPlayer
-    gain: float
-    backup: bool  # only counts if the first claim fails: it drops the same player
+    gain: float  # what it adds to your best XI next gameweek
+    gain_all: float  # and over all the gameweeks shown
+    backup: bool = False  # only counts if the first claim fails: it drops the same player
+
+    @property
+    def worth(self) -> float:
+        """What orders the claims. The next gameweek decides; the ones after it
+        count for half a point at most, so that a near-tie goes to the swap that's
+        better for longer."""
+        return round(self.gain + _clamp(LATER * (self.gain_all - self.gain), -LATER_MAX, LATER_MAX), 6)
+
+
+def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Claim]:
+    """Every swap that adds enough to the points your best XI projects next
+    gameweek: someone at the same position (a draft squad is always 2-5-5-3),
+    not a top-20 draft pick, and not worth more than the newcomer over the rest
+    of the season. Best first."""
+    now, now_all = xi_value(squad, "short"), xi_value(squad, "medium")
+    found: list[Claim] = []
+    for pos in POSITIONS:
+        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "short")),
+                       key=lambda p: -p.gw_xpts(0))[:PICKUP_POOL]
+        drops = [p for p in squad if p.pos == pos and not 0 < p.provider_rank <= 20]
+        for c in cands:
+            for d in sorted(drops, key=lambda p: value_for(p, "season")):
+                if value_for(d, "season") > value_for(c, "season"):
+                    continue
+                after = [p for p in squad if p is not d] + [c]
+                gain = xi_value(after, "short") - now
+                if gain > PICKUP_BAR:
+                    found.append(Claim(out=d, in_=c, gain=gain, gain_all=xi_value(after, "medium") - now_all))
+    return sorted(found, key=lambda c: -c.worth)
+
+
+def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Claim | None:
+    """The one claim that adds the most next gameweek, and who goes for it."""
+    return next(iter(_pickups(squad, free_agents)), None)
 
 
 def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], limit: int = 5) -> list[Claim]:
@@ -306,14 +316,13 @@ def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], li
     first = swaps[0]
     after = [p for p in squad if p is not first.out] + [first.in_]
     rest: dict[str, Claim] = {}
-    for u in _pickups(after, [p for p in free_agents if p is not first.in_]):
-        if u.out is not first.in_:
-            rest.setdefault(u.in_.ext_id, Claim(u.out, u.in_, u.gain, backup=False))
-    for u in swaps:
-        if u.out is first.out and u.in_ is not first.in_:
-            rest.setdefault(u.in_.ext_id, Claim(u.out, u.in_, u.gain, backup=True))
-    then = sorted(rest.values(), key=lambda c: -round(c.gain, 6))
-    return [Claim(first.out, first.in_, first.gain, backup=False), *then][:limit]
+    for c in _pickups(after, [p for p in free_agents if p is not first.in_]):
+        if c.out is not first.in_:
+            rest.setdefault(c.in_.ext_id, c)
+    for c in swaps:
+        if c.out is first.out and c.in_ is not first.in_:
+            rest.setdefault(c.in_.ext_id, replace(c, backup=True))
+    return [first, *sorted(rest.values(), key=lambda c: -c.worth)][:limit]
 
 
 LONG_TERM_NEWS = re.compile(

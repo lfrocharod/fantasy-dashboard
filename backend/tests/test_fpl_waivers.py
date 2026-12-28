@@ -16,14 +16,16 @@ from fantasy.leagues.fpl.players import FplPlayer
 SHAPE = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 
 
-def _player(name: str, pos: str, pts: float, owner: str = "") -> FplPlayer:
-    """`pts` a gameweek, over six of them."""
+def _player(name: str, pos: str, pts: float, owner: str = "", *, later: float | None = None,
+            season: float | None = None) -> FplPlayer:
+    """`pts` next gameweek and, unless `later` says otherwise, in the five after it."""
+    each = [pts, *[pts if later is None else later] * 5]
     return FplPlayer.from_row(SimpleNamespace(
         ext_id=name, name=name, team="ARS", primary_pos=pos, proj_points=pts, provider_rank=100, vbd=0,
         injury_status="a", outlook="",
-        raw={"owner": owner, "available": not owner, "horizon_xpts": pts * 6, "ros_xpts": pts * 20,
-             "p_start": 0.9, "yc_to_ban": 4,
-             "gws": [{"gw": 18 + i, "opp": "CHE (H)", "home": True, "fdr": 3, "xpts": pts} for i in range(6)]},
+        raw={"owner": owner, "available": not owner, "horizon_xpts": sum(each),
+             "ros_xpts": sum(each) * 3 if season is None else season, "p_start": 0.9, "yc_to_ban": 4,
+             "gws": [{"gw": 18 + i, "opp": "CHE (H)", "home": True, "fdr": 3, "xpts": x} for i, x in enumerate(each)]},
     ))
 
 
@@ -43,7 +45,22 @@ def test_the_best_claim_comes_first_then_what_still_helps() -> None:
     assert first.out is not second.out and not second.backup
     # each on top of the one before: together they add what both swaps add
     after = [p for p in SQUAD if p is not first.out and p is not second.out] + [first.in_, second.in_]
-    assert first.gain + second.gain == pytest.approx(A.xi_value(after, "medium") - A.xi_value(SQUAD, "medium"))
+    assert first.gain + second.gain == pytest.approx(A.xi_value(after, "short") - A.xi_value(SQUAD, "short"))
+    assert first.gain_all == pytest.approx(6 * first.gain)  # the same points in each of the six
+
+
+def test_the_next_gameweek_decides_and_later_ones_only_break_near_ties() -> None:
+    now = _player("Now", "FWD", 6, later=2, season=90)
+    later = _player("Later", "FWD", 4, later=9, season=200)
+    assert [name for name, _, _ in _plan(later, now)] == ["Now", "Later"]
+    level = _player("Level, and better after", "FWD", 5.9, later=5, season=120)
+    assert _plan(now, level)[0][0] == "Level, and better after"
+    # nothing next gameweek is no claim, whatever comes later
+    assert _plan(_player("Back in January", "FWD", 1, later=9, season=200)) == []
+
+
+def test_a_better_season_isnt_given_up_for_one_good_gameweek() -> None:
+    assert _plan(_player("One good fixture", "FWD", 8, later=0.1, season=8)) == []
 
 
 def test_a_claim_that_only_helps_if_the_first_fails_is_a_backup() -> None:

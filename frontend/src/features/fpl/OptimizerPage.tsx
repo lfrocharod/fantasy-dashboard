@@ -9,7 +9,7 @@ const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
 
 export default function FplOptimizerPage() {
-  const [horizon, setHorizon] = useState<Horizon>("medium");
+  const [horizon, setHorizon] = useState<Horizon>("short");
   const q = $api.useQuery("get", "/api/fpl/optimizer", { params: { query: { horizon } } }, {
     placeholderData: (prev) => prev, // keep the page while a new horizon loads
   });
@@ -214,7 +214,7 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
         </p>
       )}
       {plan.claims.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">No free agent clearly improves your best XI. Keep your squad.</p>
+        <p className="text-sm text-[var(--muted)]">No free agent clearly improves your best XI next gameweek. Keep your squad.</p>
       ) : (
         <ol className="card divide-y divide-[var(--border)]">
           {plan.claims.map((c, i) => (
@@ -229,18 +229,20 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
                   </span>
                 </div>
                 <div className="text-xs text-[var(--muted)]">
-                  drop {c.out.name}
+                  drop {c.out.name} · {c.gainAll > 0 ? "+" : ""}
+                  {fmt(c.gainAll, 0)} over {weeks} gameweeks
                   {c.backup && " · backup if claim 1 fails"}
                 </div>
               </div>
-              <span className="font-semibold text-[var(--good)]">+{fmt(c.gain, 0)}</span>
+              <span className="font-semibold text-[var(--good)]">+{fmt(c.gain)}</span>
             </li>
           ))}
         </ol>
       )}
       <p className="text-xs text-[var(--muted)]">
-        Enter them on FPL in this order. Points are what each adds to your best XI over {weeks} gameweeks; from the
-        second on, that assumes claim 1 worked, except for backups.
+        Enter them on FPL in this order. The points are what each adds to your best XI next gameweek; from the second
+        on, that assumes claim 1 worked, except for backups. When two are about level, the one that adds more later goes
+        first.
       </p>
     </section>
   );

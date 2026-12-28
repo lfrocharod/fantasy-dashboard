@@ -10247,6 +10247,10 @@
             "title": "Gain",
             "type": "number"
           },
+          "gainAll": {
+            "title": "Gainall",
+            "type": "number"
+          },
           "in": {
             "$ref": "#/components/schemas/FplPlayer"
           },
@@ -10258,6 +10262,7 @@
           "in",
           "out",
           "gain",
+          "gainAll",
           "backup"
         ],
         "title": "WaiverClaim",
