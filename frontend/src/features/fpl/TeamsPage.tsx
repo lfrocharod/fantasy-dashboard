@@ -2,7 +2,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
-import { News, startPct } from "./common";
+import { duties, News, startPct } from "./common";
 
 export default function FplTeamsPage() {
   const q = $api.useQuery("get", "/api/fpl/teams");
@@ -75,7 +75,7 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
                       </td>
                       <td className="font-medium">
                         {p.name}
-                        {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{p.setPiece.replace("PK2", "PK²")}</span>}
+                        {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{duties(p.setPiece)}</span>}
                       </td>
                       <td className="num">{startPct(p.pStart)}</td>
                       <td className="num font-semibold">{fmt(p.rosPpg)}</td>
@@ -98,7 +98,7 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
         items={[
           ["Start%", "modelled chance of starting the next match"],
           ["ROS/GW", "projected draft points per gameweek, rest of season"],
-          ["PK / FK / CK", "penalty / free-kick / corner duty (best guess — set_piece_roles corrects it)"],
+          ["PK / FK / CK", "first in line for penalties, free kicks and corners, going by FPL's own list"],
         ]}
       />
     </>

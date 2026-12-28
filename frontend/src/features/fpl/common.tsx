@@ -19,6 +19,9 @@ export function News({ p }: { p: Player }) {
 }
 
 /** Set-piece duty, injury status and one-booking-from-a-ban, after a name. */
+/** Set-piece duties as "PK CK", from the board's "P,C". */
+export const duties = (codes: string) => codes.split(",").map((d) => `${d}K`).join(" ");
+
 export function Flags({ p, value = false }: { p: Player; value?: boolean }) {
   return (
     <>
@@ -28,7 +31,7 @@ export function Flags({ p, value = false }: { p: Player; value?: boolean }) {
           {p.oppTag}
         </span>
       )}
-      {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{p.setPiece.replace("PK2", "PK²")}</span>}
+      {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{duties(p.setPiece)}</span>}
       {STATUS_LABEL[p.status] && (
         <span className="ml-1 text-[10px] text-[var(--bad)]" title={[p.news, p.returnNote].filter(Boolean).join(" · ")}>
           {STATUS_LABEL[p.status]}

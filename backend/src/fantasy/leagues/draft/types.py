@@ -28,7 +28,7 @@ class DraftRow:
     owner: str = ""
     owner_name: str = ""
     available: bool = True
-    set_piece: str = ""  # "P" pens, "F" free-kicks, "C" corners (order == 1)
+    set_piece: str = ""  # first-choice taker: "P" penalties, "F" free kicks, "C" corners, as "P,C"
     next_opp: str = ""
     next_fdr: int = 0
     form: float = 0.0

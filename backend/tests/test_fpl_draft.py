@@ -9,7 +9,7 @@ from fantasy.leagues.fpl.board import (
     _p_start,
     _pos_fdr,
     _rank_pstart,
-    _set_piece,
+    set_piece_takers,
 )
 from fantasy.leagues.fpl.league import parse_choices, parse_standings
 
@@ -18,8 +18,7 @@ def _el(**kw):
     base = {
         "id": 1, "status": "a", "chance_of_playing_next_round": None, "starts": 3, "minutes": 270,
         "expected_goals": 1.5, "expected_assists": 0.4, "saves": 0, "bps": 60,
-        "defensive_contribution": 0, "penalties_order": None, "direct_freekicks_order": None,
-        "corners_and_indirect_freekicks_order": None, "draft_rank": 50, "web_name": "X",
+        "defensive_contribution": 0, "draft_rank": 50, "web_name": "X",
     }
     base.update(kw)
     return base
@@ -93,10 +92,26 @@ def test_defcon_rewards_high_rate():
     assert hi > lo >= 0
 
 
-def test_set_piece_flags():
-    assert _set_piece(_el(penalties_order=1)) == "P"
-    assert _set_piece(_el(penalties_order=1, corners_and_indirect_freekicks_order=1)) == "PC"
-    assert _set_piece(_el(penalties_order=2)) == ""
+def test_set_piece_takers_come_from_the_main_game() -> None:
+    draft = [_el(id=1, code=11, team=1), _el(id=2, code=22, team=1, status="i"),
+             _el(id=3, code=33, team=1), _el(id=4, code=44, team=2)]
+    main = [  # other ids, same codes
+        {"id": 90, "code": 11, "penalties_order": 2, "corners_and_indirect_freekicks_order": 1},
+        {"id": 91, "code": 22, "penalties_order": 1, "direct_freekicks_order": 1},
+        {"id": 92, "code": 33, "penalties_order": 3, "direct_freekicks_order": None},
+        {"id": 93, "code": 44, "penalties_order": 1},
+    ]
+    # 22 is injured: the penalties pass to the next in line
+    assert set_piece_takers(draft, main) == {1: "P,C", 4: "P"}
+    assert set_piece_takers(draft, []) == {}
+
+
+def test_penalties_are_counted_once() -> None:
+    """A settled taker's expected goals include his penalties; only someone
+    with few minutes, projected from the position's default, gets a top-up."""
+    settled, new = {"minutes": 1400, "expected_goals": 7.0}, {"minutes": 60, "expected_goals": 0.0}
+    assert _proj(_el(**settled, duties="P"), "FWD")[0] == _proj(_el(**settled), "FWD")[0]
+    assert _proj(_el(**new, duties="P,C"), "FWD")[0] > _proj(_el(**new), "FWD")[0]
 
 
 def test_parse_standings_maps_names():
