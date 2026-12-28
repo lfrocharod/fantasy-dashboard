@@ -390,9 +390,8 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         db.put_predictions("fpl", next_gw, "structural", {r.ext_id: r.raw["own_next"] for r in rows})
         db.put_predictions("fpl", next_gw, "shown", {r.ext_id: r.proj_points for r in rows})
         _grade_fpl(db, data, next_gw)
-        owned = sum(1 for r in rows if not r.available)
-        _log(f"wrote {len(rows)} players · {owned} owned in league · "
-             f"{len(rows) - owned} free agents")
+        _log(f"wrote {len(rows)} players · {sum(1 for r in rows if r.owner)} owned in league · "
+             f"{sum(1 for r in rows if r.available)} free agents")
         return
 
     _log(f"{sport} adapter not implemented yet")

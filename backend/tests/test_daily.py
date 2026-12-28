@@ -118,7 +118,7 @@ def test_off_means_off_and_a_failure_stays_here(monkeypatch: pytest.MonkeyPatch)
     assert daily.send(["nba"], at(5, 9)) == "daily message: off"
 
 
-def test_fpl_waivers_then_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fpl_waivers_then_free_agents_and_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
     players = [*SQUAD, _fpl("Striker", "FWD", 7, owner=""), _fpl("Next", "FWD", 6.8, owner="")]
     board = fpl_views.Board(
         players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1",
@@ -135,8 +135,9 @@ def test_fpl_waivers_then_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
     assert said(3) == []
     assert said(4) == ["FPL waivers close at 5:00 tomorrow: claim Striker for F2 (+2 next gameweek), "
                        "then Next for F0"]
-    assert said(5) == ["FPL lineup locks at 12:00 tomorrow: bench D3, D4, F2, GK1"]
-    assert said(6) == ["FPL lineup locks at 12:00: bench D3, D4, F2, GK1"]
+    assert said(5) == ["FPL free agents until 12:00 tomorrow: add Striker for F2 (+2 next gameweek), then Next for F0",
+                       "FPL lineup locks at 12:00 tomorrow: bench D3, D4, F2, GK1"]
+    assert said(6)[1:] == ["FPL lineup locks at 12:00: bench D3, D4, F2, GK1"]
     assert said(7) == []
 
 

@@ -11,7 +11,7 @@ import pytest
 
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl import views
-from fantasy.leagues.fpl.league import parse_waivers
+from fantasy.leagues.fpl.league import parse_ownership, parse_waivers
 from fantasy.leagues.fpl.players import FplPlayer
 
 SHAPE = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
@@ -104,8 +104,17 @@ EVENTS = {"next": 18, "data": [{"id": 18, "waivers_time": "2026-12-28T18:00:00Z"
 def test_the_order_and_deadline_come_from_fpls_public_pages() -> None:
     assert parse_waivers(_details(), EVENTS) == {
         "gw": 18, "order": ["8", "7"], "waivers_at": "2026-12-28T18:00:00Z", "deadline": "2026-12-29T18:00:00Z"}
-    assert parse_waivers(_details("free"), EVENTS) is None
+    # the claims have run: the lineup still locks a day later
+    assert parse_waivers(_details("free-agency"), EVENTS) == parse_waivers(_details(), EVENTS)
+    assert parse_waivers(_details("finished"), EVENTS) is None
     assert parse_waivers(_details(), {"next": None}) is None
+
+
+def test_someone_dropped_cant_be_added_once_the_claims_have_run() -> None:
+    status = [{"element": 1, "owner": 7, "status": "o"}, {"element": 2, "owner": None, "status": "a"},
+              {"element": 3, "owner": None, "status": "l"}]
+    assert parse_ownership(_details("free-agency"), status) == ({1: 7}, {7: "", 8: ""}, {3})
+    assert parse_ownership(_details(), status)[2] == set()  # until then he can be claimed
 
 
 def test_an_old_gameweeks_deadline_isnt_shown(monkeypatch: pytest.MonkeyPatch) -> None:

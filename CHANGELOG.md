@@ -21,6 +21,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - An icon and a short name for a phone's home screen.
 
 ### Fixed
+- **FPL:** once the claims have run, the app still knows when the lineup locks.
+  Until then the waiver plan, Home and the phone message show the free agents
+  worth adding, without the players dropped that day: nobody can add those yet.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.

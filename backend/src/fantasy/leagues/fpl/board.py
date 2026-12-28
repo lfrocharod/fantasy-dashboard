@@ -604,11 +604,12 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             el["duties"] = duties.get(el["id"], "")
         ownership: dict[int, int] = {}
         owner_names: dict[int, str] = {}
+        locked: set[int] = set()
         if league_id:
             from fantasy.leagues.fpl import league as fpl_league
 
             try:
-                ownership, owner_names = fpl_league.fetch_ownership(c, league_id)
+                ownership, owner_names, locked = fpl_league.fetch_ownership(c, league_id)
             except Exception as e:  # noqa: BLE001
                 print(f"[draft] fpl ownership skipped: {reason(e)}", flush=True)
 
@@ -786,8 +787,8 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             injury_status=el.get("status", "a"),
             outlook=el.get("news") or "",
             owner=str(owner) if owner else "",
-            owner_name=owner_names.get(owner, "") if owner else "",
-            available=not owner,
+            owner_name=owner_names.get(owner, "") if owner else "locked" if el["id"] in locked else "",
+            available=not owner and el["id"] not in locked,
             set_piece=el["duties"],
             next_opp=gws[0]["opp"] if gws else "",
             next_fdr=int(gws[0]["fdr"]) if gws else 0,

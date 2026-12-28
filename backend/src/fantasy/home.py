@@ -142,8 +142,10 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
         ))
     elif claim:
+        now_free = closes is not None and locks is not None and closes <= 0 < locks
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+            league="FPL", tone="accent", href="/fpl/optimizer",
+            text=f"{'Free agent upgrade' if now_free else 'Waiver upgrade'}: {upgrade}",
         ))
     if locks is not None and 0 < locks < 24:
         alerts.append(S.Alert(

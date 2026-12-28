@@ -190,13 +190,16 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
 }
 
 function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number }) {
-  const open = plan.closesAt != null && new Date(plan.closesAt) > new Date();
+  const closed = plan.closesAt != null && new Date(plan.closesAt) <= new Date();
   return (
     <section className="space-y-2">
-      <SubHeading>Waiver plan{plan.gw != null && ` for GW${plan.gw}`}</SubHeading>
+      <SubHeading>
+        {closed ? "Free agents" : "Waiver plan"}
+        {plan.gw != null && ` for GW${plan.gw}`}
+      </SubHeading>
       {plan.closesAt != null && (
         <p className="text-sm">
-          {open ? (
+          {!closed ? (
             <>
               Claims close <b>{dateTime(plan.closesAt)}</b> (in {timeUntil(plan.closesAt)}).
               {plan.place != null && (
@@ -234,7 +237,7 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
                   <div className="text-xs text-[var(--muted)]">
                     drop {c.out.name} · {c.gainAll > 0 ? "+" : ""}
                     {fmt(c.gainAll, 0)} over {weeks} gameweeks
-                    {same < i && ` · backup if claim ${same + 1} fails`}
+                    {same < i && (closed ? ` · if ${plan.claims[same].in.name} is gone` : ` · backup if claim ${same + 1} fails`)}
                   </div>
                 </div>
                 <span className="font-semibold text-[var(--good)]">+{fmt(c.gain)}</span>
@@ -244,9 +247,10 @@ function WaiverPlan({ plan, weeks }: { plan: Api["WaiverPlan"]; weeks: number })
         </ol>
       )}
       <p className="text-xs text-[var(--muted)]">
-        Enter them on FPL in this order. The points are what each adds to your best XI next gameweek; from the second
-        on, that assumes claim 1 worked, except for backups. When two are about level, the one that adds more later goes
-        first.
+        {closed ? "You can add them on FPL right away." : "Enter them on FPL in this order."} The points are what each
+        adds to your best XI next gameweek; from the second on, that assumes{" "}
+        {closed ? "you made the first swap" : "claim 1 worked, except for backups"}. When two are about level, the one
+        that adds more later goes first.
       </p>
     </section>
   );

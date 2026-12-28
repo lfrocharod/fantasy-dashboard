@@ -706,7 +706,7 @@ def predict_claims(
     managers: Sequence[Manager], players: Sequence[FplPlayer], my_entry_id: str | None
 ) -> list[ClaimPrediction]:
     owned = {p.ext_id for m in managers for p in m.players}
-    free = [p for p in players if p.ext_id not in owned and p.status == "a" and not p.unavailable]
+    free = [p for p in players if p.available and p.ext_id not in owned and p.status == "a" and not p.unavailable]
     mine = "null" if my_entry_id is None else str(my_entry_id)
     out: list[ClaimPrediction] = []
     for mg in managers:
