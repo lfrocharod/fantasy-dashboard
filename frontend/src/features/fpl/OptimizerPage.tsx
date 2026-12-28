@@ -3,7 +3,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, SubHeading, Toggle } from "@/shared/ui";
-import { Flags, HORIZON_LABEL, HORIZONS, ReturnNote, type Horizon, type Player } from "./common";
+import { Flags, HORIZON_LABEL, HORIZONS, News, type Horizon, type Player } from "./common";
 
 const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
@@ -26,6 +26,7 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
   const [pos, setPos] = useState<Pos>("ALL");
   if (d.gws.length === 0) return <EmptyState title="No projections yet" hint="Waiting for the first FPL sync." />;
   const rows = mode === "squad" ? d.squad : (d.targets[pos] ?? []);
+  const away = rows.filter((p) => p.returnNote);
   return (
     <>
       <section className="space-y-2">
@@ -67,6 +68,15 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
             )}
           </table>
         </div>
+        {away.length > 0 && (
+          <ul className="space-y-0.5 text-xs">
+            {away.map((p) => (
+              <li key={p.extId}>
+                <b>{p.name}</b>: {p.returnNote}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="text-xs text-[var(--muted)]">
           <b>Cell colour = fixture difficulty</b> (green easy → red hard); the number is that player's projected
           points. Σ is the sum over the shown gameweeks. The footer is your best legal XI total per GW (no captaincy in
@@ -146,10 +156,12 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
                   <tr key={p.extId}>
                     <td className="font-medium">
                       {p.name} <span className="text-[var(--muted)]">{p.team}</span>
+                      <div className="whitespace-normal text-xs font-normal text-[var(--muted)] sm:hidden">
+                        <News p={p} />
+                      </div>
                     </td>
                     <td className="hide-sm text-xs text-[var(--muted)]">
-                      {p.news || p.status}
-                      <ReturnNote p={p} />
+                      <News p={p} />
                     </td>
                     <td className="num font-semibold">{fmt(p.fitNext)}</td>
                     <td className="num hide-sm">{p.totalPoints}</td>

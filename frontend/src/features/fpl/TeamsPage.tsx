@@ -2,7 +2,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
-import { ReturnNote, startPct } from "./common";
+import { News, startPct } from "./common";
 
 export default function FplTeamsPage() {
   const q = $api.useQuery("get", "/api/fpl/teams");
@@ -47,8 +47,7 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
                   d.doubts.slice(0, 6).map((p) => (
                     <div key={p.extId}>
                       {p.name} <span className="text-[var(--muted)]">
-                        {p.news || p.status}
-                        <ReturnNote p={p} />
+                        <News p={p} />
                       </span>
                     </div>
                   ))

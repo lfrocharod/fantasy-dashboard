@@ -8,10 +8,14 @@ const STATUS_LABEL: Record<string, string> = { d: "doubt", i: "injured", s: "sus
 
 export const startPct = (p: number) => (p ? `${Math.round(p * 100)}%` : "–");
 
-/** When he's expected back; our own estimate, where FPL gives no date, says so. */
-export function ReturnNote({ p }: { p: Player }) {
-  if (!p.returnNote) return null;
-  return <span className={p.returnAssumed ? "italic" : undefined}> · {p.returnNote}</span>;
+/** FPL's news, plus when we assume he's back where it gives no date. */
+export function News({ p }: { p: Player }) {
+  return (
+    <>
+      {p.news || p.status}
+      {p.returnAssumed && <i> · {p.returnNote}</i>}
+    </>
+  );
 }
 
 /** Set-piece duty, injury status and one-booking-from-a-ban, after a name. */
