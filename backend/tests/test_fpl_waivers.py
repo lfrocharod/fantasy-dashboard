@@ -153,7 +153,7 @@ def test_the_optimizer_shows_the_lineup_with_the_pickups_too(monkeypatch: pytest
     monkeypatch.setattr(views, "get_document", lambda *_a: doc)
 
     def page(day: int) -> Any:
-        return views.optimizer_page(None, "short", datetime(2026, 12, day, 19, tzinfo=UTC))  # type: ignore[arg-type]
+        return views.optimizer_page(None, datetime(2026, 12, day, 19, tzinfo=UTC))  # type: ignore[arg-type]
 
     def came(lineup: Any) -> set[str]:
         return {r.player.name for r in lineup.rows if r.new}
