@@ -8,6 +8,12 @@ const STATUS_LABEL: Record<string, string> = { d: "doubt", i: "injured", s: "sus
 
 export const startPct = (p: number) => (p ? `${Math.round(p * 100)}%` : "–");
 
+/** When he's expected back; our own estimate, where FPL gives no date, says so. */
+export function ReturnNote({ p }: { p: Player }) {
+  if (!p.returnNote) return null;
+  return <span className={p.returnAssumed ? "italic" : undefined}> · {p.returnNote}</span>;
+}
+
 /** Set-piece duty, injury status and one-booking-from-a-ban, after a name. */
 export function Flags({ p, value = false }: { p: Player; value?: boolean }) {
   return (
@@ -20,8 +26,9 @@ export function Flags({ p, value = false }: { p: Player; value?: boolean }) {
       )}
       {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{p.setPiece.replace("PK2", "PK²")}</span>}
       {STATUS_LABEL[p.status] && (
-        <span className="ml-1 text-[10px] text-[var(--bad)]" title={p.news}>
+        <span className="ml-1 text-[10px] text-[var(--bad)]" title={[p.news, p.returnNote].filter(Boolean).join(" · ")}>
           {STATUS_LABEL[p.status]}
+          {p.returnAssumed && "*"}
         </span>
       )}
       {p.suspRisk && (

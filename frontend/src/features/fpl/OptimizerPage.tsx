@@ -3,7 +3,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, SubHeading, Toggle } from "@/shared/ui";
-import { Flags, HORIZON_LABEL, HORIZONS, type Horizon, type Player } from "./common";
+import { Flags, HORIZON_LABEL, HORIZONS, ReturnNote, type Horizon, type Player } from "./common";
 
 const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
@@ -147,7 +147,10 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
                     <td className="font-medium">
                       {p.name} <span className="text-[var(--muted)]">{p.team}</span>
                     </td>
-                    <td className="hide-sm text-xs text-[var(--muted)]">{p.news || p.status}</td>
+                    <td className="hide-sm text-xs text-[var(--muted)]">
+                      {p.news || p.status}
+                      <ReturnNote p={p} />
+                    </td>
                     <td className="num font-semibold">{fmt(p.fitNext)}</td>
                     <td className="num hide-sm">{p.totalPoints}</td>
                   </tr>
@@ -162,6 +165,7 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
         items={[
           ["Matrix cell", "colour = fixture difficulty (green easy … red hard); number = projected points"],
           ["Σ", "sum of projected points over the shown gameweeks"],
+          ["injured*", "FPL gives no return date, so when he's back is our assumption: six weeks, or the season for an Achilles or ACL injury"],
           ["CS%", "clean-sheet probability (opponent attack vs your team's defence)"],
           ["+ pts", "projected gain over the player you'd drop, across the selected window"],
           ["When fit", "projected next-GW output once the injury clears"],

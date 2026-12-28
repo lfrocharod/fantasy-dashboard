@@ -86,6 +86,12 @@ class FplPlayer:
     total_points: float
     gws: list[GwCell] = field(default_factory=list)
     components: dict[str, float] = field(default_factory=dict)
+    avail_near: float | None = None  # share of the shown GWs he should be fit for
+    avail_ros: float | None = None  # same, rest of season
+    fit_start: float = 0.0  # chance of starting when fit
+    weeks_out: float | None = None
+    return_note: str = ""  # "back around 2 Jan", or what we assume without a date
+    return_assumed: bool = False
     ml: float | None = None  # the learned model's next-GW expected points, when trained
 
     def gw_xpts(self, i: int) -> float:
@@ -134,5 +140,11 @@ class FplPlayer:
             ppg=_num(raw.get("ppg")),
             total_points=_num(raw.get("total_points")),
             gws=[GwCell.from_raw(g) for g in (raw.get("gws") or []) if isinstance(g, dict)],
+            avail_near=_num(raw["avail_near"]) if raw.get("avail_near") is not None else None,
+            avail_ros=_num(raw["avail_ros"]) if raw.get("avail_ros") is not None else None,
+            fit_start=_num(raw.get("fit_start")),
+            weeks_out=_num(raw["weeks_out"]) if raw.get("weeks_out") is not None else None,
+            return_note=str(raw.get("return_note") or ""),
+            return_assumed=raw.get("return_assumed") is True,
             components={k: _num(v) for k, v in (raw.get("components") or {}).items()},
         )

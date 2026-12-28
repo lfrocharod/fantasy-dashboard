@@ -12,17 +12,21 @@ All data from the official APIs (no scraping):
 
 Playing time is modelled from: recent-GW minutes, season minutes, the
 draft_rank role prior, and a depth-chart bump when the player ahead of them is
-injured/doubtful. Optional per-player overrides via the `draft.fpl.role_overrides`
+injured/doubtful. An absence lasts until the return date in FPL's news
+(`availability.py`), not for the rest of the season. Optional per-player overrides via the `draft.fpl.role_overrides`
 setting ({"<id or web_name>": 0.0-1.0}).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from datetime import date
 
 import httpx
 
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
+from fantasy.leagues.fpl import availability as AV
 
 _DRAFT = "https://draft.premierleague.com/api"
 _CLASSIC = "https://fantasy.premierleague.com/api"
@@ -70,13 +74,18 @@ def fixtures_by_gw(client: httpx.Client) -> dict[int, list[dict]]:  # pragma: no
         out.setdefault(int(f["event"]), []).append({
             "h": f["team_h"], "a": f["team_a"],
             "h_fdr": f.get("team_h_difficulty"), "a_fdr": f.get("team_a_difficulty"),
+            "day": _day(f.get("kickoff_time")),
         })
     return out
 
 
-def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, list[int]]:  # pragma: no cover - network
-    """{element_id: [minutes in each of the last up-to-`n` completed GWs]}."""
-    out: dict[int, list[int]] = {}
+def _day(iso: str | None) -> date | None:
+    return date.fromisoformat(iso[:10]) if iso else None
+
+
+def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, dict[int, int]]:  # pragma: no cover - network
+    """{element_id: {gw: minutes}} over the last up-to-`n` completed GWs."""
+    out: dict[int, dict[int, int]] = {}
     for gw in range(max(1, upto_gw - n), upto_gw):
         try:
             r = client.get(f"{_DRAFT}/event/{gw}/live")
@@ -87,7 +96,7 @@ def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, 
         items = els.items() if isinstance(els, dict) else ((str(e.get("id")), e) for e in els)
         for eid, e in items:
             m = ((e or {}).get("stats") or {}).get("minutes", 0)
-            out.setdefault(int(eid), []).append(int(m or 0))
+            out.setdefault(int(eid), {})[gw] = int(m or 0)
     return out
 
 
@@ -123,9 +132,11 @@ def _avail(el: dict, assume_fit: bool) -> float:
     return 0.55 if status == "d" else 1.0
 
 
-def _depth_bump(el: dict, siblings: list[dict]) -> float:
+def _depth_bump(el: dict, siblings: list[dict],
+                chance: Callable[[dict], float] = lambda s: _avail(s, False)) -> float:
     """Extra start probability when a higher-ranked same-position team-mate is
-    injured/doubtful (their minutes come to you)."""
+    injured/doubtful (their minutes come to you). `chance`: how likely a
+    team-mate is to be available for the match in question."""
     my_rank = _num(el.get("draft_rank"), 9999)
     bump = 0.0
     for s in siblings:
@@ -133,7 +144,7 @@ def _depth_bump(el: dict, siblings: list[dict]) -> float:
             continue
         if _num(s.get("draft_rank"), 9999) >= my_rank:
             continue  # only players ahead of me in the pecking order
-        out_prob = 1.0 - _avail(s, False)
+        out_prob = 1.0 - chance(s)
         if out_prob > 0.15:
             bump += 0.14 * out_prob
     return min(0.30, bump)
@@ -534,6 +545,27 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             return {"start": 0.85, "bench": 0.15, "out": 0.0}.get(v.lower())
         return max(0.0, min(1.0, float(v)))
 
+    # each club's remaining matches in order, and every player's chance of being
+    # available for each of them
+    today = min((f["day"] for f in fx.get(next_gw, []) if f["day"]), default=None) or date.today()
+    matches: dict[int, list[tuple[int, dict]]] = {t: [] for t in club}
+    for gw in sorted(g for g in fx if g >= next_gw):
+        for f in sorted(fx[gw], key=lambda f: f["day"] or today):
+            matches[f["h"]].append((gw, f))
+            matches[f["a"]].append((gw, f))
+    deadlines = {
+        int(e["id"]): d for e in data.get("events", {}).get("data") or []
+        if int(e["id"]) < next_gw and (d := _day(e.get("deadline_time")))
+    }
+    missed = {el["id"]: AV.missed_gws(el, deadlines, rec.get(el["id"], {})) for el in data["elements"]}
+    chances = {
+        el["id"]: AV.play_chances(
+            el, _avail(el, False), [(gw == next_gw, f["day"] or today) for gw, f in matches[el["team"]]],
+            today, missed=len(missed[el["id"]]),
+        )
+        for el in data["elements"]
+    }
+
     rows: list[DraftRow] = []
     for el in data["elements"]:
         pos = FPL_POS.get(el["element_type"], "MID")
@@ -541,18 +573,34 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         ppg = _num(el.get("points_per_game"))
         frm = _num(el.get("form"))
         mins_seen = _num(el.get("minutes"))
-        r_mins = rec.get(el["id"], [])
-        bump = _depth_bump(el, depth.get((el["team"], el["element_type"]), []))
+        # his role is judged on the gameweeks he was there for
+        out_gws = missed[el["id"]]
+        r_mins = [m for gw, m in sorted(rec.get(el["id"], {}).items()) if gw not in out_gws]
+        seen = max(1, games - len(out_gws))
+        siblings = depth.get((el["team"], el["element_type"]), [])
         ovr = _override_for(el)
-
-        p_start, p_any = _p_start(el, games, r_mins, bump, ovr, assume_fit=False)
-        fit_ps, fit_pa = _p_start(el, games, r_mins, bump, ovr, assume_fit=True)
         wm = _w_model(pos, mins_seen)
+        chance = chances[el["id"]]
+
+        # every remaining match: projected if he's fit, then times the chance he is
+        by_gw: dict[int, list[tuple]] = {}
+        bump = 0.0  # for the next match
+        for i, (gw, f) in enumerate(matches[el["team"]]):
+            bump_i = _depth_bump(el, siblings, lambda s, i=i: chances[s["id"]][i])
+            if i == 0:
+                bump = bump_i
+            ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, assume_fit=True)
+            ish = f["h"] == el["team"]
+            oc = club.get(f["a"] if ish else f["h"], "")
+            fit_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games)
+            by_gw.setdefault(gw, []).append((chance[i], fit_x, cs, c, oc, ish))
+        fit_ps, _ = _p_start(el, seen, r_mins, bump, ovr, assume_fit=True)
+        p_start = round(fit_ps * (chance[0] if chance else _avail(el, False)), 3)
+        p_any = min(0.99, p_start + 0.13 * (1 - p_start)) if p_start > 0 else 0.0
 
         gws, fit_gws = [], []
         for gw in gw_list:
-            fixtures = [f for f in fx.get(gw, []) if el["team"] in (f["h"], f["a"])]
-            if not fixtures:
+            if gw not in by_gw:
                 gws.append({"gw": gw, "opp": "", "home": None, "fdr": 0,
                             "xpts": 0.0, "lo": 0.0, "hi": 0.0, "cs": 0.0})
                 fit_gws.append(0.0)
@@ -560,20 +608,18 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             gx = fx_x = gcs = glo = ghi = 0.0
             opps = []
             off_fdr = att_fdr = def_fdr = 3
-            for f in fixtures:
-                ish = f["h"] == el["team"]
-                oc = club.get(f["a"] if ish else f["h"], "")
-                x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, p_start, p_any, ppg, frm, wm, games)
-                fxx, _fcs, _fc = _blend_gw(el, pos, sc, own_code, oc, ish, fit_ps, fit_pa, ppg, frm, wm, games)
+            for ch, fit_x, cs, c, oc, ish in by_gw[gw]:
+                x = ch * fit_x
                 gx += x
-                fx_x += fxx
-                glo += c.get("lo", x)
-                ghi += c.get("hi", x)
+                fx_x += fit_x
+                if ch > 0:
+                    glo += max(0.0, x - (fit_x - c.get("lo", fit_x)))
+                    ghi += x + (c.get("hi", fit_x) - fit_x)
                 gcs = max(gcs, cs)
                 att_fdr, def_fdr, off_fdr = _pos_fdr(pos, oc, ish, own_code)
                 opps.append(f"{oc} ({'H' if ish else 'A'})")
             gws.append({"gw": gw, "opp": " + ".join(opps),
-                        "home": fixtures[0]["h"] == el["team"], "fdr": off_fdr,
+                        "home": by_gw[gw][0][5], "fdr": off_fdr,
                         "fdrAtt": att_fdr, "fdrDef": def_fdr,
                         "xpts": round(gx, 2), "lo": round(glo, 2), "hi": round(ghi, 2),
                         "cs": gcs})
@@ -585,24 +631,16 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         fit_horizon = round(sum(fit_gws), 2)
 
         # rest-of-season: every remaining GW (lightweight — just sum xpts)
-        ros_x = 0.0
-        ros_gws = 0
-        for gw in sorted(g for g in fx if g >= next_gw):
-            fixtures = [f for f in fx.get(gw, []) if el["team"] in (f["h"], f["a"])]
-            if not fixtures:
-                continue
-            ros_gws += 1
-            for f in fixtures:
-                ish = f["h"] == el["team"]
-                oc = club.get(f["a"] if ish else f["h"], "")
-                gx, _cs, _c = _blend_gw(el, pos, sc, own_code, oc, ish,
-                                        p_start, p_any, ppg, frm, wm, games)
-                ros_x += gx
+        ros_x = sum(ch * fit_x for ms in by_gw.values() for ch, fit_x, *_ in ms)
+        ros_gws = len(by_gw)
+        share_ros = sum(chance) / len(chance) if chance else 1.0
+        near = [ch for gw, ms in by_gw.items() if gw in gw_list for ch, *_ in ms]
+        share_near = sum(near) / len(near) if near else 1.0
         # regress the per-GW rate toward a positional baseline the further out we
         # look — a current hot/cold run shouldn't be extrapolated flat for ~30 GW.
         if ros_gws >= 4:
-            rot = 0.28 + 0.72 * p_start
-            pos_base = {"GKP": 3.5, "DEF": 3.7, "MID": 4.1, "FWD": 4.4}[pos] * rot
+            rot = 0.28 + 0.72 * fit_ps
+            pos_base = {"GKP": 3.5, "DEF": 3.7, "MID": 4.1, "FWD": 4.4}[pos] * rot * share_ros
             shrink = 0.22 * min(1.0, ros_gws / 24.0)
             per_gw = ros_x / ros_gws
             ros_x = ((1.0 - shrink) * per_gw + shrink * pos_base) * ros_gws
@@ -626,6 +664,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             el.get("chance_of_playing_next_round") is not None
             and _num(el.get("chance_of_playing_next_round")) < 75
         )
+        gone = AV.absence(el, today)
         owner = ownership.get(el["id"], 0)
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),
@@ -652,6 +691,13 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                 "yellows": yc, "yc_to_ban": yc_to_ban, "yc90": yc90,
                 "susp_risk": yc_to_ban <= 1,
                 "p_start": round(p_start, 2), "depth_bump": round(bump, 2),
+                # while he's out: how much of each window he should be there
+                # for, his start chance when fit, and when we expect him
+                "avail_near": round(share_near, 3), "avail_ros": round(share_ros, 3),
+                "fit_start": round(fit_ps, 2),
+                "weeks_out": round((gone.back - today).days / 7, 1) if gone and gone.back else None,
+                "return_note": gone.note if gone else "",
+                "return_assumed": bool(gone and gone.assumed),
                 "ppg": ppg, "total_points": el.get("total_points"),
                 "ict": _num(el.get("ict_index")),
                 # Season, Premier-League-scoped advanced stats, all per 90 so

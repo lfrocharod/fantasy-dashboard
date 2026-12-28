@@ -63,6 +63,8 @@ class FplPlayer(Schema):
     ppg: float
     total_points: float
     gws: list[GwCell]
+    return_note: str = ""  # "back around 2 Jan", or what we assume without a date
+    return_assumed: bool = False
     ml: float | None = None  # the learned model's next-GW expected points
     # derived
     opp_tag: str = ""  # "value" | "output-led" | ""
