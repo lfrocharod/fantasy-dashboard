@@ -10,9 +10,10 @@ name: cloud sync
 
 on:
   schedule:
-    # hourly at :17 (the start of the hour is GitHub's busiest), 05:17–22:17
-    # Mexico City (UTC−6). Every run is these leagues' full update.
-    - cron: "17 0-4,11-23 * * *"
+    # GitHub starts scheduled runs late and drops some, so there are three tries
+    # an hour, away from its busy start: 05:13–22:53 Mexico City (UTC−6). `gate`
+    # ends a try when the last sync is recent, so it still syncs about hourly.
+    - cron: "13,33,53 0-4,11-23 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,8 +25,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  sync:
+  # No secret, no checkout, no database: it only reads this workflow's own runs.
+  gate:
     if: vars.CLOUD_SYNC == '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+      failing: ${{ steps.check.outputs.failing }}
+    steps:
+      # A try that ends here is a "successful" run too, so what counts is the
+      # `sync` job inside each run. Started by hand, it always syncs; if GitHub
+      # doesn't answer, it syncs as well.
+      - name: Is a sync due?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/workflows/cloud-sync.yml/runs?status=completed&per_page=20" \
+            --jq '.workflow_runs[] | select(now - (.updated_at | fromdateiso8601) < 10800) | .id') || runs=""
+          syncs=$(for id in $runs; do
+            gh api "$api/runs/$id/jobs" --jq '.jobs[] | select(.name == "sync" and .conclusion != "skipped")
+              | "\(now - (.completed_at | fromdateiso8601) | floor) \(.conclusion)"' || true
+          done | sort -n)
+          due=1 failing=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ] &&
+            awk '$2 == "success" && $1 < 45 * 60 { found = 1 } END { exit !found }' <<<"$syncs"; then
+            due=0
+          fi
+          case "$(head -n 1 <<<"$syncs")" in "" | *success) ;; *) failing=1 ;; esac
+          echo "due=$due failing=$failing"
+          printf 'due=%s\nfailing=%s\n' "$due" "$failing" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: gate
+    if: needs.gate.outputs.due == '1'
     runs-on: ubuntu-24.04
     environment: cloud-sync
     timeout-minutes: 15
@@ -62,8 +99,9 @@ jobs:
           [ -n "$HEALTHCHECK_URL" ] || exit 0
           printf 'url = "%s"\n' "$HEALTHCHECK_URL" |
             curl -fsS -m 10 --retry 3 -K - >/dev/null 2>&1 || echo "check-in not delivered"
+      # once when syncs start failing, not again on every try until one works
       - name: Alert
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && needs.gate.outputs.failing != '1'
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |

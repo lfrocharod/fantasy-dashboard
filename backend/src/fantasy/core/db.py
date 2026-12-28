@@ -56,6 +56,33 @@ class DB:
     def conn(self) -> Iterator[psycopg.Connection]:
         yield self._connect()
 
+    @contextmanager
+    def sync_lock(self, sport: str, wait: int = 120) -> Iterator[bool]:
+        """One sync of a league at a time, wherever it runs. The lock lives in an
+        open transaction on a connection of its own, so it also works through
+        Neon's pooler and goes away with the process. Yields False when another
+        sync still holds it after `wait` seconds."""
+        with psycopg.connect(self.url, connect_timeout=15) as c:
+            held = True
+            try:
+                c.execute("select set_config('lock_timeout', %s, true)", (f"{wait}s",))
+                c.execute("select pg_advisory_xact_lock(hashtext('fantasy-sync'), hashtext(%s))", (sport,))
+            except psycopg.errors.LockNotAvailable:
+                held = False
+            try:
+                yield held
+            finally:
+                try:
+                    c.rollback()
+                except psycopg.Error:
+                    pass  # the connection dropped, and the lock with it
+
+    def board_ages(self) -> dict[str, float]:
+        """Hours since each draft league's board was last rebuilt."""
+        with self.conn() as c:
+            return {s: float(h) for s, h in c.execute(
+                "select sport, extract(epoch from now() - max(updated_at)) / 3600 from draft_players group by 1")}
+
     def _many(self, sql: str, rows: list[tuple], *, atomic_delete: str | None = None,
               delete_args: tuple = ()) -> None:
         """Batched write. psycopg3 pipelines executemany, so this is ~1 round-trip
