@@ -1,0 +1,112 @@
+name: cloud sync
+
+# FPL, NFL and NBA refreshed from GitHub's runners, so they keep updating while
+# the home machine is off. UEFA's fantasy API refuses cloud IPs (it times out),
+# so the Champions League stays at home. Public-repo Actions minutes are free.
+#
+# Off until the repository variable CLOUD_SYNC is "1". The secrets live in the
+# `cloud-sync` environment, which only `main` can use. Setup, and how to switch
+# it off again: docs/cloud-sync.md.
+
+on:
+  schedule:
+    # GitHub starts scheduled runs late and drops some, so there are three tries
+    # an hour, away from its busy start: 05:13–22:53 Mexico City (UTC−6). `gate`
+    # ends a try when the last sync is recent, so it still syncs about hourly.
+    - cron: "13,33,53 0-4,11-23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one at a time: a late run waits for the one before it
+concurrency:
+  group: cloud-sync
+  cancel-in-progress: false
+
+jobs:
+  # No secret, no checkout, no database: it only reads this workflow's own runs.
+  gate:
+    if: vars.CLOUD_SYNC == '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+      failing: ${{ steps.check.outputs.failing }}
+    steps:
+      # A try that ends here is a "successful" run too, so what counts is the
+      # `sync` job inside each run. Started by hand, it always syncs; if GitHub
+      # doesn't answer, it syncs as well.
+      - name: Is a sync due?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/workflows/cloud-sync.yml/runs?status=completed&per_page=20" \
+            --jq '.workflow_runs[] | select(now - (.updated_at | fromdateiso8601) < 10800) | .id') || runs=""
+          syncs=$(for id in $runs; do
+            gh api "$api/runs/$id/jobs" --jq '.jobs[] | select(.name == "sync" and .conclusion != "skipped")
+              | "\(now - (.completed_at | fromdateiso8601) | floor) \(.conclusion)"' || true
+          done | sort -n)
+          due=1 failing=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ] &&
+            awk '$2 == "success" && $1 < 45 * 60 { found = 1 } END { exit !found }' <<<"$syncs"; then
+            due=0
+          fi
+          case "$(head -n 1 <<<"$syncs")" in "" | *success) ;; *) failing=1 ;; esac
+          echo "due=$due failing=$failing"
+          printf 'due=%s\nfailing=%s\n' "$due" "$failing" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: gate
+    if: needs.gate.outputs.due == '1'
+    runs-on: ubuntu-24.04
+    environment: cloud-sync
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # No secret exists in the job until the packages are in, and then only in
+      # the step that needs it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.18"
+          enable-cache: false
+      - name: Install exactly what the lockfile pins
+        run: uv sync --frozen --extra jobs --extra sources
+      - name: Sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEB_CRYPTO_KEY: ${{ secrets.WEB_CRYPTO_KEY }}
+          FANTASY_LEAGUES: fpl,nfl,nba
+          # the daily message (backend/src/fantasy/daily.py); the variable set to 0 stops it
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DAILY_MESSAGE: ${{ vars.DAILY_MESSAGE }}
+        run: uv run --frozen --no-sync fantasy sync all --mode full
+      # Both addresses are secrets: curl reads them from stdin and its output is
+      # dropped, so neither can reach the log. Unset, each step does nothing.
+      - name: Check in
+        env:
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+        run: |
+          [ -n "$HEALTHCHECK_URL" ] || exit 0
+          printf 'url = "%s"\n' "$HEALTHCHECK_URL" |
+            curl -fsS -m 10 --retry 3 -K - >/dev/null 2>&1 || echo "check-in not delivered"
+      # once when syncs start failing, not again on every try until one works
+      - name: Alert
+        if: (failure() || cancelled()) && needs.gate.outputs.failing != '1'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] || exit 0
+          printf 'url = "https://ntfy.sh/%s"\n' "$NTFY_TOPIC" |
+            curl -fsS -m 10 --retry 3 -K - -H "Title: Fantasy cloud sync failed" -H "Tags: warning" \
+              -d "FPL, NFL and NBA did not all update. See the Actions tab on GitHub." \
+              >/dev/null 2>&1 || echo "alert not delivered"

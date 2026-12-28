@@ -695,11 +695,20 @@
             "default": {},
             "title": "Recommend",
             "type": "object"
+          },
+          "used": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Used",
+            "type": "object"
           }
         },
         "required": [
           "perMatchday",
           "recommend",
+          "used",
           "note"
         ],
         "title": "ChipEval",
@@ -780,6 +789,17 @@
       },
       "Claim": {
         "properties": {
+          "drop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop"
+          },
           "gain": {
             "title": "Gain",
             "type": "integer"
@@ -791,7 +811,8 @@
         },
         "required": [
           "name",
-          "gain"
+          "gain",
+          "drop"
         ],
         "title": "Claim",
         "type": "object"
@@ -1151,17 +1172,6 @@
               }
             ],
             "title": "Myteamid"
-          },
-          "plProfile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plprofile"
           },
           "scoring": {
             "anyOf": [
@@ -1841,6 +1851,9 @@
             },
             "title": "Upgrades",
             "type": "array"
+          },
+          "waivers": {
+            "$ref": "#/components/schemas/WaiverPlan"
           }
         },
         "required": [
@@ -1851,6 +1864,7 @@
           "bestXiHorizon",
           "targets",
           "upgrades",
+          "waivers",
           "stash"
         ],
         "title": "FplOptimizerResponse",
@@ -1879,10 +1893,6 @@
             "title": "Formation",
             "type": "string"
           },
-          "fromApp": {
-            "title": "Fromapp",
-            "type": "boolean"
-          },
           "gws": {
             "items": {
               "type": "integer"
@@ -1897,17 +1907,6 @@
           "leagueSize": {
             "title": "Leaguesize",
             "type": "integer"
-          },
-          "lineupSource": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lineupsource"
           },
           "live": {
             "anyOf": [
@@ -1956,13 +1955,6 @@
             "title": "Squad",
             "type": "array"
           },
-          "swaps": {
-            "items": {
-              "$ref": "#/components/schemas/Swap"
-            },
-            "title": "Swaps",
-            "type": "array"
-          },
           "teams": {
             "title": "Teams",
             "type": "integer"
@@ -1973,15 +1965,12 @@
           "gws",
           "nextGw",
           "hasSquad",
-          "fromApp",
-          "lineupSource",
           "formation",
           "nextGwProj",
           "rosPerGw",
           "myRank",
           "leagueSize",
           "live",
-          "swaps",
           "checklist",
           "squad",
           "fixtureRun",
@@ -2103,6 +2092,16 @@
             "title": "Providerrank",
             "type": "integer"
           },
+          "returnAssumed": {
+            "default": false,
+            "title": "Returnassumed",
+            "type": "boolean"
+          },
+          "returnNote": {
+            "default": "",
+            "title": "Returnnote",
+            "type": "string"
+          },
           "ros": {
             "title": "Ros",
             "type": "number"
@@ -2203,6 +2202,8 @@
           "ppg",
           "totalPoints",
           "gws",
+          "returnNote",
+          "returnAssumed",
           "ml",
           "oppTag"
         ],
@@ -2676,6 +2677,17 @@
             "title": "League",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -2695,7 +2707,8 @@
         "required": [
           "league",
           "updatedAt",
-          "stale"
+          "stale",
+          "note"
         ],
         "title": "Freshness",
         "type": "object"
@@ -4155,6 +4168,17 @@
             "title": "Round",
             "type": "integer"
           },
+          "shown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown"
+          },
           "structural": {
             "anyOf": [
               {
@@ -4170,6 +4194,7 @@
         "required": [
           "round",
           "n",
+          "shown",
           "ml",
           "structural",
           "fplEp"
@@ -4346,11 +4371,7 @@
             ],
             "title": "Period"
           },
-          "tonight": {
-            "title": "Tonight",
-            "type": "integer"
-          },
-          "topStream": {
+          "pickup": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Claim"
@@ -4359,6 +4380,10 @@
                 "type": "null"
               }
             ]
+          },
+          "tonight": {
+            "title": "Tonight",
+            "type": "integer"
           },
           "winPct": {
             "anyOf": [
@@ -4382,7 +4407,7 @@
           "winPct",
           "live",
           "tonight",
-          "topStream"
+          "pickup"
         ],
         "title": "NbaHome",
         "type": "object"
@@ -4624,6 +4649,16 @@
             "title": "Period",
             "type": "integer"
           },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NbaPickupPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "roster": {
             "items": {
               "$ref": "#/components/schemas/NbaRosterRow"
@@ -4685,6 +4720,7 @@
           "checklist",
           "roster",
           "streams",
+          "plan",
           "moves",
           "warnings"
         ],
@@ -4722,6 +4758,78 @@
           "playoffs"
         ],
         "title": "NbaPeriod",
+        "type": "object"
+      },
+      "NbaPickup": {
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/NbaPlayer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "drop": {
+            "$ref": "#/components/schemas/NbaPlayer"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "starts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Starts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "add",
+          "drop",
+          "starts",
+          "gain"
+        ],
+        "title": "NbaPickup",
+        "type": "object"
+      },
+      "NbaPickupPlan": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "number"
+          },
+          "before": {
+            "title": "Before",
+            "type": "number"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/NbaPickup"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "winPct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winpct"
+          }
+        },
+        "required": [
+          "moves",
+          "before",
+          "after",
+          "winPct"
+        ],
+        "title": "NbaPickupPlan",
         "type": "object"
       },
       "NbaPlayer": {
@@ -5789,6 +5897,10 @@
             ],
             "title": "Oppproj"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "topClaim": {
             "anyOf": [
               {
@@ -5824,6 +5936,7 @@
         },
         "required": [
           "active",
+          "seasonOver",
           "week",
           "myProj",
           "oppName",
@@ -6056,6 +6169,10 @@
             "title": "Roster",
             "type": "array"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "week": {
             "title": "Week",
             "type": "integer"
@@ -6074,6 +6191,7 @@
         },
         "required": [
           "week",
+          "seasonOver",
           "hasRoster",
           "myProj",
           "oppName",
@@ -6984,6 +7102,16 @@
             ],
             "title": "Budget"
           },
+          "captaincy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptaincyVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "captains": {
             "anyOf": [
               {
@@ -7035,6 +7163,11 @@
               }
             ],
             "title": "Freetransfers"
+          },
+          "freeTransfersSure": {
+            "default": true,
+            "title": "Freetransferssure",
+            "type": "boolean"
           },
           "generatedAt": {
             "default": "",
@@ -7172,6 +7305,7 @@
           "bench",
           "transfers",
           "captains",
+          "captaincy",
           "chips",
           "matchdayPlan",
           "matchdayTiming",
@@ -7179,6 +7313,7 @@
           "deadlineOpen",
           "lockedMatchday",
           "freeTransfers",
+          "freeTransfersSure",
           "idealSquad",
           "totalCost",
           "budget",
@@ -9075,27 +9210,6 @@
         "title": "SurplusRow",
         "type": "object"
       },
-      "Swap": {
-        "properties": {
-          "gain": {
-            "title": "Gain",
-            "type": "number"
-          },
-          "in": {
-            "$ref": "#/components/schemas/FplPlayer"
-          },
-          "out": {
-            "$ref": "#/components/schemas/FplPlayer"
-          }
-        },
-        "required": [
-          "out",
-          "in",
-          "gain"
-        ],
-        "title": "Swap",
-        "type": "object"
-      },
       "TeamDossier": {
         "properties": {
           "attackRating": {
@@ -9916,6 +10030,19 @@
             ],
             "title": "Entryid"
           },
+          "freeTransfers": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freetransfers"
+          },
           "leagueCode": {
             "anyOf": [
               {
@@ -10108,6 +10235,109 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WaiverClaim": {
+        "properties": {
+          "backup": {
+            "title": "Backup",
+            "type": "boolean"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "gainAll": {
+            "title": "Gainall",
+            "type": "number"
+          },
+          "in": {
+            "$ref": "#/components/schemas/FplPlayer"
+          },
+          "out": {
+            "$ref": "#/components/schemas/FplPlayer"
+          }
+        },
+        "required": [
+          "in",
+          "out",
+          "gain",
+          "gainAll",
+          "backup"
+        ],
+        "title": "WaiverClaim",
+        "type": "object"
+      },
+      "WaiverPlan": {
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/WaiverClaim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "closesAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closesat"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "gw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gw"
+          },
+          "managers": {
+            "default": 0,
+            "title": "Managers",
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          }
+        },
+        "required": [
+          "gw",
+          "closesAt",
+          "deadline",
+          "place",
+          "managers",
+          "claims"
+        ],
+        "title": "WaiverPlan",
         "type": "object"
       },
       "WeekOpp": {
@@ -10982,6 +11212,59 @@
         "summary": "Evaluate Trade",
         "tags": [
           "fpl"
+        ]
+      }
+    },
+    "/api/freshness": {
+      "get": {
+        "operationId": "home_freshness",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Freshness"
+                  },
+                  "title": "Response Home Freshness",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Freshness",
+        "tags": [
+          "home"
         ]
       }
     },
@@ -12049,6 +12332,7 @@
     },
     "/api/session": {
       "get": {
+        "description": "Every visit asks this first, so it is also where the session is renewed:\nit ends 30 days after the last visit, not after the password was typed.",
         "operationId": "auth_session_info",
         "responses": {
           "200": {

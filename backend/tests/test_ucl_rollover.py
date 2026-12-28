@@ -52,6 +52,7 @@ class _DB:
         self.squads = squads
         self.scores = {1: {pid: (12 if pid == 18 else 2, True, True) for pid in range(10, 25)}}
         self.docs: dict[str, object] = {}
+        self.archived: list[tuple[int, int, int, bool, bool]] = []
         self.snapshots: list[tuple[object, ...]] = []
 
     def load_my_squad(self, md: int) -> list[SquadPick]:
@@ -66,8 +67,8 @@ class _DB:
     def load_league_standings(self, league_id: str, md: int) -> list[object]:
         return []
 
-    def upsert_player_scores(self, rows: object) -> None:
-        pass
+    def upsert_player_scores(self, rows: list[tuple[int, int, int, bool, bool]]) -> None:
+        self.archived = rows
 
     def upsert_fixtures(self, fixtures: object) -> None:
         pass
@@ -117,6 +118,21 @@ def test_the_kept_result_adds_nothing_to_the_matchday_history() -> None:
 def test_without_the_finished_matchdays_squad_there_is_no_result() -> None:
     db = _sync_after_the_roll_over({2: _squad(captain=10)})
     assert db.docs[Docs.UCL_LIVE_STATE] is None
+
+
+class _OneMatch(_QuietFeeds):
+    """The feed after a few days: it only covers clubs 1 and 2."""
+
+    def get_live_player_points(self) -> dict[str, object]:
+        points = {str(pid): 3 for pid, (_, club) in enumerate(PLAN, start=10) if club in (1, 2)}
+        return {"data": {"value": {"totalPoints": points, "scores": {}}}}
+
+
+def test_a_result_missing_from_the_feed_isnt_saved_as_zero() -> None:
+    db = _sync_after_the_roll_over({1: _squad(captain=18)}, _OneMatch())
+    club = {pid: c for pid, (_, c) in enumerate(PLAN, start=10)}
+    assert {club[r[0]] for r in db.archived} == {1, 2}
+    assert all(r[2] == 3 and r[4] for r in db.archived)
 
 
 # ---- the pages -----------------------------------------------------------------------

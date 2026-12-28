@@ -28,7 +28,11 @@ def _post(url: str, data: bytes, headers: dict[str, str], timeout: float = 8.0) 
         return False
 
 
-def notify(title: str, text: str) -> bool:
+def configured() -> bool:
+    return bool(os.environ.get("NTFY_TOPIC") or os.environ.get("ALERT_WEBHOOK"))
+
+
+def notify(title: str, text: str, tags: str = "soccer") -> bool:
     """Send `title`/`text` to whichever channel is configured. Returns True if a
     channel was configured and accepted it."""
     topic = os.environ.get("NTFY_TOPIC")
@@ -39,7 +43,7 @@ def notify(title: str, text: str) -> bool:
         sent = _post(
             f"{base}/{topic}",
             text.encode("utf-8"),
-            {"Title": title, "Tags": "soccer", "Priority": "default"},
+            {"Title": title, "Tags": tags, "Priority": "default"},
         ) or sent
     if webhook:
         sent = _post(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -28,7 +29,7 @@ PAGES = [
     "/api/nfl/overview", "/api/nfl/players", "/api/nfl/players?horizon=week&position=WR",
     "/api/nfl/teams", "/api/nfl/fixtures", "/api/nfl/optimizer", "/api/nfl/rivals",
     "/api/nfl/standings", "/api/nfl/standings?seeding=TOTAL_POINTS_SCORED", "/api/nfl/trade",
-    "/api/draft/board?sport=nfl",
+    "/api/draft/board?sport=nfl", "/api/freshness",
     "/api/nba/overview", "/api/nba/lineup", "/api/nba/players",
     "/api/nba/players?sort=ros&position=C&show=all", "/api/nba/players?sort=trend",
     "/api/nba/schedule", "/api/nba/standings", "/api/nba/rivals", "/api/nba/trade",
@@ -117,6 +118,27 @@ def test_pages_need_a_session(client) -> None:  # type: ignore[no-untyped-def]
     assert client.get("/api/home").status_code == 200
     client.delete("/api/auth")
     assert client.get("/api/home").status_code == 401
+
+
+def test_a_visit_renews_the_session(client) -> None:  # type: ignore[no-untyped-def]
+    from fantasy.api import security
+
+    day = 86_400
+
+    def visit(age_days: float):  # type: ignore[no-untyped-def]
+        client.cookies.clear()
+        client.cookies.set(security.SESSION_COOKIE, security.create_session_token(time.time() - age_days * day))
+        return client.get("/api/session")
+
+    late = visit(29)
+    assert late.json()["authenticated"] is True
+    assert f"Max-Age={30 * day}" in late.headers["set-cookie"] and "HttpOnly" in late.headers["set-cookie"]
+    fresh = late.cookies[security.SESSION_COOKIE]
+    age = security.session_age(fresh)
+    assert age is not None and age < 60
+    assert "set-cookie" not in visit(0.5).headers  # once a day is enough
+    gone = visit(31)
+    assert gone.json()["authenticated"] is False and "set-cookie" not in gone.headers
 
 
 def test_login_is_throttled(client, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
@@ -209,13 +231,27 @@ def test_nba_catches_the_lineup_mistake(client) -> None:  # type: ignore[no-unty
     assert o["period"] == 4 and o["daysLeft"] == 5 and o["score"]["oppName"]
     assert not o["checklist"][0]["ok"] and o["checklist"][0]["text"].startswith("Tonight: start")
     lineup = client.get("/api/nba/lineup").json()
-    assert lineup["todayStart"] and lineup["todayBench"]
+    assert lineup["todayStart"] and len(lineup["todayBench"]) <= len(lineup["todayStart"])
     assert lineup["days"][0]["date"] == o["todayDate"]
     ir = [r for r in o["roster"] if r["today"] == "IR"]
     assert len(ir) == 1 and ir[0]["player"]["slot"] == "IR"
     # one pickup per NBA game day: matchup 4 has seven, two already used
     m = o["moves"]
     assert (m["perDay"], m["gameDays"], m["limit"], m["used"], m["left"]) == (True, 7, 7, 2, 5)
+
+
+def test_nba_pickup_plan_adds_points_and_home_agrees(client) -> None:  # type: ignore[no-untyped-def]
+    _login(client)
+    o = client.get("/api/nba/overview").json()
+    plan, moves = o["plan"], o["moves"]
+    assert plan and 0 < len(plan["moves"]) <= (moves["left"] if moves["left"] is not None else 99)
+    assert plan["after"] - plan["before"] == pytest.approx(sum(m["gain"] for m in plan["moves"]), abs=0.5)
+    assert plan["winPct"] >= o["score"]["winPct"]
+    assert [m["date"] for m in plan["moves"]] == sorted(m["date"] for m in plan["moves"])
+    first = plan["moves"][0]
+    assert any(first["add"]["name"] in c["text"] for c in o["checklist"])
+    pickup = client.get("/api/home").json()["nba"]["pickup"]
+    assert (pickup and pickup["name"]) == (first["add"]["name"] if first["date"] == o["todayDate"] else None)
 
 
 def test_nba_trade_two_for_one_frees_a_spot(client) -> None:  # type: ignore[no-untyped-def]
@@ -285,8 +321,10 @@ def test_model_predictions_are_graded_and_reported(client, demo_db: str) -> None
             db.put_predictions("fpl", rnd, "ml", {e: 3.0 for e in ids})
             db.put_predictions("fpl", rnd, "structural", {e: 5.0 for e in ids})
             db.put_predictions("fpl", rnd, "fpl_ep", {e: 1.0 for e in ids})
+            db.put_predictions("fpl", rnd, "shown", {e: 2.5 for e in ids})
+        assert db.predictions("fpl", "ml", 4) == {4: {e: 3.0 for e in ids}}
         assert db.ungraded_rounds("fpl", 5) == [3, 4]
-        assert db.grade_predictions("fpl", 3, {e: 2.0 for e in ids}) == 90
+        assert db.grade_predictions("fpl", 3, {e: 2.0 for e in ids}) == 120
         db.grade_predictions("fpl", 4, {e: 4.0 for e in ids[:10]})  # the rest scored nothing
         assert db.ungraded_rounds("fpl", 5) == []
         # a graded round never changes again
@@ -295,7 +333,7 @@ def test_model_predictions_are_graded_and_reported(client, demo_db: str) -> None
         check = client.get("/api/fpl/overview").json()["modelCheck"]
         assert [r["round"] for r in check] == [4, 3]
         gw3 = check[1]
-        assert gw3 == {"round": 3, "n": 30, "ml": 1.0, "structural": 3.0, "fplEp": 1.0}
+        assert gw3 == {"round": 3, "n": 30, "shown": 0.5, "ml": 1.0, "structural": 3.0, "fplEp": 1.0}
 
         current = client.get("/api/fpl/overview").json()["nextGw"]
         db.put_predictions("fpl", current, "ml", {ids[0]: 7.5})

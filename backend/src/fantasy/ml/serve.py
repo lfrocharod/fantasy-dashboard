@@ -1,12 +1,11 @@
-"""Live use of the learned model: predict the next FPL gameweek and grade the
-rounds that have been played.
+"""Live use of the learned model: predict the next FPL gameweeks.
 
-Runs inside the FPL sync. It rebuilds the current season in exactly the shape
-the model was trained on (history.load rows: one per player per fixture, all
-players, minutes or not), prepends last season for the carry-over features,
-and predicts the next gameweek. Each model's prediction is stored per player
-(`model_predictions`) so the app can show, round by round, how the learned
-model, the structural model and FPL's own estimate actually did.
+Runs before the FPL board is built. It rebuilds the current season in exactly
+the shape the model was trained on (history.load rows: one per player per
+fixture, all players, minutes or not), prepends last season for the carry-over
+features, and predicts every gameweek the pages show. The predictions are
+stored per player (`model_predictions`): the board mixes them into its own, on
+this machine or another, and they are graded once the gameweek is played.
 
 Without a trained model (`fantasy ml train`) or the ml extra, it does nothing.
 """
@@ -14,8 +13,7 @@ Without a trained model (`fantasy ml train`) or the ml extra, it does nothing.
 from __future__ import annotations
 
 import json
-import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +21,7 @@ import httpx
 import numpy as np
 import pandas as pd
 
+from fantasy.core.joblog import print_exception
 from fantasy.ml import features as F
 from fantasy.ml import history as H
 from fantasy.ml import model as M
@@ -30,6 +29,7 @@ from fantasy.ml import model as M
 DRAFT = "https://draft.premierleague.com/api"
 CLASSIC = "https://fantasy.premierleague.com/api"
 STAT_KEYS = [s for s in H.STATS if s != "total_points"] + ["total_points"]
+AHEAD = 6  # gameweeks predicted: the ones the pages show
 
 
 def season_label(events: Mapping[str, Any]) -> str:
@@ -74,11 +74,11 @@ def season_rows(
     lives: Mapping[int, Mapping[str, Any]],
     market: Mapping[int, Mapping[str, Any]],
     season: str,
-    next_gw: int,
+    upcoming: Sequence[int],
 ) -> pd.DataFrame:
     """The current season as history.load-shaped rows: every player on every
-    played gameweek where their team had a fixture, plus the next gameweek
-    with unknown stats and deadline market values. `market` is keyed by player
+    played gameweek where their team had a fixture, plus the `upcoming` ones
+    with unknown stats and today's market values. `market` is keyed by player
     code: {"value", "start_value", "selected", "transfers_balance"}."""
     by_team: dict[tuple[int, int], list[dict[str, Any]]] = {}
     for f in fixtures:
@@ -92,7 +92,7 @@ def season_rows(
             continue
         code, team, ext = int(el["code"]), int(el["team"]), int(el["id"])
         mk = market.get(code, {})
-        for gw in [*sorted(lives), next_gw]:
+        for gw in [*sorted(lives), *upcoming]:
             fxs = by_team.get((gw, team), [])
             if not fxs:
                 continue  # blank gameweek for this team
@@ -110,7 +110,7 @@ def season_rows(
                     "xP": np.nan, "selected": np.nan, "transfers_balance": np.nan,
                     "value": mk.get("start_value", np.nan),
                 }
-                if gw == next_gw:
+                if gw not in lives:
                     row.update({k: np.nan for k in H.STATS})
                     row.update(value=mk.get("value", np.nan), selected=mk.get("selected", np.nan),
                                transfers_balance=mk.get("transfers_balance", np.nan))
@@ -150,7 +150,7 @@ def fpl_ep(boot: Mapping[str, Any], classic: Mapping[str, Any]) -> dict[str, flo
             if int(e["code"]) in by_code}
 
 
-def predict_next(
+def predict_ahead(
     artifact: M.Artifact,
     boot: Mapping[str, Any],
     fixtures: list[dict[str, Any]],
@@ -158,22 +158,25 @@ def predict_next(
     market: Mapping[int, Mapping[str, Any]],
     next_gw: int,
     last_season: pd.DataFrame | None,
-) -> dict[str, float]:
-    """{draft element id: expected points next gameweek}."""
+) -> dict[int, dict[str, float]]:
+    """{gameweek: {draft element id: expected points}} from the next one on."""
     season = season_label(boot.get("events") or {})
-    current = season_rows(boot, fixtures, lives, market, season, next_gw)
+    current = season_rows(boot, fixtures, lives, market, season, range(next_gw, next_gw + AHEAD))
     if current.empty:
         return {}
     frame = pd.concat([last_season, current], ignore_index=True) if last_season is not None else current
     feats = F.build(frame)
-    target = feats[(feats["season"] == season) & (feats["gw"] == next_gw)]
+    target = F.ahead(feats[(feats["season"] == season) & (feats["gw"] >= next_gw)])
     pred = M.predict(artifact.estimator, target)
-    return {str(int(e)): round(float(v), 2) for e, v in zip(target["element"], pred, strict=True)}
+    out: dict[int, dict[str, float]] = {}
+    for gw, e, v in zip(target["gw"], target["element"], pred, strict=True):
+        out.setdefault(int(gw), {})[str(int(e))] = round(float(v), 2)
+    return out
 
 
-def run(db: Any, boot: Mapping[str, Any], next_gw: int, structural: Mapping[str, float],
+def run(db: Any, boot: Mapping[str, Any], next_gw: int,
         client: httpx.Client | None = None, say: Callable[[str], None] = print) -> None:
-    """Predict, store and grade. Never raises: the board is already written."""
+    """Predict and store. Never raises: the board can do without it."""
     from fantasy.ml.cli import artifact_path
 
     path = artifact_path()
@@ -195,23 +198,14 @@ def run(db: Any, boot: Mapping[str, Any], next_gw: int, structural: Mapping[str,
         prev = previous_season(season)
         H.download([prev])
         artifact = M.load(path)
-        ml = predict_next(artifact, boot, fixtures, lives, market, next_gw, H.load_season(prev))
+        ml = predict_ahead(artifact, boot, fixtures, lives, market, next_gw, H.load_season(prev))
 
-        db.put_predictions("fpl", next_gw, "ml", ml)
-        db.put_predictions("fpl", next_gw, "structural", {k: round(v, 2) for k, v in structural.items()})
+        for gw, points in ml.items():
+            db.put_predictions("fpl", gw, "ml", points)
         db.put_predictions("fpl", next_gw, "fpl_ep", fpl_ep(boot, classic))
-
-        for gw in db.ungraded_rounds("fpl", next_gw):
-            if gw not in finished:
-                continue
-            live = lives.get(gw) or live_gw(c, season, gw, True)
-            actual = {str(k): float((v.get("stats") or {}).get("total_points") or 0)
-                      for k, v in _elements(live).items()}
-            n = db.grade_predictions("fpl", gw, actual)
-            say(f"graded GW{gw}: {n} predictions")
-        say(f"ML predictions for GW{next_gw}: {len(ml)} players (model trained {artifact.trained_at})")
-    except Exception:  # noqa: BLE001 — a model hiccup must not fail the sync
-        traceback.print_exc()
+        say(f"ML predictions for {len(ml)} gameweeks from GW{next_gw} (model trained {artifact.trained_at})")
+    except Exception as e:  # noqa: BLE001 — a model hiccup must not fail the sync
+        print_exception(e)
         say("FPL model predictions skipped")
     finally:
         if own:

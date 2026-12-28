@@ -5,10 +5,23 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from fantasy.api.schemas.ucl import CaptainAnalysis, CaptainCandidate, LeagueStrategy
+from fantasy.api.schemas.ucl import (
+    CaptainAnalysis,
+    CaptainCandidate,
+    LeagueStrategy,
+    OptPlayer,
+    UclSquadRow,
+)
 from fantasy.leagues.fpl.players import FplPlayer
 from fantasy.leagues.fpl.views import Board, live_view
-from fantasy.leagues.ucl.views import captaincy_verdict, league_phase_strategy
+from fantasy.leagues.ucl.views import (
+    best_xi_plus_captain,
+    captain_call,
+    captaincy_verdict,
+    give_armband,
+    league_phase_strategy,
+    pre_deadline_checklist,
+)
 
 
 def _st(entry: str, rank: int, total: int, name: str = "") -> SimpleNamespace:
@@ -56,6 +69,63 @@ def test_captaincy_keep_change_set() -> None:
     assert v.recommendation == "change" and v.current.player_id == 9
 
 
+def test_keep_means_the_captain_you_have() -> None:
+    # 2 is the safer pick and 0.4 ahead of 1, who wears the armband: not worth a change
+    caps = CaptainAnalysis(candidates=[_cand(1, 12.0, 4, 26), _cand(2, 12.4, 6, 20)],
+                           safe_pick=_cand(2, 12.4, 6, 20))
+    best = LeagueStrategy(mode="hold", text="", mds_left=2, captain="match")
+    keep = captaincy_verdict(caps, {1, 2}, 1, best)
+    assert keep.recommendation == "keep" and keep.pick.player_id == 1
+    assert "P2" in keep.why
+    squad = [_ucl(1, "MID", 6.0, captain=True), _ucl(2, "FWD", 6.2)]
+    assert pre_deadline_checklist(squad, None, keep)[0].ok
+    # with nothing between them on points, someone protecting a lead goes by the floor
+    safe = LeagueStrategy(mode="protect", text="", mds_left=2, captain="safe")
+    change = captaincy_verdict(caps, {1, 2}, 1, safe)
+    assert change.recommendation == "change" and change.pick.player_id == 2
+    check = pre_deadline_checklist(squad, None, change)[0]
+    assert not check.ok and check.text == "Captain is P1 — model prefers P2"
+
+
+def test_the_optimizers_xi_wears_the_same_armband() -> None:
+    def xi() -> list[OptPlayer]:
+        return [OptPlayer(player_id=1, name="P1"), OptPlayer(player_id=2, name="P2", is_captain=True),
+                OptPlayer(player_id=3, name="P3", is_vice=True)]
+
+    def marks(rows: list[OptPlayer]) -> list[str]:
+        return ["C" if p.is_captain else "V" if p.is_vice else "" for p in rows]
+
+    ours, same, benched = xi(), xi(), xi()
+    give_armband(ours, 1)  # the call is P1, the optimizer had P2: he becomes the backup
+    give_armband(same, 2)
+    give_armband(benched, 9)  # not in this XI: leave it
+    assert [marks(rows) for rows in (ours, same, benched)] == [["C", "V", ""], ["", "C", "V"], ["", "C", "V"]]
+
+
+def test_the_captain_isnt_on_the_list_to_bench() -> None:
+    caps = CaptainAnalysis(candidates=[_cand(1, 12.0), _cand(2, 9.0)], safe_pick=_cand(1, 12.0))
+    opt = SimpleNamespace(captains=caps, transfers=[],
+                          matchday_timing=SimpleNamespace(days=2, live_options=["P1", "P2"]))
+    squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 4.5)]
+    texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt, None))]  # type: ignore[arg-type]
+    assert "Bench your day-2 players as live options: P2" in texts
+
+
+def test_the_projected_total_is_for_an_eleven_uefa_allows() -> None:
+    keepers = [_ucl(i, "GK", 5.0) for i in (1, 2)]
+    others = [_ucl(10 + i, pos, 4.0) for i, pos in enumerate(["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3)]
+    # one keeper and ten others, and a keeper doubled for want of a captain
+    assert best_xi_plus_captain([*keepers, *others]) == 5 + 10 * 4 + 5
+
+
+def _ucl(pid: int, pos: str, xpts: float, captain: bool = False) -> UclSquadRow:
+    return UclSquadRow(
+        player_id=pid, name=f"P{pid}", position=pos, team_id=1, team_name="T", price=5.0, selected_pct=10.0,
+        status_code=0, status_detail="", uefa_form=0.0, price_momentum=0.0, set_piece="", xpts=xpts,
+        is_starter=True, is_captain=captain, is_vice=False, bench_order=0, purchase_price=5.0,
+    )
+
+
 def _fpl(ext: str, pos: str) -> FplPlayer:
     raw = {"gws": [{"gw": 8, "opp": "X (H)", "home": True, "fdr": 3, "xpts": 4.0, "cs": 0.3}]}
     row = SimpleNamespace(ext_id=ext, name=f"N{ext}", team="T", primary_pos=pos, proj_points=4.0,
@@ -69,7 +139,7 @@ def test_fpl_live_auto_sub_respects_formation() -> None:
     bench = [("2", "GKP"), ("bf", "FWD"), ("bd", "DEF"), ("bm", "MID")]
     players = [_fpl(e, p) for e, p in xi + bench]
     lineup = [
-        SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="my-team")
+        SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="event/8")
         for i, (e, _) in enumerate(xi + bench, start=1)
     ]
     board = Board(players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1",
@@ -87,17 +157,36 @@ def test_fpl_live_auto_sub_respects_formation() -> None:
     assert view.projected_finish == 2 * 11
 
 
+def test_fpl_live_knows_who_is_left_before_the_bonus_is_in() -> None:
+    xi = [("1", "GKP"), *((f"d{i}", "DEF") for i in range(4)), *((f"m{i}", "MID") for i in range(4)),
+          ("f0", "FWD"), ("f1", "FWD")]
+    bench = [("2", "GKP"), ("bm", "MID"), ("bd", "DEF"), ("bf", "FWD")]
+    players = [_fpl(e, p) for e, p in xi + bench]
+    board = Board(players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1", lineup=[],
+                  league=None, entries=[])  # type: ignore[arg-type]
+    elements = {e: [2, 90, 1] for e, _ in xi + bench}
+    elements["d0"] = [0, 0, 1]  # his match is over and he never came on
+    elements["m0"] = [0, 0, 0]  # his is still to come
+    lineup = [{"element": e, "slot": i, "starter": i <= 11} for i, (e, _) in enumerate(xi + bench, start=1)]
+    view = live_view({"gw": 8, "state": "live", "secured": 18, "played": 9, "starters": 11,
+                      "elements": elements, "lineup": lineup, "lineupSource": "event/8"}, board, {"m0": 4.0, "d0": 3.0})
+    assert view is not None
+    assert view.not_played == ["Nm0"]
+    assert [(s.out, s.in_) for s in view.auto_subs] == [("Nd0", "Nbm")]
+    assert view.projected_finish == 9 * 2 + 4 + 2  # nine who played, m0's projection, the sub's 2
+
+
 def test_fpl_live_scores_the_lineup_the_gameweek_was_played_with() -> None:
     xi = [("1", "GKP"), *((f"d{i}", "DEF") for i in range(3)), *((f"m{i}", "MID") for i in range(5)),
           ("f0", "FWD"), ("f1", "FWD")]
     bench = [("2", "GKP"), ("bf", "FWD"), ("bd", "DEF"), ("bm", "MID")]
     players = [_fpl(e, p) for e, p in xi + bench]
-    # the stored Pick Team is already next gameweek's: bf starts there, f1 sits
-    pick_team = [e for e, _ in xi if e != "f1"] + ["bf", "2", "f1", "bd", "bm"]
+    # the stored lineup is another gameweek's: bf starts there, f1 sits
+    other = [e for e, _ in xi if e != "f1"] + ["bf", "2", "f1", "bd", "bm"]
     board = Board(
         players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1",
-        lineup=[SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="my-team")
-                for i, e in enumerate(pick_team, start=1)],
+        lineup=[SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="event/7")
+                for i, e in enumerate(other, start=1)],
         league=None, entries=[],
     )  # type: ignore[arg-type]
     elements = {e: [2, 90] for e, _ in xi + bench}

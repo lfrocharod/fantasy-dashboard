@@ -20,7 +20,7 @@ from fantasy.api.schemas.common import CheckItem
 from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core.store import get_document, get_setting
-from fantasy.football.jsmath import js_round
+from fantasy.football.jsmath import js_round, round1
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl.players import FplPlayer
 
@@ -55,7 +55,11 @@ class Board:
 
     @property
     def my_squad(self) -> list[FplPlayer]:
-        return [self.by_id[s.ext_id] for s in self.lineup if s.ext_id in self.by_id]
+        """Everyone you own on FPL's public ownership list. The stored lineup is
+        only as new as the last gameweek you played unless a login lets us read
+        Pick Team, so it stands in just when there's no ownership."""
+        owned = [p for p in self.players if self.my_entry_id and p.owner == self.my_entry_id]
+        return owned or [self.by_id[s.ext_id] for s in self.lineup if s.ext_id in self.by_id]
 
     @property
     def fallback_names(self) -> dict[str, str]:
@@ -117,12 +121,12 @@ def _formation_ok(c: dict[str, int]) -> bool:
 
 
 def gw_projections(session: Session, gw: int) -> dict[str, float]:
-    """The board's projections for gameweek `gw`, as stored before its
-    deadline: once a gameweek is under way the board projects the next one."""
+    """The numbers shown for gameweek `gw`, as stored before its deadline: once
+    a gameweek is under way the board projects the next one."""
     return dict(session.execute(
         select(M.ModelPrediction.ext_id, M.ModelPrediction.predicted).where(
             M.ModelPrediction.sport == "fpl", M.ModelPrediction.round == gw,
-            M.ModelPrediction.model == "structural",
+            M.ModelPrediction.model == "shown",
         )
     ).tuples().all())
 
@@ -137,7 +141,7 @@ def live_view(live: dict[str, Any], b: Board,
     finished = live.get("state") == "finished"
     gw = int(live.get("gw") or 0)
     # The lineup the sync scored the gameweek with. Older documents don't
-    # carry one: fall back to the stored Pick Team.
+    # carry one: fall back to the stored one.
     kept = live.get("lineup")
     lineup = (
         [(str(x["element"]), int(x.get("slot") or 0), bool(x.get("starter"))) for x in kept]
@@ -161,12 +165,14 @@ def live_view(live: dict[str, Any], b: Board,
         p = b.by_id.get(ext_id)
         if p is None:
             continue
-        pts, mins = (elements.get(ext_id) or [0, 0])[:2]
+        # older documents don't say whether his match is over
+        pts, mins, over = [*(elements.get(ext_id) or [0, 0]), 0][:3]
+        done = finished or bool(over)
         fallback = (gw_proj[ext_id] if gw_proj and ext_id in gw_proj
                     else p.gws[0].xpts if p.gws else p.proj)
         rows.append(Row(
             p=p, pts=int(pts), mins=int(mins), slot=slot, starter=starter,
-            dnp=finished and mins == 0, proj=float(pts) if mins > 0 or finished else fallback,
+            dnp=done and mins == 0, proj=float(pts) if mins > 0 or done else fallback,
             role="start" if starter else "bench",
         ))
     by_id = {r.p.ext_id: r for r in rows}
@@ -178,25 +184,24 @@ def live_view(live: dict[str, Any], b: Board,
         counts[r.p.pos] = counts.get(r.p.pos, 0) + 1
     subs: list[S.LiveSubstitution] = []
     used: set[str] = set()
-    if finished:
-        for st in (r for r in starters if r.dnp):
-            for bn in bench:
-                if bn.p.ext_id in used or bn.dnp:
-                    continue
-                if (st.p.pos == "GKP") != (bn.p.pos == "GKP"):
-                    continue
-                trial = dict(counts)
-                trial[st.p.pos] = trial.get(st.p.pos, 0) - 1
-                trial[bn.p.pos] = trial.get(bn.p.pos, 0) + 1
-                if not _formation_ok(trial):
-                    continue
-                counts = trial
-                xi.remove(st.p.ext_id)
-                xi.append(bn.p.ext_id)
-                used.add(bn.p.ext_id)
-                st.role, bn.role = "auto-out", "auto-in"
-                subs.append(S.LiveSubstitution(out=st.p.name, in_=bn.p.name))
-                break
+    for st in (r for r in starters if r.dnp):
+        for bn in bench:
+            if bn.p.ext_id in used or bn.dnp:
+                continue
+            if (st.p.pos == "GKP") != (bn.p.pos == "GKP"):
+                continue
+            trial = dict(counts)
+            trial[st.p.pos] = trial.get(st.p.pos, 0) - 1
+            trial[bn.p.pos] = trial.get(bn.p.pos, 0) + 1
+            if not _formation_ok(trial):
+                continue
+            counts = trial
+            xi.remove(st.p.ext_id)
+            xi.append(bn.p.ext_id)
+            used.add(bn.p.ext_id)
+            st.role, bn.role = "auto-out", "auto-in"
+            subs.append(S.LiveSubstitution(out=st.p.name, in_=bn.p.name))
+            break
     projected = sum(by_id[i].proj for i in xi)
     rank = {"auto-out": 2}
     ordered = sorted(
@@ -215,7 +220,7 @@ def live_view(live: dict[str, Any], b: Board,
         played=int(live.get("played") or 0),
         starters=int(live.get("starters") or 0),
         projected_finish=projected,
-        not_played=[r.p.name for r in starters if r.mins == 0 and not finished],
+        not_played=[r.p.name for r in starters if r.mins == 0 and not r.dnp],
         auto_subs=subs,
         rows=[
             S.LivePlayerRow(player=out(r.p), points=r.pts, minutes=r.mins, starter=r.starter,
@@ -232,19 +237,8 @@ def live_view(live: dict[str, Any], b: Board,
     )
 
 
-def _checklist(
-    xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int, src: str | None
-) -> list[CheckItem]:
+def _checklist(xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int) -> list[CheckItem]:
     c: list[CheckItem] = []
-    live = src == "my-team"
-    if live:
-        text = "Showing your live Pick Team XI from FPL"
-    elif src and src.startswith("event/"):
-        text = (f"Showing your last fielded XI (GW{src[6:]}) — add the login token in Setup "
-                "so we read your live Pick Team")
-    else:
-        text = "No lineup pulled yet — showing the model's best XI (run the FPL sync)"
-    c.append(CheckItem(ok=live, text=text))
     not_nailed = [p for p in xi if 0 < p.p_start < 0.7]
     c.append(CheckItem(
         ok=not not_nailed,
@@ -255,14 +249,14 @@ def _checklist(
     inj = [p for p in xi if p.unavailable]
     c.append(CheckItem(
         ok=not inj,
-        text=f"{len(inj)} unavailable in your XI: " + ", ".join(p.name for p in inj)
-        if inj else "No injured / suspended players in your XI",
+        text=f"{len(inj)} unavailable in this XI: " + ", ".join(p.name for p in inj)
+        if inj else "No injured / suspended players in this XI",
     ))
     susp = [p for p in xi if p.susp_risk]
     c.append(CheckItem(
         ok=not susp,
         text="One booking from a ban: " + ", ".join(p.name for p in susp)
-        if susp else "No suspension risk in your XI this week",
+        if susp else "No suspension risk in this XI",
     ))
     cover = sum(1 for p in bench if not p.unavailable and p.proj >= 2)
     c.append(CheckItem(
@@ -270,7 +264,7 @@ def _checklist(
         text="Bench has cover if someone doesn't play"
         if cover >= 2 else "Thin bench — a non-starter could cost you points",
     ))
-    c.append(CheckItem(ok=True, text=f"Set your lineup before the GW{next_gw or '?'} deadline"))
+    c.append(CheckItem(ok=True, text=f"Set it on FPL before the GW{next_gw or '?'} deadline"))
     return c
 
 
@@ -326,8 +320,8 @@ def model_check(session: Session, rounds: int = 6) -> list[S.ModelCheckRow]:
         row[model] = round(float(mae), 2)
         row["n"] = max(row["n"], int(n))
     return [
-        S.ModelCheckRow(round=r["round"], n=r["n"], ml=r.get("ml"), structural=r.get("structural"),
-                        fpl_ep=r.get("fpl_ep"))
+        S.ModelCheckRow(round=r["round"], n=r["n"], shown=r.get("shown"), ml=r.get("ml"),
+                        structural=r.get("structural"), fpl_ep=r.get("fpl_ep"))
         for r in list(by_round.values())[:rounds]
     ]
 
@@ -337,42 +331,16 @@ def overview(session: Session) -> S.FplOverview:
     squad = b.my_squad
     gws = b.gws
     next_gw = gws[0] if gws else 0
-    set_xi = [b.by_id[s.ext_id] for s in b.lineup if s.starter and s.ext_id in b.by_id]
-    set_bench = [b.by_id[s.ext_id] for s in b.lineup if not s.starter and s.ext_id in b.by_id]
-    src = b.lineup[0].source if b.lineup else None
-    from_app = len(set_xi) >= 11
-    model = A.best_xi(squad) if len(squad) >= 11 else None
-    xi = set_xi if from_app else (model.xi if model else [])
-    bench = set_bench if from_app else (model.bench if model else [])
-    formation = (
-        f"{sum(p.pos == 'DEF' for p in xi)}-{sum(p.pos == 'MID' for p in xi)}-"
-        f"{sum(p.pos == 'FWD' for p in xi)}" if xi else ""
-    )
-
-    swaps: list[S.Swap] = []
-    if from_app and model:
-        set_ids = {p.ext_id for p in set_xi}
-        model_ids = {p.ext_id for p in model.xi}
-        outs_ = [p for p in set_xi if p.ext_id not in model_ids]
-        ins = [p for p in model.xi if p.ext_id not in set_ids]
-        for o in outs_:
-            i = next((x for x in ins if x.pos == o.pos), ins[0] if ins else None)
-            if i is None:
-                continue
-            gain = (i.gws[0].xpts if i.gws else i.proj) - (o.gws[0].xpts if o.gws else o.proj)
-            if gain > 0.4:
-                swaps.append(S.Swap(out=out(o), in_=out(i), gain=gain))
+    # The lineup you're picking needs an FPL login to read, so before a deadline
+    # this is the recommendation; the live panel has the XI you really fielded.
+    best = A.best_xi(squad) if len(squad) >= 11 else None
+    xi = best.xi if best else []
+    bench = best.bench if best else []
 
     mine_entry = next((e for e in b.entries if e.is_mine), None)
+    by_pos = sorted(xi or squad, key=lambda p: (POS_ORDER.index(p.pos), -p.proj))
+    ordered = by_pos + bench  # the bench in the order to put it in
     starting = {p.ext_id for p in xi}
-    ordered = [
-        p
-        for pos in POS_ORDER
-        for p in sorted(
-            (x for x in squad if x.pos == pos),
-            key=lambda x: (0 if x.ext_id in starting else 1, -x.ros),
-        )
-    ]
     live_doc = get_document(session, Docs.FPL_LIVE)
     live = (live_view(live_doc, b, gw_projections(session, int(live_doc.get("gw") or 0)))
             if live_doc and len(b.lineup) >= 11 else None)
@@ -381,16 +349,13 @@ def overview(session: Session) -> S.FplOverview:
         gws=gws,
         next_gw=next_gw,
         has_squad=bool(squad),
-        from_app=from_app,
-        lineup_source=src if from_app else None,
-        formation=formation,
+        formation=best.formation if best else "",
         next_gw_proj=sum(p.gws[0].xpts if p.gws else p.proj for p in xi),
         ros_per_gw=A.squad_horizon(squad, range(len(gws))) / max(1, len(gws)) if squad else 0.0,
         my_rank=mine_entry.rank if mine_entry else None,
         league_size=len(b.entries),
         live=live,
-        swaps=swaps,
-        checklist=_checklist(xi, bench, next_gw, src if from_app else None),
+        checklist=_checklist(xi, bench, next_gw),
         squad=[S.FplSquadRow(player=out(p), starting=p.ext_id in starting) for p in ordered],
         fixture_run=_fixture_run(squad),
         model_check=model_check(session),
@@ -423,6 +388,25 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
 # ---- optimizer ------------------------------------------------------------------------------
 
 
+def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
+    """When claims close and the lineup locks (`waivers_at`, `deadline`), for the
+    gameweek you're planning."""
+    doc = get_document(session, Docs.FPL_WAIVERS)
+    return doc if isinstance(doc, dict) and b.gws and doc.get("gw") == b.gws[0] else None
+
+
+def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
+    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
+              for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
+    doc = waiver_times(session, b)
+    if not doc:
+        return S.WaiverPlan(claims=claims)
+    order = doc["order"]
+    return S.WaiverPlan(
+        gw=doc["gw"], closes_at=doc["waivers_at"], deadline=doc["deadline"], managers=len(order),
+        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims)
+
+
 def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
     b = load_board(session)
     squad = b.my_squad
@@ -438,7 +422,7 @@ def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
     targets: dict[str, list[S.FplPlayer]] = {}
     for pos in ("ALL", *POS_ORDER):
         pool = [p for p in free if pos == "ALL" or p.pos == pos]
-        targets[pos] = outs(A.sort_players(pool, "horizon")[:30])
+        targets[pos] = outs(A.sort_players(pool, "proj")[:30])
     return S.FplOptimizerResponse(
         horizon=horizon,  # type: ignore[arg-type]
         gws=gws,
@@ -452,6 +436,7 @@ def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
                       out_value=A.value_for(u.out, horizon))
             for u in upgrades
         ],
+        waivers=waiver_plan(session, b, free),
         stash=outs(A.stash_candidates(b.players, mine)),
     )
 
@@ -567,7 +552,8 @@ def standings_page(session: Session) -> S.FplStandingsResponse:
     base = []
     for e in b.entries:
         mg = by_entry.get(e.entry_id)
-        ros = mg.total_season if mg else 0.0
+        # the bench scores nothing: fifteen players would favour deep squads
+        ros = round1(A.xi_value(mg.players, "season")) if mg else 0.0
         base.append((e, ros, (e.total or 0) + ros))
     proj_order = sorted(base, key=lambda t: -t[2])
     proj_rank = {t[0].entry_id: i + 1 for i, t in enumerate(proj_order)}

@@ -6,7 +6,7 @@ unit-testable without a DB. See tests/test_optimizer.py.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -32,6 +32,12 @@ MAX_PER_CLUB = 3
 SQUAD_QUOTA: dict[Position, int] = {"GK": 2, "DEF": 5, "MID": 5, "FWD": 3}
 SQUAD_SIZE = 15
 BUDGET = 100.0
+# Free transfers, 2026/27: 2 a matchday in the league phase, as many as you like
+# before matchday 1, the knockout play-offs (9) and the round of 16 (11).
+FREE_TRANSFERS = 2
+LEAGUE_PHASE = 8
+UNLIMITED = frozenset({1, 9, 11})
+KNOCKOUT_TRANSFERS = {10: 2, 12: 3, 13: 5, 14: 3, 15: 5, 16: 3, 17: 5}
 
 
 @dataclass(slots=True)
@@ -66,10 +72,11 @@ def _as_row(p: OptPlayer, **extra) -> dict:
 
 
 def best_xi(
-    squad: list[OptPlayer], score: _Score = _XPTS
+    squad: list[OptPlayer], score: _Score = _XPTS, *, max_per_club: int | None = None,
 ) -> tuple[list[OptPlayer], list[OptPlayer], str, float]:
     """Pick the 11 starters maximising summed `score` within UEFA formation
-    limits. Returns (starters, bench, formation, xi_score)."""
+    limits. Returns (starters, bench, formation, xi_score). `max_per_club` is
+    for picking from everyone: a squad already keeps to it."""
     prob = pulp.LpProblem("best_xi", pulp.LpMaximize)
     x = {p.player_id: pulp.LpVariable(f"s_{p.player_id}", cat="Binary") for p in squad}
 
@@ -79,6 +86,9 @@ def best_xi(
         in_pos = [x[p.player_id] for p in squad if p.position == pos]
         prob += pulp.lpSum(in_pos) >= XI_MIN[pos]
         prob += pulp.lpSum(in_pos) <= XI_MAX[pos]
+    if max_per_club is not None:
+        for club in {p.club_id for p in squad}:
+            prob += pulp.lpSum(x[p.player_id] for p in squad if p.club_id == club) <= max_per_club
 
     prob.solve(pulp.PULP_CBC_CMD(msg=False))
 
@@ -114,6 +124,54 @@ def _score_squad(squad: list[OptPlayer], score: _Score = _XPTS) -> float:
     starters, _, _, xi = best_xi(squad, score)
     cap = max(starters, key=score, default=None)
     return xi + (score(cap) if cap else 0.0)
+
+
+def free_transfers(matchday: int) -> int:
+    """New free transfers for a matchday, before any carried over."""
+    return SQUAD_SIZE if matchday in UNLIMITED else KNOCKOUT_TRANSFERS.get(matchday, FREE_TRANSFERS)
+
+
+def transfers_left(squads: Mapping[int, Collection[int]], matchday: int, *, early: Collection[int] = (),
+                   told: tuple[int, int, Collection[int]] | None = None) -> tuple[int, bool]:
+    """(free transfers still to use for `matchday`, whether that's certain),
+    counted from the squad saved for each matchday: a player who wasn't in the
+    last one is a transfer. In the league phase one unused transfer carries over.
+
+    `early`: matchdays whose squad was last saved before their deadline. What
+    changed after that is taken as done for that matchday, but it's a guess.
+    `told`: (matchday, transfers left, squad then), as read off UEFA's app;
+    counting goes on from there.
+    """
+    mine = {md: set(ids) for md, ids in squads.items()}
+    sure = True
+    for md in sorted((m for m in early if m < matchday and m in mine and m + 1 in mine), reverse=True):
+        sure = sure and mine[md] == mine[md + 1]
+        mine[md] = mine[md + 1]
+    start, left = min(mine, default=matchday), 0
+    if told and told[0] <= matchday:
+        start, left, sure = told[0], told[1], True
+        left = max(0, left - len(mine.get(start, set()) - set(told[2])))
+        if start == matchday:
+            return left, True
+    elif start >= matchday:
+        return free_transfers(matchday), matchday in UNLIMITED
+    piled = False  # the last matchday's changes were more than it had: a chip, or paid for
+    for md in range(start + 1, matchday + 1):
+        carried = min(1, left) if 2 < md <= LEAGUE_PHASE else 0
+        left = free_transfers(md) + carried
+        if md in UNLIMITED:
+            piled = False
+            continue
+        if md not in mine or md - 1 not in mine:
+            sure = False
+            left = left if md == matchday else 0
+            continue
+        used = len(mine[md] - mine[md - 1])
+        if piled and md - 2 in mine:  # after Limitless the squad goes back to the one before
+            used = min(used, len(mine[md] - mine[md - 2]))
+        piled = used > left
+        left = max(0, left - used)
+    return left, sure or matchday in UNLIMITED
 
 
 def plan_transfers(
@@ -225,7 +283,8 @@ def optimise(
     ]
 
     transfers = plan_transfers(
-        squad, pool, bank=bank, free_transfers=free_transfers, horizon=horizon
+        squad, pool, bank=bank, free_transfers=free_transfers, horizon=horizon,
+        max_moves=min(5, max(2, free_transfers)),
     )
 
     return {

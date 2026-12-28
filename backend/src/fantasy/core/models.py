@@ -500,7 +500,7 @@ class LineupSlot(Base):
     starter: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
     captain: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
     vice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
-    # FPL: "my-team" (live Pick Team) | "event/N" (last fielded XI); NFL: "espn"
+    # FPL: "event/N" (the gameweek it was fielded in); NFL: "espn"
     source: Mapped[str] = _text_empty()
 
 
@@ -514,10 +514,33 @@ class ModelPrediction(Base):
     sport: Mapped[str] = mapped_column(Text, primary_key=True)
     round: Mapped[int] = mapped_column(Integer, primary_key=True)
     ext_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    model: Mapped[str] = mapped_column(Text, primary_key=True)  # ml | structural | fpl_ep
+    model: Mapped[str] = mapped_column(Text, primary_key=True)  # shown | ml | structural | fpl_ep
     predicted: Mapped[float] = mapped_column(REAL, nullable=False)
     actual: Mapped[float | None] = mapped_column(REAL)  # filled in once the round is played
     made_at: Mapped[datetime] = _updated_at()
+
+
+class AdviceLog(Base):
+    """What the app advised and what you did, one row per decision, so the two
+    can be compared on real points later (fantasy/advice.py)."""
+
+    __tablename__ = "advice_log"
+
+    season: Mapped[int] = mapped_column(Integer, primary_key=True)  # the year it started
+    sport: Mapped[str] = mapped_column(Text, primary_key=True)
+    # UCL matchday / FPL gameweek / NFL week / NBA day of the season
+    round: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)  # lineup
+    # {"start": [player ids], "captain": id or null, "proj": {player id: points}};
+    # final once the round begins
+    advice: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    # {"start": [...], "captain": ...}: the lineup you had set
+    choice: Mapped[Any | None] = mapped_column(JSONB)
+    # points the advice adds to your own lineup: expected, and as it turned out
+    predicted_gain: Mapped[float | None] = mapped_column(REAL)
+    actual_gain: Mapped[float | None] = mapped_column(REAL)
+    advised_at: Mapped[datetime] = _updated_at()
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Document(Base):

@@ -43,7 +43,7 @@ function Ticker({ d }: { d: Api["FplFixturesResponse"] }) {
         Every PL club, next {d.gws.length} GWs, easiest run first.
       </p>
       <div className="card table-wrap">
-        <table className="dtable text-xs">
+        <table className="dtable dtable-tight text-xs">
           <thead>
             <tr>
               <th className="sticky left-0 bg-[var(--surface)]">Club</th>

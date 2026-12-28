@@ -13,12 +13,13 @@ from fantasy.api.schemas.common import Ok, Schema
 from fantasy.api.schemas.home import SessionInfo
 from fantasy.api.security import (
     MAX_AGE_SECONDS,
+    RENEW_AFTER_SECONDS,
     SESSION_COOKIE,
     LoginThrottle,
     create_session_token,
     demo_mode,
     password_ok,
-    verify_session_token,
+    session_age,
 )
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -28,6 +29,18 @@ MIN_LOGIN_SECONDS = 0.25  # timing doesn't reveal whether the hash check ran
 
 class Login(Schema):
     password: str = Field(min_length=1, max_length=200)
+
+
+def _give_session(response: Response) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        create_session_token(),
+        max_age=MAX_AGE_SECONDS,
+        httponly=True,
+        secure=os.environ.get("COOKIE_SECURE", "1") != "0",
+        samesite="lax",
+        path="/",
+    )
 
 
 @router.post("/auth", response_model=Ok)
@@ -44,15 +57,7 @@ async def login(body: Login, request: Request, response: Response) -> Ok:
         throttle.failed(client)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "wrong password")
     throttle.reset(client)
-    response.set_cookie(
-        SESSION_COOKIE,
-        create_session_token(),
-        max_age=MAX_AGE_SECONDS,
-        httponly=True,
-        secure=os.environ.get("COOKIE_SECURE", "1") != "0",
-        samesite="lax",
-        path="/",
-    )
+    _give_session(response)
     return Ok()
 
 
@@ -63,9 +68,13 @@ def logout(response: Response) -> Ok:
 
 
 @router.get("/session", response_model=SessionInfo)
-def session_info(request: Request) -> SessionInfo:
+def session_info(request: Request, response: Response) -> SessionInfo:
+    """Every visit asks this first, so it is also where the session is renewed:
+    it ends 30 days after the last visit, not after the password was typed."""
     demo = demo_mode()
-    return SessionInfo(
-        authenticated=demo or verify_session_token(request.cookies.get(SESSION_COOKIE)),
-        demo=demo,
-    )
+    if demo:
+        return SessionInfo(authenticated=True, demo=True)
+    age = session_age(request.cookies.get(SESSION_COOKIE))
+    if age is not None and age > RENEW_AFTER_SECONDS:
+        _give_session(response)
+    return SessionInfo(authenticated=age is not None, demo=False)

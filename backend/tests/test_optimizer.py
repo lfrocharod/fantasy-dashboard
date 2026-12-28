@@ -1,4 +1,12 @@
-from fantasy.leagues.ucl.model.optimizer import OptPlayer, best_xi, captain_pick, optimise
+import pytest
+
+from fantasy.leagues.ucl.model.optimizer import (
+    OptPlayer,
+    best_xi,
+    captain_pick,
+    optimise,
+    transfers_left,
+)
 
 
 def _squad():
@@ -64,3 +72,63 @@ def test_no_transfer_when_squad_already_optimal():
     assert out["transfers"] == []
     assert out["formation"]
     assert len(out["bestXI"]) == 11
+
+
+# ---- free transfers, 2026/27 rules --------------------------------------------------
+
+STAY = "abcdefghijklmno"
+REBUILT = "zyxwvutsrqponml"
+
+
+@pytest.mark.parametrize(("squads", "left"), [
+    ({1: "abcd", 2: "abcd"}, 2),  # matchday 1's changes are unlimited: nothing carries
+    ({1: "abcd", 2: "abce"}, 1),
+    ({1: "abcd", 2: "abcd", 3: "abcd"}, 3),  # one unused one carries
+    ({1: "abcd", 2: "abcd", 3: "abcd", 4: "abcd"}, 3),  # never more than one
+    ({1: "abcd", 2: "abce", 3: "abfg"}, 1),
+    ({1: "abcd", 2: "abcd", 3: "wxyz"}, 0),  # never below zero
+    ({1: STAY, 2: STAY, 3: REBUILT, 4: REBUILT}, 2),  # a wildcard uses up the one carried
+    ({1: STAY, 2: STAY, 3: REBUILT, 4: STAY}, 2),  # after Limitless the old squad is back, for free
+    ({1: STAY, 2: STAY, 3: REBUILT, 4: STAY[:-1] + "z"}, 1),
+])
+def test_free_transfers_are_counted_from_the_saved_squads(squads: dict[int, str], left: int) -> None:
+    assert transfers_left(squads, max(squads)) == (left, True)
+
+
+@pytest.mark.parametrize(("matchday", "left"), [
+    (1, 15), (2, 2), (3, 3), (8, 3),  # the league phase, using none
+    (9, 15), (10, 2),  # play-offs
+    (11, 15), (12, 3),  # round of 16
+    (13, 5), (14, 3), (15, 5), (16, 3), (17, 5),  # nothing carries in the knockouts
+])
+def test_every_stage_has_its_own_number(matchday: int, left: int) -> None:
+    assert transfers_left({md: STAY for md in range(1, matchday + 1)}, matchday) == (left, True)
+
+
+def test_a_new_league_matchday_never_starts_below_two() -> None:
+    for before in (STAY, "abcdefghijklmnz", REBUILT):
+        assert transfers_left({1: STAY, 2: STAY, 3: before, 4: before}, 4)[0] >= 2
+
+
+def test_changes_nobody_saw_before_a_deadline_count_for_that_matchday() -> None:
+    """The laptop was off from three days before matchday 6 until after it: two
+    changes turned up in the next squad."""
+    squads = {5: STAY, 6: STAY, 7: STAY[:-2] + "yz"}
+    assert transfers_left(squads, 7) == (1, True)  # matchday 6's squad is the one that played
+    assert transfers_left(squads, 7, early=[6]) == (2, False)
+    assert transfers_left({5: STAY, 6: STAY, 7: STAY}, 7, early=[6]) == (3, True)  # nothing changed at all
+
+
+def test_a_missing_squad_is_an_estimate() -> None:
+    assert transfers_left({1: STAY, 3: STAY}, 3) == (2, False)
+    assert transfers_left({7: STAY}, 7) == (2, False)
+    assert transfers_left({}, 7) == (2, False)
+
+
+def test_the_number_in_uefas_app_wins() -> None:
+    squads = {5: STAY, 6: STAY, 7: STAY[:-1] + "z"}
+    assert transfers_left(squads, 7, early=[6], told=(7, 2, squads[7])) == (2, True)
+    assert transfers_left(squads, 7, told=(7, 2, STAY)) == (1, True)  # one more made since
+    squads[8] = squads[7]
+    assert transfers_left(squads, 8, told=(7, 2, squads[7])) == (3, True)  # and it carries on
+    assert transfers_left(squads, 8, told=(7, 0, squads[7])) == (2, True)

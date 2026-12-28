@@ -17,7 +17,6 @@ from fantasy.core.store import get_settings
 from fantasy.football.jsmath import js_round
 from fantasy.leagues.fpl import analysis as FA
 from fantasy.leagues.fpl import views as fpl_views
-from fantasy.leagues.nba import analysis as BA
 from fantasy.leagues.nba import views as nba_views
 from fantasy.leagues.nba.players import OUT_STATUS as NBA_OUT
 from fantasy.leagues.nfl import analysis as NA
@@ -28,6 +27,9 @@ from fantasy.leagues.ucl import views as ucl_views
 # The home runner refreshes every 30 minutes through the day; a gap this long
 # means it has stopped (machine off, a crash, an expired cookie).
 STALE_AFTER = timedelta(hours=12)
+# The sources that only some numbers come from. Without them a sync still
+# succeeds, on what they said last, so their age is worth a note of its own.
+SOURCE_STALE_AFTER = timedelta(days=7)
 TONE_ORDER = {"bad": 0, "warn": 1, "accent": 2}
 
 
@@ -37,10 +39,10 @@ def _hours_until(iso: str | None) -> float | None:
     return (datetime.fromisoformat(iso) - datetime.now(UTC)).total_seconds() / 3600
 
 
-def _ucl(session: Session, alerts: list[S.Alert], demo: bool) -> S.UclHome:
-    d = ucl_views.dashboard_summary(session)
+def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHome:
     opt = ucl_views.optimizer_output(session)
-    captain = opt.captains.safe_pick.name if opt and opt.captains and opt.captains.safe_pick else None
+    d = ucl_views.dashboard_summary(session, opt)
+    captain = d["captain"]
     live = d["live"]
     live_out = None
     if live:
@@ -68,7 +70,8 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool) -> S.UclHome:
         live=live_out,
     )
     h = _hours_until(out.deadline_iso)
-    if out.active and h is not None and 0 < h < 48:
+    due = out.active and h is not None and 0 < h < 48
+    if h is not None and due:
         when = "<1h" if h < 1 else f"{js_round(h)}h"
         alerts.append(S.Alert(
             league="UCL", tone="bad" if h < 12 else "warn", href="/ucl/optimizer",
@@ -76,12 +79,13 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool) -> S.UclHome:
             + (f" ({captain})" if captain else "") + ".",
         ))
     # the late-day bench tip is for the matchday whose deadline is next, not
-    # the one after while a matchday is under way
-    if opt and opt.matchday == out.matchday and opt.matchday_timing and opt.matchday_timing.live_options:
-        opts = ", ".join(opt.matchday_timing.live_options[:3])
+    # the one after while a matchday is under way; the captain has to start
+    late = opt.matchday_timing.live_options if opt and opt.matchday == out.matchday and opt.matchday_timing else []
+    late = [n for n in late if n != captain][:3]
+    if due and late:
         alerts.append(S.Alert(
             league="UCL", tone="accent", href="/ucl/optimizer",
-            text=f"Bench your late-day options ({opts}) — you can sub them in after the early games.",
+            text=f"Bench your late-day options ({', '.join(late)}) — you can sub them in after the early games.",
         ))
     auth = get_settings(session, [Keys.UEFA_TOKEN, Keys.UEFA_AUTH_STATE])
     # the demo has no real login to renew, so there's nothing to warn about
@@ -94,21 +98,19 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool) -> S.UclHome:
     return out
 
 
+def _in(hours: float) -> str:
+    return "<1h" if hours < 1 else f"{js_round(hours)}h"
+
+
 def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     b = fpl_views.load_board(session)
     squad = b.my_squad
     xi = FA.best_xi(squad) if len(squad) >= 11 else None
     injured = sum(1 for p in squad if p.unavailable)
     mine = {p.ext_id for p in squad}
-    free = sorted(
-        (p for p in b.players if p.available and p.ext_id not in mine and not p.unavailable),
-        key=lambda p: -FA.value_for(p, "medium"),
-    )
-    worst = min((FA.value_for(p, "medium") for p in xi.xi), default=0.0) if xi else 0.0
-    top = free[0] if free else None
-    claim = None
-    if top and FA.value_for(top, "medium") - worst > 4:
-        claim = S.Claim(name=top.name, gain=js_round(FA.value_for(top, "medium") - worst))
+    free = [p for p in b.players if p.available and p.ext_id not in mine]
+    move = FA.best_pickup(squad, free) if xi else None
+    claim = S.Claim(name=move.in_.name, gain=js_round(move.gain), drop=move.out.name) if move else None
     live_doc = session.scalar(select(M.Document.payload).where(M.Document.key == "fpl.live"))
     lv = (fpl_views.live_view(live_doc, b, fpl_views.gw_projections(session, int(live_doc.get("gw") or 0)))
           if live_doc else None)
@@ -130,10 +132,24 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"{injured} player{'s' if injured > 1 else ''} in your FPL squad flagged "
             "injured/doubtful — check your lineup.",
         ))
-    if claim:
+    upgrade = (f"add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+               "for your best XI next gameweek.") if claim else ""
+    times = fpl_views.waiver_times(session, b) if out.active else None
+    closes = _hours_until(times["waivers_at"]) if times else None
+    locks = _hours_until(times["deadline"]) if times else None
+    if closes is not None and 0 < closes < 24:
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl",
-            text=f"Waiver upgrade available: {claim.name} projects +{claim.gain} over your weakest starter.",
+            league="FPL", tone="bad" if closes < 12 else "warn", href="/fpl/optimizer",
+            text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
+        ))
+    elif claim:
+        alerts.append(S.Alert(
+            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+        ))
+    if locks is not None and 0 < locks < 24:
+        alerts.append(S.Alert(
+            league="FPL", tone="bad" if locks < 12 else "warn", href="/fpl",
+            text=f"FPL deadline for GW{out.gw} in {_in(locks)} — set your lineup.",
         ))
     return out
 
@@ -167,19 +183,23 @@ def _nfl(session: Session, alerts: list[S.Alert]) -> S.NflHome:
     opp_proj = js_round(opp_lineup.total) if opp_lineup else None
     win_pct = nfl_views._win_pct(my_proj, opp_proj, score, roster, opp)
     mine = {p.ext_id for p in roster}
-    free = sorted(
-        (p for p in lg.players if p.available and p.ext_id not in mine and p.injury not in OUT_STATUS),
-        key=lambda p: -(p.vor * NA.opp_factor(p)),
-    )
-    worst = min((NA.adj_ros(s.player) for s in lineup.starters if s.player), default=0.0) if lineup else 0.0
-    claim = None
-    if free and NA.adj_ros(free[0]) - worst > 12:
-        claim = S.Claim(name=free[0].name, gain=js_round(NA.adj_ros(free[0]) - worst))
+    free = [p for p in lg.players if p.available and p.ext_id not in mine]
+    move = NA.best_pickup(roster, free, lg.slots, lg.weeks_left) if roster else None
+    claim = S.Claim(name=move.add.name, gain=js_round(move.gain), drop=move.drop.name) if move else None
     out = S.NflHome(
-        active=bool(roster), week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
+        active=bool(roster), season_over=lg.season_over,
+        week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
         opp_name=opp.name if opp else None, opp_proj=opp_proj, win_pct=win_pct,
         lineup_issues=issues, top_claim=claim, live=live,
     )
+    if lg.season_over:
+        return out  # nothing left to act on
+    if claim:
+        alerts.append(S.Alert(
+            league="NFL", tone="accent", href="/nfl/players",
+            text=f"Waiver upgrade: add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+            "for your best lineup over the rest of the season.",
+        ))
     if out.active and issues:
         alerts.append(S.Alert(
             league="NFL", tone="bad", href="/nfl",
@@ -201,16 +221,13 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
     if not roster:
         return S.NbaHome(active=False, period=lg.period if lg.periods else None, days_left=0,
                          my_proj=0, opp_name=None, opp_proj=None, win_pct=None, live=None,
-                         tonight=0, top_stream=None)
+                         tonight=0, pickup=None)
     left = lg.days_left
-    plan = BA.plan_days(roster, left, lg.games, lg.slots)
-    score = nba_views._score(lg, lg.period, left)
+    plan = lg.plan_left(roster)
+    score = nba_views._score(lg, lg.period)
     start, _ = nba_views._today_moves(lg, roster)
-    streams = BA.streams(roster, nba_views._free(lg), left, lg.games, lg.slots,
-                         nba_views._ros(lg), lg.limits)
-    top = next((s for s in streams if s.ros_delta >= -50 and s.gain >= 10), None)
-    if nba_views._moves(lg).left == 0:
-        top = None  # no pickups left this matchup
+    picks, _ = nba_views._pickups(lg, nba_views._moves(lg))
+    pickup = next((p for p in picks if p.day == lg.today), None)
     live = None
     if score and (score.my_points or score.opp_points):
         live = S.NflLiveHome(mine=score.my_points, opp=score.opp_points, final=False)
@@ -220,7 +237,8 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
         opp_name=score.opp_name if score else None,
         opp_proj=js_round(score.opp_proj) if score else None,
         win_pct=score.win_pct if score else None, live=live, tonight=len(start),
-        top_stream=S.Claim(name=top.add.name, gain=js_round(top.gain)) if top else None,
+        pickup=S.Claim(name=pickup.add.name, gain=js_round(pickup.gain), drop=pickup.drop.name)
+        if pickup else None,
     )
     when = nba_views._when(lg, lg.pinned)
     if start:
@@ -244,10 +262,28 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
     return out
 
 
+def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
+    """{league: what is old, although the league itself was just synced}."""
+    form_at = session.scalar(select(func.max(M.PlayerForm.updated_at)))
+    model_at = session.scalar(
+        select(func.max(M.ModelPrediction.made_at))
+        .where(M.ModelPrediction.sport == "fpl", M.ModelPrediction.model == "ml")
+    )
+    notes = {
+        "UCL": (form_at, "Recent form and chance quality are from {}: Understat has stopped answering."),
+        "FPL": (model_at, "The learned model's numbers are from {}: it hasn't run since."),
+    }
+    return {
+        league: text.format(f"{at.day} {at:%B}")
+        for league, (at, text) in notes.items() if at and now - at > SOURCE_STALE_AFTER
+    }
+
+
 def _freshness(
-    session: Session, alerts: list[S.Alert], active: dict[str, bool], demo: bool
+    session: Session, alerts: list[S.Alert], active: dict[str, bool], demo: bool = False
 ) -> list[S.Freshness]:
     now = datetime.now(UTC)
+    quiet = _quiet_sources(session, now)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
         sport: at
@@ -260,7 +296,9 @@ def _freshness(
                     ("NBA", board.get("nba"))):
         # the demo's dataset is frozen on purpose: old data there isn't a fault
         stale = bool(not demo and active[tag] and at and now - at > STALE_AFTER)
-        out.append(S.Freshness(league=tag, updated_at=at.isoformat() if at else None, stale=stale))  # type: ignore[arg-type]
+        out.append(S.Freshness(
+            league=tag, updated_at=at.isoformat() if at else None, stale=stale, note=quiet.get(tag),  # type: ignore[arg-type]
+        ))
         if stale and at:
             hours = js_round((now - at).total_seconds() / 3600)
             alerts.append(S.Alert(
@@ -268,6 +306,11 @@ def _freshness(
                 text=f"{tag} data is {hours}h old — the home runner may be off or a login expired.",
             ))
     return out
+
+
+def data_age(session: Session) -> list[S.Freshness]:
+    """When each league's data last landed, for that league's own pages."""
+    return _freshness(session, [], dict.fromkeys(("UCL", "FPL", "NFL", "NBA"), True))
 
 
 def summary(session: Session, demo: bool = False) -> S.HomeSummary:

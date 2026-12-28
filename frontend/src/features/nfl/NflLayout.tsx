@@ -1,4 +1,5 @@
 import { Outlet } from "react-router";
+import { $api } from "@/api/client";
 import { LeagueTabs } from "@/shared/Layout";
 
 const TABS: [string, string][] = [
@@ -14,9 +15,15 @@ const TABS: [string, string][] = [
 ];
 
 export default function NflLayout() {
+  const { data } = $api.useQuery("get", "/api/nfl/overview");
   return (
     <div className="space-y-4">
       <LeagueTabs base="/nfl" tabs={TABS} />
+      {data?.hasRoster && data.seasonOver && (
+        <div className="card p-3 text-sm">
+          <b>Season over.</b> The final has been played, so there are no more weeks to plan for.
+        </div>
+      )}
       <Outlet />
     </div>
   );

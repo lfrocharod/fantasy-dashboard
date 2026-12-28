@@ -128,8 +128,8 @@ function League({ d }: { d: Api["LeagueResponse"] }) {
                 <th>Manager</th>
                 <th className="num">Last 3</th>
                 <th className="num">Avg/MD</th>
-                <th className="num">Best</th>
-                <th className="num">Worst</th>
+                <th className="num hide-sm">Best</th>
+                <th className="num hide-sm">Worst</th>
                 <th className="num">σ</th>
                 <th className="num">Table rank</th>
               </tr>
@@ -141,8 +141,8 @@ function League({ d }: { d: Api["LeagueResponse"] }) {
                   <td>{e.name}</td>
                   <td className="num font-semibold">{e.form3}</td>
                   <td className="num">{fmt(e.avg)}</td>
-                  <td className="num">{e.best}</td>
-                  <td className="num">{e.worst}</td>
+                  <td className="num hide-sm">{e.best}</td>
+                  <td className="num hide-sm">{e.worst}</td>
                   <td className="num">{fmt(e.stdev)}</td>
                   <td className="num">{e.lastRank}</td>
                 </tr>

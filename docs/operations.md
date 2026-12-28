@@ -9,9 +9,9 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine | Pull every league's data, rebuild projections, write the database. Home on purpose: UEFA's and ESPN's edges block datacenter IPs. |
+| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
-| **Deploys** | Vercel's Git integration | Every push builds a preview; `main` builds production, which runs `fantasy db upgrade` before the new version takes traffic. |
+| **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 
 ## The schedule (nothing to run by hand)
 
@@ -33,22 +33,57 @@ journalctl --user -u 'fantasy-sync@*' -f          # follow the logs
 systemctl --user start fantasy-sync@fast          # run one now
 ```
 
+**Retries**: a run first waits up to 10 minutes for the database to be reachable,
+because a laptop that has just woken is often not online yet. A league that fails
+gets one more try a minute later.
+
 **Failures** push a phone notification when `NTFY_TOPIC` is set in
 `~/.config/fantasy-dashboard/env` (subscribe to the topic in the ntfy app). The
 home page also flags any league whose data is going stale.
+
+**One message a day** goes to the same topic, and only when there is something to
+do: FPL waivers or a deadline coming up, an NBA pickup or a lineup to fix, the
+Champions League deadline. The first sync after 8:00 that finds something sends
+it, on whichever machine. After that only an NBA starter ruled out later is told.
+`DAILY_MESSAGE=0` in the env file stops it at home; a repository variable of that
+name stops it on GitHub, and an environment variable on Vercel.
+
+**What the logs say.** No sync prints a league's name or id. On a GitHub
+runner, whose logs are public here, errors show only their type and where they
+happened; at home the journal has the full text (`core/joblog.py`).
 
 **Asleep or offline?** Missed fast/full runs catch up as soon as the machine
 wakes (`Persistent=true`); live ticks during the outage are simply lost. For
 match nights, keep the machine awake — or install the runner on anything
 always-on (a Raspberry Pi works: `infra/home/install.sh` is all it needs).
 
+## Cloud sync (optional): FPL, NFL and NBA without the home machine
+
+`.github/workflows/cloud-sync.yml` can refresh FPL, NFL and NBA about every hour
+from GitHub's runners, for free. The home machine then syncs those three only when
+their data is more than 2 hours old. It's off until you switch it on: see
+[cloud-sync.md](cloud-sync.md).
+
+## The advice log
+
+`advice_log` keeps the lineup each league's page advised beside the one you
+fielded, so the advice can be judged on real points. `fantasy sync all` writes it
+after each league (`src/fantasy/advice.py`); the advice is final once the round
+begins. FPL and the Champions League are settled when their points are in. If it
+can't be saved, the log says `advice not saved` and the sync carries on.
+
+To undo it, revert the change; the unused table can stay. To remove it too, after
+the revert is live: `drop table advice_log` and `update alembic_version set
+version_num = '0004_drop_legacy_settings'`, which is all the migration's
+downgrade does.
+
 ## What does need a human
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
   `SWID` cookies (NFL → Draft board → Setup; basketball uses the same ones
-  unless it has its own) and the optional FPL Draft token expire every few
-  weeks. Settings shows the UEFA state; the home page flags a
-  league that stops updating. Re-paste in the app — the next sync uses it.
+  unless it has its own) expire every few weeks. Settings shows the UEFA
+  state; the home page flags a league that stops updating. Re-paste in the app —
+  the next sync uses it. FPL needs no login.
 * **Draft night.** `fantasy draft-board --sport nfl --sync --loop 15` follows
   live ESPN picks every 15 seconds for the evening.
 * **A new season for the ML model.** Add the finished season to
@@ -115,9 +150,7 @@ with `DEMO_MODE=1`: no sign-in, and every endpoint that writes answers 403.
   league data first, and the role keeps it away from the real database.
 * **Vercel.** Import the repository a second time: *Framework Preset* →
   **Services**, *Root Directory* → empty. Set two variables, `DATABASE_URL`
-  (the demo role's) and `DEMO_MODE=1`. Then set Settings → Git → *Ignored Build
-  Step* → **Only build production**, so a pull request gets one preview, not
-  two.
+  (the demo role's) and `DEMO_MODE=1`.
 * **Upkeep.** Production builds of the demo migrate its database, as they do
   the real one. Re-run `fantasy demo seed` when what the demo shows changes.
   `fantasy demo record` refreshes the recorded public data first.

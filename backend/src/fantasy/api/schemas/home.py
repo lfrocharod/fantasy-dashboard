@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import Field
+
 from fantasy.api.schemas.common import Schema
 from fantasy.api.schemas.ucl import XgCoverage
 
@@ -46,6 +48,7 @@ class UclHome(Schema):
 class Claim(Schema):
     name: str
     gain: int
+    drop: str | None = None  # who to let go for him
 
 
 class FplLiveHome(Schema):
@@ -74,6 +77,7 @@ class NflLiveHome(Schema):
 
 class NflHome(Schema):
     active: bool
+    season_over: bool
     week: int | None
     my_proj: int
     opp_name: str | None
@@ -94,7 +98,7 @@ class NbaHome(Schema):
     win_pct: int | None
     live: NflLiveHome | None
     tonight: int  # lineup changes to make for the next game day
-    top_stream: Claim | None
+    pickup: Claim | None  # the first of the matchup's pickup plan, if it's for today
 
 
 class Freshness(Schema):
@@ -104,6 +108,7 @@ class Freshness(Schema):
     league: LeagueTag
     updated_at: str | None
     stale: bool
+    note: str | None = None  # a source behind some of the numbers that has gone quiet
 
 
 class HomeSummary(Schema):
@@ -138,6 +143,7 @@ class UclSettingsUpdate(Schema):
     matchday_override: int | None = None  # 0 clears the pin
     uefa_token: str | None = None
     model_params: str | None = None
+    free_transfers: int | None = Field(default=None, ge=0, le=5)  # as UEFA's app shows them now
 
 
 class DraftConfig(Schema):
@@ -166,7 +172,6 @@ class DraftConfigUpdate(Schema):
     espn_s2: str | None = None
     swid: str | None = None
     entry_id: str | None = None
-    pl_profile: str | None = None
 
 
 # ---- draft board (NFL pre-draft) -------------------------------------------------------

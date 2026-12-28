@@ -16,8 +16,8 @@ function Rivals({ d }: { d: Api["UclRivalsResponse"] }) {
   if (!r.ready) {
     return (
       <EmptyState
-        title="Rival tracking populates after matchday 1"
-        hint="Once the mini-league has a completed matchday, the scheduled sync pulls every rival's squad and this page projects their scores, differentials and template risk."
+        title="Your rivals' squads aren't in yet"
+        hint="Each sync asks UEFA for them. Once they're in, this page projects every rival's score and shows who owns what you do."
       />
     );
   }

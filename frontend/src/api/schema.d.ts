@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Freshness */
+        get: operations["home_freshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -557,7 +574,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Session Info */
+        /**
+         * Session Info
+         * @description Every visit asks this first, so it is also where the session is renewed:
+         *     it ends 30 days after the last visit, not after the password was typed.
+         */
         get: operations["auth_session_info"];
         put?: never;
         post?: never;
@@ -1001,6 +1022,13 @@ export interface components {
             recommend: {
                 [key: string]: components["schemas"]["ChipRecommendation"] | null;
             };
+            /**
+             * Used
+             * @default {}
+             */
+            used: {
+                [key: string]: number;
+            };
         };
         /** ChipMatchday */
         ChipMatchday: {
@@ -1035,6 +1063,8 @@ export interface components {
         };
         /** Claim */
         Claim: {
+            /** Drop */
+            drop: string | null;
             /** Gain */
             gain: number;
             /** Name */
@@ -1160,8 +1190,6 @@ export interface components {
             mySlot?: number | null;
             /** Myteamid */
             myTeamId?: number | null;
-            /** Plprofile */
-            plProfile?: string | null;
             /** Scoring */
             scoring?: ("ppr" | "half" | "standard") | null;
             /**
@@ -1379,6 +1407,7 @@ export interface components {
             };
             /** Upgrades */
             upgrades: components["schemas"]["Upgrade"][];
+            waivers: components["schemas"]["WaiverPlan"];
         };
         /** FplOverview */
         FplOverview: {
@@ -1387,16 +1416,12 @@ export interface components {
             fixtureRun: components["schemas"]["FixtureRun"] | null;
             /** Formation */
             formation: string;
-            /** Fromapp */
-            fromApp: boolean;
             /** Gws */
             gws: number[];
             /** Hassquad */
             hasSquad: boolean;
             /** Leaguesize */
             leagueSize: number;
-            /** Lineupsource */
-            lineupSource: string | null;
             live: components["schemas"]["FplLiveView"] | null;
             /** Modelcheck */
             modelCheck: components["schemas"]["ModelCheckRow"][];
@@ -1410,8 +1435,6 @@ export interface components {
             rosPerGw: number;
             /** Squad */
             squad: components["schemas"]["FplSquadRow"][];
-            /** Swaps */
-            swaps: components["schemas"]["Swap"][];
             /** Teams */
             teams: number;
         };
@@ -1470,6 +1493,16 @@ export interface components {
             proj: number;
             /** Providerrank */
             providerRank: number;
+            /**
+             * Returnassumed
+             * @default false
+             */
+            returnAssumed: boolean;
+            /**
+             * Returnnote
+             * @default
+             */
+            returnNote: string;
             /** Ros */
             ros: number;
             /** Rosppg */
@@ -1651,6 +1684,8 @@ export interface components {
              * @enum {string}
              */
             league: "UCL" | "FPL" | "NFL" | "NBA";
+            /** Note */
+            note: string | null;
             /** Stale */
             stale: boolean;
             /** Updatedat */
@@ -2248,6 +2283,8 @@ export interface components {
             n: number;
             /** Round */
             round: number;
+            /** Shown */
+            shown: number | null;
             /** Structural */
             structural: number | null;
         };
@@ -2306,9 +2343,9 @@ export interface components {
             oppProj: number | null;
             /** Period */
             period: number | null;
+            pickup: components["schemas"]["Claim"] | null;
             /** Tonight */
             tonight: number;
-            topStream: components["schemas"]["Claim"] | null;
             /** Winpct */
             winPct: number | null;
         };
@@ -2424,6 +2461,7 @@ export interface components {
             moves: components["schemas"]["NbaMoves"];
             /** Period */
             period: number;
+            plan: components["schemas"]["NbaPickupPlan"] | null;
             /** Roster */
             roster: components["schemas"]["NbaRosterRow"][];
             score: components["schemas"]["NbaScore"] | null;
@@ -2448,6 +2486,28 @@ export interface components {
             period: number;
             /** Playoffs */
             playoffs: boolean;
+        };
+        /** NbaPickup */
+        NbaPickup: {
+            add: components["schemas"]["NbaPlayer"];
+            /** Date */
+            date: string;
+            drop: components["schemas"]["NbaPlayer"];
+            /** Gain */
+            gain: number;
+            /** Starts */
+            starts: string[];
+        };
+        /** NbaPickupPlan */
+        NbaPickupPlan: {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Moves */
+            moves: components["schemas"]["NbaPickup"][];
+            /** Winpct */
+            winPct: number | null;
         };
         /** NbaPlayer */
         NbaPlayer: {
@@ -2810,6 +2870,8 @@ export interface components {
             oppName: string | null;
             /** Oppproj */
             oppProj: number | null;
+            /** Seasonover */
+            seasonOver: boolean;
             topClaim: components["schemas"]["Claim"] | null;
             /** Week */
             week: number | null;
@@ -2892,6 +2954,8 @@ export interface components {
             oppProj: number | null;
             /** Roster */
             roster: components["schemas"]["RosterRow"][];
+            /** Seasonover */
+            seasonOver: boolean;
             /** Week */
             week: number;
             /** Winpct */
@@ -3207,6 +3271,7 @@ export interface components {
             bestXI: components["schemas"]["OptPlayer"][];
             /** Budget */
             budget: number | null;
+            captaincy: components["schemas"]["CaptaincyVerdict"] | null;
             captains: components["schemas"]["CaptainAnalysis"] | null;
             /** Changesfromcurrent */
             changesFromCurrent: number | null;
@@ -3223,6 +3288,11 @@ export interface components {
             formation: string;
             /** Freetransfers */
             freeTransfers: number | null;
+            /**
+             * Freetransferssure
+             * @default true
+             */
+            freeTransfersSure: boolean;
             /**
              * Generatedat
              * @default
@@ -3807,13 +3877,6 @@ export interface components {
             /** Tag */
             tag: string;
         };
-        /** Swap */
-        Swap: {
-            /** Gain */
-            gain: number;
-            in: components["schemas"]["FplPlayer"];
-            out: components["schemas"]["FplPlayer"];
-        };
         /** TeamDossier */
         TeamDossier: {
             /** Attackrating */
@@ -4061,6 +4124,8 @@ export interface components {
         UclSettingsUpdate: {
             /** Entryid */
             entryId?: string | null;
+            /** Freetransfers */
+            freeTransfers?: number | null;
             /** Leaguecode */
             leagueCode?: string | null;
             /** Leagueid */
@@ -4119,6 +4184,35 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WaiverClaim */
+        WaiverClaim: {
+            /** Backup */
+            backup: boolean;
+            /** Gain */
+            gain: number;
+            /** Gainall */
+            gainAll: number;
+            in: components["schemas"]["FplPlayer"];
+            out: components["schemas"]["FplPlayer"];
+        };
+        /** WaiverPlan */
+        WaiverPlan: {
+            /** Claims */
+            claims: components["schemas"]["WaiverClaim"][];
+            /** Closesat */
+            closesAt: string | null;
+            /** Deadline */
+            deadline: string | null;
+            /** Gw */
+            gw: number | null;
+            /**
+             * Managers
+             * @default 0
+             */
+            managers: number;
+            /** Place */
+            place: number | null;
         };
         /** WeekOpp */
         WeekOpp: {
@@ -4627,6 +4721,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplTradeEvaluation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_freshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freshness"][];
                 };
             };
             /** @description Validation Error */

@@ -1,6 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["cle1"],
+  "git": { "deploymentEnabled": { "**": false, "main": true } },
+  "schedules": {
+    "fpl-nba": {
+      "schedule": "5 5-22 * * *",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    }
+  },
   "services": {
     "web": {
       "root": "frontend/",
@@ -28,6 +37,18 @@
       "buildCommand": "test \"$VERCEL_ENV\" != production || fantasy db upgrade",
       "functions": {
         "asgi.py": { "excludeFiles": "{src/**,tests/**,samples/**}" }
+      }
+    },
+    "sync": {
+      "root": "backend/",
+      "framework": "fastapi",
+      "entrypoint": "sync_asgi:app",
+      "functions": {
+        "sync_asgi.py": {
+          "excludeFiles": "{src/**,tests/**,samples/**}",
+          "maxDuration": 300,
+          "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+        }
       }
     }
   },

@@ -41,6 +41,16 @@ def opp_factor(p: NflPlayer) -> float:
     return 1 + max(-0.13, min(0.13, -p.fp_oe / 26))
 
 
+def ros_cut(points: float, weeks_left: int) -> float:
+    """A rest-of-season cut-off, given for ten weeks to go and scaled to the
+    weeks left: totals shrink as the season runs out, so a fixed one would call
+    every late trade even. The main one, 15 points or 1.5 a week, is where the
+    better-projected side starts to come out ahead often enough to matter: over
+    2026 so far it did 57% of the time after one week, 61% after two, 70% after
+    four and 78% after eight."""
+    return points * weeks_left / 10
+
+
 def adj_ros(p: NflPlayer) -> float:
     """ROS projection nudged toward the opportunity signal — what the trade
     finder and waiver ranker compare."""
@@ -295,7 +305,7 @@ def _xi_ros_raw(roster: Sequence[NflPlayer], slots: dict[str, int]) -> float:
 
 
 def nfl_trade_ideas(
-    me: NflManager, rivals: Sequence[NflManager], slots: dict[str, int]
+    me: NflManager, rivals: Sequence[NflManager], slots: dict[str, int], weeks_left: int = 10
 ) -> list[NflTradeIdea]:
     """1-for-1, position-matched swaps that improve your optimal lineup while
     staying roughly flat for the rival — the ones they'd accept."""
@@ -324,7 +334,7 @@ def nfl_trade_ideas(
                     _xi_ros_raw([p for p in rv.players if p.ext_id != get.ext_id] + [give], slots)
                     - their_base
                 )
-                if my_gain > 4 and their_gain > -3:
+                if my_gain > ros_cut(4, weeks_left) and their_gain > ros_cut(-3, weeks_left):
                     ideas.append(
                         NflTradeIdea(
                             rv.name, rv.team_id, give, get, js_round(my_gain), js_round(their_gain)
@@ -340,6 +350,52 @@ def nfl_trade_ideas(
         seen.add(key)
         out.append(t)
     return out[:10]
+
+
+# ---- waivers -------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class Pickup:
+    add: NflPlayer
+    drop: NflPlayer
+    gain: float
+
+
+def best_pickup(
+    roster: Sequence[NflPlayer], free_agents: Sequence[NflPlayer], slots: dict[str, int], weeks_left: int
+) -> Pickup | None:
+    """The one free agent who adds most to your best lineup over the rest of the
+    season, and who goes for him: of those who still wouldn't start, the least
+    valuable for his position. An IR slot doesn't free a roster spot. Once the
+    week's games have begun only the weeks after it count, for everyone: a slot
+    that has played can't be filled again."""
+    begun = any(p.game_state != "pre" for p in (*roster, *free_agents))
+    if begun:
+        weeks_left -= 1
+    if weeks_left <= 0:
+        return None
+
+    def value(p: NflPlayer) -> float:
+        if p.injury in OUT_STATUS:
+            return 0.0
+        return adj_ros(p) - (week_points(p, 0) * opp_factor(p) if begun else 0.0)
+
+    def total(players: Sequence[NflPlayer]) -> Lineup:
+        return optimal_lineup(players, slots, 0, value)
+
+    base = total(roster).total
+    best: Pickup | None = None
+    for add in free_agents:
+        lineup = total([*roster, add])
+        gain = lineup.total - base
+        if gain <= ros_cut(12, weeks_left) or (best and gain <= best.gain):
+            continue
+        spare = [p for p in lineup.bench if p.slot != "IR" and p is not add]
+        if spare:
+            drop = min(spare, key=lambda p: (p.vor, adj_ros(p)))
+            best = Pickup(add=add, drop=drop, gain=gain)
+    return best
 
 
 # ---- fixture ticker + team watch ---------------------------------------------------------
@@ -457,10 +513,12 @@ def sim_playoffs(
     seeding_rule: str = "H2H_RECORD",
     iters: int = 3000,
     rng: np.random.Generator | None = None,
+    ros_weeks: int | None = None,
 ) -> list[PlayoffOdds]:
     """Simulate the rest of the regular season `iters` times. Each team's weekly
     score is Normal(projected best lineup × a season-long strength wobble, 24);
-    seeding by record (then points) or by total points."""
+    seeding by record (then points) or by total points. `ros_weeks`: how many
+    weeks the players' rest-of-season totals cover."""
     rng = rng or np.random.default_rng()
     by_points = seeding_rule == "TOTAL_POINTS_SCORED"
     team_ids = [m.team_id for m in managers]
@@ -493,7 +551,7 @@ def sim_playoffs(
     for m in managers:
         for wi, w in enumerate(weeks):
             week_score[idx[m.team_id], wi] = optimal_lineup(
-                m.players, slots, wi, scorer(wi, reg_weeks - w + 1)
+                m.players, slots, wi, scorer(wi, ros_weeks or reg_weeks - w + 1)
             ).total
 
     games = [g for g in schedule if current_week <= g.week <= reg_weeks]

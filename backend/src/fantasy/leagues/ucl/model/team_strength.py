@@ -72,6 +72,14 @@ def ratings_from_fixtures(
     return out
 
 
+def goals_a_match(fixtures: Iterable[Fixture], start: float) -> float:
+    """Goals one side scores in a match: this season's results so far, on top of
+    one matchday (36 sides) at the level to `start` from."""
+    goals = [g for f in fixtures if f.status == "finished" and f.home_goals is not None and f.away_goals is not None
+             for g in (f.home_goals, f.away_goals)]
+    return (36 * start + sum(goals)) / (36 + len(goals))
+
+
 def apply_ratings(teams: dict[int, Team], ratings: dict[int, tuple[float, float]]) -> None:
     for tid, team in teams.items():
         atk, dfn = ratings.get(tid, (1.0, 1.0))

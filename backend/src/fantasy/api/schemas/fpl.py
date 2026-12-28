@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
@@ -63,6 +64,8 @@ class FplPlayer(Schema):
     ppg: float
     total_points: float
     gws: list[GwCell]
+    return_note: str = ""  # "back around 2 Jan", or what we assume without a date
+    return_assumed: bool = False
     ml: float | None = None  # the learned model's next-GW expected points
     # derived
     opp_tag: str = ""  # "value" | "output-led" | ""
@@ -107,16 +110,10 @@ class FplLiveView(Schema):
     my_points: float | None
     opp_points: float | None
     opp_name: str | None
-    # where the scored lineup came from: "event/<gw>" (that gameweek's own),
-    # "my-team" (the Pick Team), or an earlier "event/<gw>"
+    # where the scored lineup came from: "event/<gw>" (that gameweek's own)
+    # or an earlier one
     lineup_source: str | None
     estimated: bool
-
-
-class Swap(Schema):
-    out: FplPlayer
-    in_: FplPlayer = Field(alias="in")
-    gain: float
 
 
 class FplSquadRow(Schema):
@@ -143,6 +140,7 @@ class ModelCheckRow(Schema):
 
     round: int
     n: int
+    shown: float | None  # the number on the pages, a mix of the next two and his season
     ml: float | None
     structural: float | None
     fpl_ep: float | None
@@ -153,15 +151,12 @@ class FplOverview(Schema):
     gws: list[int]
     next_gw: int
     has_squad: bool
-    from_app: bool
-    lineup_source: str | None  # "my-team" | "event/N" | None
     formation: str
     next_gw_proj: float
     ros_per_gw: float
     my_rank: int | None
     league_size: int
     live: FplLiveView | None
-    swaps: list[Swap]
     checklist: list[CheckItem]
     squad: list[FplSquadRow]
     fixture_run: FixtureRun | None
@@ -216,6 +211,23 @@ class Upgrade(Schema):
     out_value: float  # the dropped player's value over the window
 
 
+class WaiverClaim(Schema):
+    in_: FplPlayer = Field(alias="in")
+    out: FplPlayer
+    gain: float  # next gameweek
+    gain_all: float  # over all the gameweeks shown
+    backup: bool  # only counts if the first claim fails: it drops the same player
+
+
+class WaiverPlan(Schema):
+    gw: int | None = None
+    closes_at: datetime | None = None  # claims are settled in waiver order then
+    deadline: datetime | None = None  # after that, first come first served until here
+    place: int | None = None  # yours in the order, 1 = first
+    managers: int = 0
+    claims: list[WaiverClaim]
+
+
 class FplOptimizerResponse(Schema):
     horizon: Horizon
     gws: list[int]
@@ -224,6 +236,7 @@ class FplOptimizerResponse(Schema):
     best_xi_horizon: float
     targets: dict[str, list[FplPlayer]]  # top free agents by 6-GW total: ALL / GKP / DEF / MID / FWD
     upgrades: list[Upgrade]
+    waivers: WaiverPlan
     stash: list[FplPlayer]
 
 

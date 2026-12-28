@@ -6,6 +6,7 @@ Vercel build (migrations) and in the compose stack.
     fantasy sync all [--mode fast|full]                    # every league
     fantasy draft-board --sport nfl --sync --loop 15       # draft-night pick tracker
     fantasy calibrate [--matchday N] [--played-only]       # grade the UCL model
+    fantasy cloud-secrets                                  # set up the cloud sync
     fantasy db upgrade | current | stamp REV               # Alembic migrations
     fantasy ml backtest | train                            # the learned FPL points model
     fantasy nba snapshot --league-id ID --season Y --out F # raw ESPN basketball JSON (dev)
@@ -13,7 +14,7 @@ Vercel build (migrations) and in the compose stack.
 
 Configuration comes from the environment, falling back to $FANTASY_ENV_FILE or
 ./.env (see .env.example). A league that fails is logged and the others still
-run; the exit code is non-zero if anything failed.
+run, then gets one more try; the exit code is non-zero if that fails too.
 """
 
 from __future__ import annotations
@@ -23,12 +24,18 @@ import functools
 import os
 import sys
 import time
-import traceback
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from fantasy.config import load_env_file
+from fantasy.core import joblog
+
+if TYPE_CHECKING:
+    from fantasy.core.db import DB
 
 LEAGUES = ("ucl", "fpl", "nfl", "nba")
+RETRY_AFTER = 60  # seconds before a failed league's second try
+BACKUP_AFTER = 2.0  # hours: older than this, a league synced elsewhere is synced here
 
 
 def _log(msg: str) -> None:
@@ -55,6 +62,33 @@ def _sync_ucl(args: argparse.Namespace) -> int:
     return pipeline.run(ns)
 
 
+def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool:
+    """For a sync that only runs when the data is older than `min_age` hours: is
+    another one still at it, or did it just finish?"""
+    min_age = getattr(args, "min_age", None)
+    if min_age is None or (held and db.board_ages().get(sport, 0.0) > min_age):
+        return False
+    _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
+    return True
+
+
+def _overdue(leagues: list[str], late: list[str]) -> int:
+    """Add to `late` those of `leagues` whose data is more than BACKUP_AFTER hours old. One
+    without data isn't in use, so it isn't overdue."""
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+
+    db = DB(Env.load().database_url)
+    try:
+        ages = db.board_ages()
+    finally:
+        db.close()
+    late += [lg for lg in leagues if ages.get(lg, 0.0) > BACKUP_AFTER]
+    for lg in late:
+        _log(f"{lg.upper()} data is {ages[lg]:.0f}h old — syncing it here")
+    return 0
+
+
 def _sync_draft(sport: str, args: argparse.Namespace) -> int:
     from fantasy.config import Env
     from fantasy.core.db import DB
@@ -63,9 +97,12 @@ def _sync_draft(sport: str, args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        sync.build_board(db, sport, sync.config_for(db, sport), env)
-        if not getattr(args, "board_only", False):
-            sync.sync_picks(db, env, sport, sync.config_for(db, sport))
+        with db.sync_lock(sport) as held:
+            if _filled_in(db, sport, args, held):
+                return 0
+            sync.build_board(db, sport, sync.config_for(db, sport), env)
+            if not getattr(args, "board_only", False):
+                sync.sync_picks(db, env, sport, sync.config_for(db, sport))
     finally:
         db.close()
     return 0
@@ -79,9 +116,23 @@ def _sync_nba(args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        return sync.run(db, env)
+        with db.sync_lock("nba") as held:
+            return 0 if _filled_in(db, "nba", args, held) else sync.run(db, env)
     finally:
         db.close()
+
+
+def _predict_fpl() -> int:
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+    from fantasy.leagues.draft import sync
+
+    db = DB(Env.load().database_url)
+    try:
+        sync.predict_fpl(db)
+    finally:
+        db.close()
+    return 0
 
 
 def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
@@ -89,27 +140,55 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     started = time.monotonic()
     try:
         rc = fn()
-    except Exception:  # noqa: BLE001 - one league failing must not stop the rest
-        traceback.print_exc()
+    except Exception as e:  # noqa: BLE001 - one league failing must not stop the rest
+        joblog.print_exception(e)
         rc = 1
     took = time.monotonic() - started
     _log(f"   {'✓' if rc == 0 else '✗'} {label} ({took:.0f}s)")
     return rc == 0
 
 
+def sync_league(lg: str, args: argparse.Namespace) -> bool:
+    ok = _sync_one(lg, args)
+    if ok:
+        from fantasy import advice
+
+        _log(f"   {advice.record(lg)}")
+    return ok
+
+
+def _sync_one(lg: str, args: argparse.Namespace) -> bool:
+    if lg == "ucl":
+        return _run_isolated("Champions League", functools.partial(_sync_ucl, args))
+    if lg == "nba":
+        return _run_isolated("NBA", functools.partial(_sync_nba, args))
+    return _run_isolated(lg.upper(), functools.partial(_sync_draft, lg, args))
+
+
 def cmd_sync(args: argparse.Namespace) -> int:
     if args.league == "all":
         wanted = [x.strip() for x in os.environ.get("FANTASY_LEAGUES", ",".join(LEAGUES)).split(",")]
-        failed: list[str] = []
-        for lg in (x for x in LEAGUES if x in wanted):
-            if lg == "ucl":
-                ok = _run_isolated("Champions League", functools.partial(_sync_ucl, args))
-            elif lg == "nba":
-                ok = _run_isolated("NBA", functools.partial(_sync_nba, args))
-            else:
-                ok = _run_isolated(lg.upper(), functools.partial(_sync_draft, lg, args))
-            if not ok:
-                failed.append(lg)
+        jobs = {lg: args for lg in LEAGUES if lg in wanted}
+        failed = [lg for lg in jobs if not sync_league(lg, args)]
+        # Leagues synced elsewhere (GitHub), when that hasn't happened for a while.
+        # Only the home machine, which has the Champions League, fills in.
+        others = [lg for lg in LEAGUES if lg not in wanted and "ucl" in wanted]
+        late: list[str] = []
+        checked = not others or _run_isolated("Other leagues' age", lambda: _overdue(others, late))
+        jobs |= dict.fromkeys(late, argparse.Namespace(**{**vars(args), "min_age": BACKUP_AFTER}))
+        failed += [lg for lg in late if not sync_league(lg, jobs[lg])]
+        if failed:
+            _log(f"retrying in {RETRY_AFTER}s: {', '.join(failed)}")
+            time.sleep(RETRY_AFTER)
+            failed = [lg for lg in failed if not sync_league(lg, jobs[lg])]
+        if not checked:
+            failed.append("the other leagues' age")
+        if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here
+            _run_isolated("FPL model", _predict_fpl)
+        from fantasy import daily
+
+        for leagues in filter(None, (wanted, others)):  # `others`: in case nobody else syncs this morning
+            _log(daily.send(leagues))
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1
@@ -226,6 +305,12 @@ def cmd_nba_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cloud_secrets(args: argparse.Namespace) -> int:
+    from fantasy import cloud_secrets
+
+    return cloud_secrets.main(args.env_file)
+
+
 def cmd_openapi(args: argparse.Namespace) -> int:
     """Print the API's OpenAPI schema (the frontend generates its client from it)."""
     import json
@@ -277,6 +362,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="UCL only — no database writes")
     s.add_argument("--board-only", action="store_true", help="FPL/NFL only — skip the league sync")
     s.set_defaults(func=cmd_sync)
+
+    cs = sub.add_parser("cloud-secrets", help="give the cloud sync its secrets (docs/cloud-sync.md)")
+    cs.set_defaults(func=cmd_cloud_secrets)
 
     d = sub.add_parser("draft-board", help="draft-night board + live pick sync")
     d.add_argument("--sport", choices=("nfl", "fpl"), default="nfl")
@@ -333,6 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     load_env_file(args.env_file)
+    joblog.install()
     return int(args.func(args) or 0)
 
 

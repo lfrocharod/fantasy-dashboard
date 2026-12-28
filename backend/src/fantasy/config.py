@@ -21,6 +21,9 @@ class Keys:
     # fixtures feed; a manual `ucl.subs_allowed` row still wins if you set one).
     SUBS_ALLOWED = "ucl.subs_allowed"
     SUBS_CARRY = "ucl.subs_carry"
+    # Free transfers left as the user reads them in UEFA's app, when the count
+    # is off: {"matchday", "left", "squad"} (the squad it was true for).
+    FREE_TRANSFERS = "ucl.free_transfers"
     # De-dupe key so the matchday push alert only fires when something changes.
     LAST_ALERT_HASH = "ucl.last_alert_hash"
 
@@ -40,8 +43,12 @@ class Docs:
     UCL_XG_COVERAGE = "ucl.xg_coverage"
     # FPL Draft live gameweek (points banked, H2H score), while a GW is on.
     FPL_LIVE = "fpl.live"
+    # FPL Draft waivers: who picks when, and until when claims count.
+    FPL_WAIVERS = "fpl.waivers"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.
     NBA_LEAGUE = "nba.league"
+    # Season totals as the current matchup began, to grade its predictions with.
+    NBA_GRADING = "nba.grading"
 
 
 @dataclass(slots=True)

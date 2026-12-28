@@ -18,7 +18,7 @@ function Chip({ p, on, toggle }: { p: Player; on: boolean; toggle: () => void })
   return (
     <button type="button" onClick={toggle} aria-pressed={on}
       title={`${fmt(p.fppg)}/g · ${p.gamesLeft} games this matchup · ROS ${fmt(p.ros, 0)} · ${p.playoffGames} playoff games`}
-      className={`m-0.5 rounded border px-1.5 py-0.5 text-xs ${on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)]"}`}>
+      className={`tap m-0.5 rounded border px-1.5 py-0.5 text-xs ${on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)]"}`}>
       <span className="mr-1">
         <PosBadge position={p.pos} small />
       </span>
@@ -71,7 +71,7 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
                   <th>You get</th>
                   <th>From</th>
                   <th className="num">You +</th>
-                  <th className="num hide-sm">Them, on projections</th>
+                  <th className="num hide-sm">Them, as they see it</th>
                 </tr>
               </thead>
               <tbody>
@@ -94,9 +94,9 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
             </table>
           </div>
           <p className="text-xs text-[var(--muted)]">
-            One-for-one swaps that add rest-of-season points for you (this season's form, and the games each team has
-            left) while looking even or better for them on ESPN's preseason projections — the numbers most managers trade
-            on. Your two best players are never offered.
+            One-for-one swaps that add points to your best lineup, day by day, for the rest of the season, while looking
+            about even or better to them on this season's averages. Someone who has started slowly counts at his preseason
+            projection, because few managers sell one cheaply. Your two best players are never offered.
           </p>
         </section>
       )}
@@ -136,7 +136,7 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
               <div className="text-xl font-semibold" style={{ color: tone(e.myPlayoffGames) }}>{signed(e.myPlayoffGames, 0)}</div>
             </div>
             <div>
-              <div className="text-xs text-[var(--muted)]">Them, on projections</div>
+              <div className="text-xs text-[var(--muted)]">Them, as they see it</div>
               <div className="text-xl font-semibold" style={{ color: tone(e.theirRos) }}>{signed(e.theirRos, 0)}</div>
             </div>
           </div>
@@ -150,10 +150,10 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
 
       <Legend
         items={[
-          ["rest of season", "change in your total points to come: per-game rates × each player's remaining games × the share they're expected to play, plus the roster spot an uneven trade frees or costs"],
+          ["rest of season", "change in the points your best lineup scores each day to the end of the season: a game someone would spend on your bench adds nothing. Includes the roster spot an uneven trade frees or costs"],
           ["this matchup", "change in this matchup's lineup-aware projection"],
           ["playoff games", "change in your players' NBA games during the fantasy playoffs"],
-          ["them, on projections", "how the rival would see it on ESPN's projections — negative means a harder sell"],
+          ["them, as they see it", "points they'd gain on this season's averages, or on ESPN's projection for someone who has started slowly or barely played. Negative means a harder sell"],
         ]}
       />
     </div>

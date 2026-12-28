@@ -1,0 +1,168 @@
+"""One phone message a day, and only when there is something to do.
+
+Every sync of all leagues ends here. From 8:00 Mexico City time, the first one
+that finds something to do today or tomorrow morning sends it, and then the
+phone stays quiet, whichever machine syncs next. One thing a morning message
+can't know is a starter ruled out in the afternoon, so that is told when it
+happens.
+
+A message is read long after it was sent, so it gives clock times. Without a
+phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from fantasy.config import Docs
+from fantasy.core import models as M
+from fantasy.core import notify
+from fantasy.core.store import get_document
+from fantasy.football.jsmath import js_round, round1
+
+ZONE = ZoneInfo("America/Mexico_City")
+FROM_HOUR = 8
+AHEAD = timedelta(hours=30)  # to early tomorrow afternoon: what closes at noon is told the day before too
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    text: str
+    late: tuple[str, ...] = ()  # who was ruled out: can't wait for tomorrow, and is told once
+
+
+def clock(at: datetime, now: datetime) -> str:
+    """"12:00", or "5:00 tomorrow"."""
+    local = at.astimezone(ZONE)
+    time = f"{local.hour}:{local:%M}"
+    return time if local.date() == now.astimezone(ZONE).date() else f"{time} tomorrow"
+
+
+def _names(players: Iterable[object]) -> str:
+    return ", ".join(p.name for p in players)  # type: ignore[attr-defined]
+
+
+def _ucl(session: Session, now: datetime) -> list[Line]:
+    from fantasy import home
+    from fantasy.leagues.ucl.views import optimizer_output
+
+    league = session.get(M.League, "ucl")
+    if not league or not league.deadline or not now < league.deadline < now + AHEAD:
+        return []
+    card, opt = home._ucl(session, []), optimizer_output(session)
+    if not card.active:
+        return []
+    todo = []
+    if opt and opt.transfers and opt.matchday == card.matchday:
+        todo.append(f"bring in {_names(t.in_ for t in opt.transfers)} for {_names(t.out for t in opt.transfers)}")
+    if card.captain:
+        todo.append(f"captain {card.captain}")
+    return [Line(f"Champions League locks at {clock(league.deadline, now)}" + ": " * bool(todo) + "; ".join(todo))]
+
+
+def _fpl(session: Session, now: datetime) -> list[Line]:
+    from fantasy.leagues.fpl import analysis as A
+    from fantasy.leagues.fpl import views
+
+    b = views.load_board(session)
+    squad, times = b.my_squad, get_document(session, Docs.FPL_WAIVERS)
+    if len(squad) < 11 or not times or times["gw"] != b.gws[0]:
+        return []
+    closes, locks = (datetime.fromisoformat(times[k]) for k in ("waivers_at", "deadline"))
+    lines = []
+    if now < closes < now + AHEAD:
+        mine = {p.ext_id for p in squad}
+        claims = A.waiver_plan(squad, [p for p in b.players if p.available and p.ext_id not in mine])
+        if claims:
+            first, *more = [f"{c.in_.name} for {c.out.name}" for c in claims[:3]]
+            lines.append(Line(
+                f"FPL waivers close at {clock(closes, now)}: claim {first} "
+                f"(+{round1(claims[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
+    if now < locks < now + AHEAD:
+        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(A.best_xi(squad).bench)}"))
+    return lines
+
+
+def _nba(session: Session, now: datetime) -> list[Line]:
+    from fantasy.leagues.nba import analysis as A
+    from fantasy.leagues.nba import views
+    from fantasy.leagues.nba.players import OUT_STATUS
+
+    lg = views.load(session, now)
+    roster, today = lg.my_roster, lg.today
+    if not roster or today not in lg.days_left:
+        return []
+    lines = []
+    if healthy := [p for p in roster if p.slot == "IR" and p.injury not in OUT_STATUS]:
+        lines.append(Line(f"NBA: take {_names(healthy)} off IR, or ESPN blocks your other moves"))
+    if picks := [p for p in views._pickups(lg, views._moves(lg))[0] if p.day == today]:
+        lines.append(Line("NBA pickup today: " + ", then ".join(
+            f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks)))
+    start, bench = views._today_moves(lg, roster, now)
+    if start and lg.date(today) == now.astimezone(views.ET).date():
+        tips = [t for p in (*start, *bench) if (t := lg.tips.get(p.pro_team_id, {}).get(today))]
+        locked = lg.locked(roster, now)
+        ruled_out = tuple(p.name for p in roster if p.slot not in ("BE", "IR", "") and p.ext_id not in locked
+                          and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
+        lines.append(Line(
+            f"NBA tonight: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")
+            + (f", before {clock(datetime.fromtimestamp(min(tips) / 1000, UTC), now)}" if tips else ""),
+            late=ruled_out))
+    return lines
+
+
+# the NFL joins in August, with its other changes
+LEAGUES: dict[str, Callable[[Session, datetime], list[Line]]] = {"ucl": _ucl, "fpl": _fpl, "nba": _nba}
+
+
+def send(leagues: Sequence[str], now: datetime | None = None) -> str:
+    """Send the message if one is due. Never raises. Returns what happened, for
+    a log that may be public: no names."""
+    if os.environ.get("DAILY_MESSAGE") == "0" or not notify.configured():
+        return "daily message: off"
+    at = now or datetime.now(UTC)
+    local = at.astimezone(ZONE)
+    if local.hour < FROM_HOUR:
+        return f"daily message: not before {FROM_HOUR}:00"
+    try:
+        from fantasy.core.database import session_factory
+
+        with session_factory()() as session, session.begin():
+            session.execute(text("set local statement_timeout = '20s'"))
+            wanted = [lg for lg in LEAGUES if lg in leagues]
+            key, day = "daily." + "-".join(wanted), local.date().isoformat()
+            # two machines at the same moment: the second waits, then sees it was sent
+            session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-daily'), hashtext(:key))"), {"key": key})
+            last = get_document(session, key) or {}
+            again = last.get("day") == day
+            told = set(last.get("late", [])) if again else set()
+            lines, broken = [], ""
+            for lg in wanted:
+                try:
+                    with session.begin_nested():
+                        lines += LEAGUES[lg](session, at)
+                except Exception as e:  # noqa: BLE001 - the other leagues still have their say
+                    broken += f" ({lg} failed: {type(e).__name__})"
+            if again:
+                lines = [ln for ln in lines if set(ln.late) - told]
+            if not lines:
+                return f"daily message: nothing {'new ' if again else ''}to do{broken}"
+            title = ("Fantasy: a starter is out" if again else
+                     f"Fantasy: {len(lines)} thing{'s' if len(lines) > 1 else ''} to do")
+            if not notify.notify(title, "\n".join(ln.text for ln in lines), tags="clipboard"):
+                return f"daily message: not delivered{broken}"
+            save = insert(M.Document).values(
+                key=key, payload={"day": day, "late": sorted(told.union(*(ln.late for ln in lines)))})
+            session.execute(save.on_conflict_do_update(
+                index_elements=[M.Document.key], set_={"payload": save.excluded.payload, "updated_at": func.now()}))
+            return f"daily message: sent, {len(lines)} thing{'s' if len(lines) > 1 else ''} to do{broken}"
+    except Exception as e:  # noqa: BLE001 - a message can't fail the sync
+        return f"daily message: failed ({type(e).__name__})"

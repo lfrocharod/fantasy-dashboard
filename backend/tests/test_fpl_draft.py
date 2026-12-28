@@ -9,7 +9,7 @@ from fantasy.leagues.fpl.board import (
     _p_start,
     _pos_fdr,
     _rank_pstart,
-    _set_piece,
+    set_piece_takers,
 )
 from fantasy.leagues.fpl.league import parse_choices, parse_standings
 
@@ -18,8 +18,7 @@ def _el(**kw):
     base = {
         "id": 1, "status": "a", "chance_of_playing_next_round": None, "starts": 3, "minutes": 270,
         "expected_goals": 1.5, "expected_assists": 0.4, "saves": 0, "bps": 60,
-        "defensive_contribution": 0, "penalties_order": None, "direct_freekicks_order": None,
-        "corners_and_indirect_freekicks_order": None, "draft_rank": 50, "web_name": "X",
+        "defensive_contribution": 0, "draft_rank": 50, "web_name": "X",
     }
     base.update(kw)
     return base
@@ -93,10 +92,26 @@ def test_defcon_rewards_high_rate():
     assert hi > lo >= 0
 
 
-def test_set_piece_flags():
-    assert _set_piece(_el(penalties_order=1)) == "P"
-    assert _set_piece(_el(penalties_order=1, corners_and_indirect_freekicks_order=1)) == "PC"
-    assert _set_piece(_el(penalties_order=2)) == ""
+def test_set_piece_takers_come_from_the_main_game() -> None:
+    draft = [_el(id=1, code=11, team=1), _el(id=2, code=22, team=1, status="i"),
+             _el(id=3, code=33, team=1), _el(id=4, code=44, team=2)]
+    main = [  # other ids, same codes
+        {"id": 90, "code": 11, "penalties_order": 2, "corners_and_indirect_freekicks_order": 1},
+        {"id": 91, "code": 22, "penalties_order": 1, "direct_freekicks_order": 1},
+        {"id": 92, "code": 33, "penalties_order": 3, "direct_freekicks_order": None},
+        {"id": 93, "code": 44, "penalties_order": 1},
+    ]
+    # 22 is injured: the penalties pass to the next in line
+    assert set_piece_takers(draft, main) == {1: "P,C", 4: "P"}
+    assert set_piece_takers(draft, []) == {}
+
+
+def test_penalties_are_counted_once() -> None:
+    """A settled taker's expected goals include his penalties; only someone
+    with few minutes, projected from the position's default, gets a top-up."""
+    settled, new = {"minutes": 1400, "expected_goals": 7.0}, {"minutes": 60, "expected_goals": 0.0}
+    assert _proj(_el(**settled, duties="P"), "FWD")[0] == _proj(_el(**settled), "FWD")[0]
+    assert _proj(_el(**new, duties="P,C"), "FWD")[0] > _proj(_el(**new), "FWD")[0]
 
 
 def test_parse_standings_maps_names():
@@ -183,27 +198,6 @@ def test_anchor_regresses_a_tiny_sample_and_respects_the_fixture():
     assert hot_hard < 3.0 < seasoned_easy
 
 
-def test_split_auth_extracts_bearer_and_cookie():
-    from fantasy.leagues.fpl.league import has_auth, split_auth
-
-    jwt = "eyJhbGciOi.eyJzdWIiOi.SflKxwRJ_signature-part"
-    # bare token
-    assert split_auth(jwt) == ("", jwt)
-    assert has_auth(jwt)
-    # "Bearer <token>"
-    assert split_auth(f"Bearer {jwt}")[1] == jwt
-    # a whole curl blob with -b cookie and an x-api-authorization header
-    blob = (
-        "curl 'https://draft.premierleague.com/api/entry/1/my-team' "
-        f"-b 'a=b; c=d' -H 'x-api-authorization: Bearer {jwt}'"
-    )
-    cookie, bearer = split_auth(blob)
-    assert bearer == jwt and cookie == "a=b; c=d"
-    # a plain cookie string is not auth
-    assert split_auth("a=b; c=d") == ("a=b; c=d", None)
-    assert not has_auth("a=b; c=d")
-
-
 def test_best_xi_can_field_two_midfielders():
     """FPL Draft's minimum is two midfielders (5-2-3 is legal): with five strong
     defenders, three strong forwards and weak midfielders, that's the best XI."""
@@ -232,21 +226,34 @@ def _mock_client(handler, **kw) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler), **kw)
 
 
-def test_a_stale_login_is_dropped_for_public_endpoints(monkeypatch) -> None:
-    """FPL refuses even its public endpoints when a request carries an expired
-    token, and the token only lasts hours: the read is retried without it."""
+def test_the_saved_login_is_never_read_or_sent(monkeypatch) -> None:
+    from fantasy.leagues.draft.sync import config_for
     from fantasy.leagues.fpl import league
 
-    def handler(req: httpx.Request) -> httpx.Response:
-        if "x-api-authorization" in req.headers:
-            return httpx.Response(401)
-        return httpx.Response(200, json={"choices": [
-            {"index": 1, "round": 1, "pick": 1, "entry": 9, "entry_name": "Me", "element": 42},
-        ]})
+    class Settings:
+        def get_settings(self, keys: list[str]) -> dict[str, str]:
+            assert not [k for k in keys if "pl_profile" in k]
+            return {}
 
-    monkeypatch.setattr(league, "_client", lambda auth=None: _mock_client(handler))
-    with _mock_client(handler, headers={"x-api-authorization": "Bearer expired"}) as c:
-        assert [p["player_ext_id"] for p in league.parse_choices(c, "1")] == [42]
+    config_for(Settings(), "fpl")  # type: ignore[arg-type]
+    with league._client() as c:
+        assert not c.cookies and not [h for h in c.headers if "auth" in h]
+
+
+def test_the_lineup_is_the_latest_fpl_shows() -> None:
+    from fantasy.leagues.fpl.league import fetch_my_squad
+
+    asked = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url.path)
+        if not req.url.path.endswith("/event/17"):
+            return httpx.Response(404)  # GW18's deadline hasn't passed
+        return httpx.Response(200, json={"picks": [{"element": 5, "position": 1}]})
+
+    with _mock_client(handler) as c:
+        assert [(p["element"], p["source"]) for p in fetch_my_squad(c, "9", 18)] == [(5, "event/17")]
+    assert not [p for p in asked if "my-team" in p]
 
 
 def test_a_classic_leagues_gameweek_ends_on_fpls_own_flag() -> None:
@@ -271,6 +278,30 @@ def test_a_classic_leagues_gameweek_ends_on_fpls_own_flag() -> None:
     assert live is not None
     assert (live["state"], live["secured"], live["lineupSource"]) == ("finished", 6, "event/6")
     assert [(p["element"], p["starter"]) for p in live["lineup"]] == [(1, True), (2, False)]
+
+
+def test_a_match_is_over_at_the_final_whistle_not_when_the_bonus_is_in() -> None:
+    from fantasy.leagues.draft.sync import _fpl_live_score
+    from fantasy.leagues.fpl.board import match_over
+
+    over = {"id": 1, "team_h": 1, "team_a": 2, "finished": False, "finished_provisional": True}
+    later = {"id": 2, "team_h": 3, "team_a": 1, "finished": False, "finished_provisional": False}
+    his = {"explain": [[[], 1]]}
+    assert match_over(his, [over]) and not match_over({"explain": []}, [over])
+    assert not match_over(his, [over, later])  # his club plays again this gameweek
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"fixtures": [over, {**later, "team_a": 4}], "elements": {
+            "1": {"stats": {"total_points": 6, "minutes": 90}, "explain": [[[], 1]]},
+            "2": {"stats": {"total_points": 0, "minutes": 0}, "explain": [[[], 1]]},
+            "3": {"stats": {"total_points": 0, "minutes": 0}, "explain": [[[], 2]]},
+        }})
+
+    lineup = [{"element": i, "slot": i, "starter": True, "source": "event/6"} for i in (1, 2, 3)]
+    with _mock_client(handler) as c:
+        live = _fpl_live_score(c, 6, lineup, {}, "900")
+    assert live is not None and live["state"] == "live"
+    assert live["elements"] == {"1": [6, 90, 1], "2": [0, 0, 1], "3": [0, 0, 0]}
 
 
 def test_only_a_gameweeks_own_lineup_is_kept_between_syncs() -> None:

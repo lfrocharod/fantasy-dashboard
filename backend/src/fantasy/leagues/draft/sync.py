@@ -12,6 +12,7 @@ from typing import Any
 
 from fantasy.config import Docs, Env
 from fantasy.core.db import DB
+from fantasy.core.joblog import reason
 from fantasy.core.secretbox import decrypt
 from fantasy.leagues.draft.types import DEFAULT_ROSTER
 
@@ -26,7 +27,7 @@ def config_for(db: DB, sport: str) -> dict:
         f"draft.{sport}.my_team_id", f"draft.{sport}.teams", f"draft.{sport}.roster",
         f"draft.{sport}.scoring", f"draft.{sport}.year",
         # FPL Draft
-        f"draft.{sport}.pl_profile", f"draft.{sport}.entry_id",
+        f"draft.{sport}.entry_id",
         f"draft.{sport}.role_overrides",
     ]
     s = db.get_settings(keys)
@@ -41,7 +42,7 @@ def _espn_cookies(cfg: dict, env: Env | None) -> tuple[str | None, str | None]:
         try:
             return decrypt(s2), decrypt(swid)
         except Exception as e:  # noqa: BLE001
-            _log(f"could not decrypt ESPN cookies: {e}")
+            _log(f"could not decrypt ESPN cookies: {reason(e)}")
             return None, None
     return s2, swid  # allow plaintext for local use
 
@@ -75,7 +76,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
         )
         # In-season, rosters come from mRoster (handled in build_board); the
         # draft_picks table isn't used.
-        _log(f"nfl league synced · {settings['name']} · {settings['teams']} teams · {settings['scoring']}")
+        _log(f"nfl league synced · {settings['teams']} teams · {settings['scoring']}")
         return 0
 
     from fantasy.leagues.nfl import espn_league
@@ -88,7 +89,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
     try:
         s2, swid = decrypt(s2), decrypt(swid)
     except Exception as e:  # noqa: BLE001
-        _log(f"could not decrypt ESPN cookies: {e}")
+        _log(f"could not decrypt ESPN cookies: {reason(e)}")
         return 0
     year = int(cfg.get("year") or 2026)
     data = espn_league.fetch_league(year, lid, s2, swid)
@@ -100,8 +101,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
     db.set_setting(f"draft.{sport}.roster", json.dumps(settings["roster"]))
     db.set_setting(f"draft.{sport}.teams", str(settings["teams"]))
     db.set_setting(f"draft.{sport}.scoring", settings["scoring"])
-    _log(f"synced {len(picks)} ESPN picks · {settings['name']} · "
-         f"{settings['teams']} teams · {settings['scoring']} · roster {settings['roster']}")
+    _log(f"synced {len(picks)} ESPN picks · {settings['teams']} teams · {settings['scoring']} · roster {settings['roster']}")
     return len(picks)
 
 
@@ -110,20 +110,18 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
         _client,
         fetch_gw_lineup,
         fetch_my_squad,
-        has_auth,
         league_details,
         parse_choices,
         parse_standings,
+        parse_waivers,
     )
 
     league_id = cfg.get("league_id")
     if not league_id:
         _log("fpl sync skipped — set draft.fpl.league_id in Settings")
         return 0
-    auth = _fpl_cookie(cfg, env)
-    authed = has_auth(auth)
     entry_id = cfg.get("entry_id")
-    with _client(auth) as c:
+    with _client() as c:
         # draft.premierleague.com increasingly wants a live session cookie even
         # for the "public" league endpoints. A stale/expired token must NOT sink
         # the whole FPL refresh — the player board + projections already built
@@ -132,8 +130,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             det = league_details(c, league_id)
             standings = parse_standings(det)
         except Exception as e:  # noqa: BLE001
-            _log(f"fpl standings: keeping stored ({type(e).__name__}) — re-paste your "
-                 "x-api-authorization Bearer token in Settings if this persists")
+            _log(f"fpl standings: keeping stored ({type(e).__name__})")
             det = {}
             standings = []
         try:
@@ -148,19 +145,16 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             try:
                 events = _bootstrap_events()
                 next_gw = events.get("next") or events.get("current") or 1
-                my_lineup = fetch_my_squad(c, entry_id, next_gw, authed=authed, log=_log)
+                my_lineup = fetch_my_squad(c, entry_id, next_gw)
                 my_ids = [p["element"] for p in my_lineup]
                 if my_lineup:
                     src = my_lineup[0].get("source", "?")
-                    _log(f"fpl lineup: {len(my_ids)} picks from {src}"
-                         + ("" if authed else "  (no login token — paste your "
-                            "x-api-authorization Bearer token in Settings to read "
-                            "your live Pick Team, not last week's)"))
+                    _log(f"fpl lineup: {len(my_ids)} picks from {src}")
             except Exception as e:  # noqa: BLE001
-                _log(f"fpl my-squad skipped: {e}")
+                _log(f"fpl my-squad skipped: {reason(e)}")
     for p in picks:
         p["is_mine"] = str(p.get("team_id")) == str(entry_id)
-    if picks:  # never wipe a good stored board with an auth-failed empty pull
+    if picks:  # never wipe a good stored board with an empty pull
         db.replace_draft_picks("fpl", picks, source="fpl")
     if standings:
         db.replace_league_entries("fpl", [
@@ -216,11 +210,14 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
         db.set_setting("draft.fpl.teams", str(n))  # the board's VBD baseline
         db.upsert_league("fpl", n_teams=n)
 
+    if det and events:  # else keep the last ones: the page checks their gameweek
+        db.put_document(Docs.FPL_WAIVERS, parse_waivers(det, events))
+
     # Live gameweek: per-player points + your H2H matchup score for the current
     # GW, from its first kickoff until the next one's. The web FPL page turns
     # this into the same secured / projected-finish / auto-sub view the CL
     # overview has. It's scored with the lineup fielded for that gameweek:
-    # `my_lineup` is the *next* one's Pick Team (or an older XI) by then.
+    # `my_lineup` can be an older one, until FPL shows it.
     live = None
     try:
         if entry_id and my_lineup:
@@ -229,20 +226,18 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
             if cur_gw:
                 gw = int(cur_gw)
                 # a fresh client: the one above closed with its `with` block
-                with _client(auth) as c:
+                with _client() as c:
                     lineup = (fetch_gw_lineup(c, entry_id, gw)
                               or _kept_lineup(db.get_document(Docs.FPL_LIVE), gw)
                               or my_lineup)
                     live = _fpl_live_score(c, gw, lineup, det, entry_id,
                                            finished=_gw_finished(events, gw))
     except Exception as e:  # noqa: BLE001
-        _log(f"fpl live skipped: {e}")
+        _log(f"fpl live skipped: {reason(e)}")
     db.put_document(Docs.FPL_LIVE, live)
     if live:
         _log(f"fpl live: GW{live['gw']} {live['state']} — {live['secured']} pts banked, "
-             f"{live['played']}/{live['starters']} started, XI from {live['lineupSource']}"
-             + (f", vs {live['oppName']} {live['myPoints']}-{live['oppPoints']}"
-                if live.get("oppName") else ""))
+             f"{live['played']}/{live['starters']} started, XI from {live['lineupSource']}")
 
     _log(f"fpl: {len(picks)} draft picks · {len(standings)} standings rows · "
          f"{len(my_ids)} in your squad")
@@ -255,22 +250,25 @@ def _fpl_live_score(c, gw: int, lineup: list[dict], det: dict, entry_id, *,
     score. Returns None if nobody has kicked off yet (caller clears the value).
     `finished` is FPL's own flag for the gameweek; an H2H league's matchup
     carries one too, but a classic league has no matchups to read it from."""
+    from fantasy.leagues.fpl.board import match_over
     from fantasy.leagues.fpl.league import _get
 
-    els = _get(c, f"event/{gw}/live").get("elements", {})
+    feed = _get(c, f"event/{gw}/live")
+    els, fixtures = feed.get("elements", {}), feed.get("fixtures") or []
     items = els if isinstance(els, dict) else {str(e.get("id")): e for e in els}
 
     def stat(eid) -> tuple[int, int]:
         st = ((items.get(str(eid)) or {}).get("stats")) or {}
         return int(st.get("total_points") or 0), int(st.get("minutes") or 0)
 
-    elements: dict[str, list[int]] = {}
+    elements: dict[str, list[int]] = {}  # [points, minutes, 1 once his match is over]
     starters = [p for p in lineup if p.get("starter")]
     secured = played = 0
     any_minutes = False
     for p in lineup:
         pts, mins = stat(p["element"])
-        elements[str(p["element"])] = [pts, mins]
+        elements[str(p["element"])] = [
+            pts, mins, int(match_over(items.get(str(p["element"])) or {}, fixtures))]
         if p.get("starter"):
             secured += pts  # draft scores every starter once — no captain
             if mins > 0:
@@ -342,7 +340,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         if s2 and swid and lid:
             from fantasy.leagues.nfl import season as nfl_season
 
-            _log(f"building nfl IN-SEASON board · {year} · league {lid}")
+            _log(f"building nfl IN-SEASON board · {year}")
             rows, meta = nfl_season.build(
                 year, lid, s2, swid, scoring,
                 int(cfg["my_team_id"]) if cfg.get("my_team_id") else None,
@@ -370,27 +368,28 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
-        next_gw = data.get("events", {}).get("next") or data.get("events", {}).get("current") or 1
+        next_gw = _next_gw(data)
+        # the learned model first, where it can run: the board uses the numbers
+        # it stored, whichever machine that was on
+        _fpl_model(db, data, next_gw)
         roster = json.loads(cfg["roster"]) if cfg.get("roster") else dict(FPL_ROSTER)
         teams = int(cfg.get("teams") or 8)
         league_id = cfg.get("league_id")
-        cookie = _fpl_cookie(cfg, env)
         try:
             overrides = json.loads(cfg["role_overrides"]) if cfg.get("role_overrides") else {}
         except (ValueError, TypeError):
             overrides = {}
-        _log(f"building fpl board · GW{next_gw} · {teams} teams · league {league_id or '—'}"
+        _log(f"building fpl board · GW{next_gw} · {teams} teams · {'league linked' if league_id else 'no league set'}"
              + (f" · {len(overrides)} role overrides" if overrides else ""))
-        rows = build(next_gw, roster, teams, league_id, cookie, role_overrides=overrides)
+        rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
+                     learned=db.predictions("fpl", "ml", next_gw))
         db.replace_draft_players(sport, rows)
-        db.upsert_league("fpl", current_round=int(next_gw))
-        try:
-            from fantasy.ml import serve
-        except ImportError:  # the ml extra isn't installed here
-            pass
-        else:
-            serve.run(db, data, int(next_gw), {r.ext_id: float(r.proj_points or 0) for r in rows},
-                      say=lambda m: _log(f"ml: {m}"))
+        db.upsert_league("fpl", current_round=next_gw)
+        # kept per gameweek, to be graded: the board's own model, and the number
+        # shown, which the live panel uses for a starter still to play
+        db.put_predictions("fpl", next_gw, "structural", {r.ext_id: r.raw["own_next"] for r in rows})
+        db.put_predictions("fpl", next_gw, "shown", {r.ext_id: r.proj_points for r in rows})
+        _grade_fpl(db, data, next_gw)
         owned = sum(1 for r in rows if not r.available)
         _log(f"wrote {len(rows)} players · {owned} owned in league · "
              f"{len(rows) - owned} free agents")
@@ -399,16 +398,45 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
     _log(f"{sport} adapter not implemented yet")
 
 
-def _fpl_cookie(cfg: dict, env: Env | None) -> str | None:
-    raw = cfg.get("pl_profile")
-    if not raw:
-        return None
-    if env and env.web_crypto_key:
+def _next_gw(data: dict) -> int:
+    events = data.get("events", {})
+    return int(events.get("next") or events.get("current") or 1)
+
+
+def _fpl_model(db: DB, data: dict, next_gw: int) -> None:
+    try:
+        from fantasy.ml import serve
+    except ImportError:  # the ml extra isn't installed here
+        return
+    serve.run(db, data, next_gw, say=lambda m: _log(f"ml: {m}"))
+
+
+def predict_fpl(db: DB) -> None:
+    """Only the learned model's part of the FPL sync: the trained model is on
+    the home machine even when the board is synced elsewhere. That board picks
+    its numbers up on its next sync."""
+    from fantasy.leagues.fpl.board import bootstrap
+
+    data = bootstrap()
+    _fpl_model(db, data, _next_gw(data))
+
+
+def _grade_fpl(db: DB, data: dict, next_gw: int) -> None:
+    """Fill in what everyone scored in the gameweeks that are over."""
+    from fantasy.leagues.fpl.league import _client, _get
+
+    over = {int(e["id"]) for e in data.get("events", {}).get("data") or [] if e.get("finished")}
+    for gw in over.intersection(db.ungraded_rounds("fpl", next_gw)):
         try:
-            return decrypt(raw)
-        except Exception as e:  # noqa: BLE001
-            _log(f"pl_profile decrypt failed, using as-is: {e}")
-    return raw  # allow a plaintext cookie for local use
+            with _client() as c:
+                els = _get(c, f"event/{gw}/live").get("elements") or {}
+        except Exception as e:  # noqa: BLE001 - the next sync tries again
+            _log(f"fpl: gameweek {gw} not graded: {reason(e)}")
+            continue
+        items = els.items() if isinstance(els, dict) else ((e.get("id"), e) for e in els)
+        n = db.grade_predictions("fpl", gw, {
+            str(k): float(((v or {}).get("stats") or {}).get("total_points") or 0) for k, v in items})
+        _log(f"graded GW{gw}: {n} predictions")
 
 
 def _store_nfl_league(db: DB, meta: dict, rows: list, my_team_id: str | None) -> None:

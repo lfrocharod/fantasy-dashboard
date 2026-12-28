@@ -1,82 +1,24 @@
 """Your FPL Draft mini-league: ownership (free-agent map), standings, draft
-history, and your current squad.
+history, and the lineups you fielded.
 
-Most endpoints on draft.premierleague.com are readable without auth. The
-`pl_profile` cookie is only needed for a specific team's live squad
-(`entry/{id}/event/{gw}`) and your own transactions.
+All public: no login. FPL shows a gameweek's lineup once its deadline passes;
+the one you're still picking needs a login, so the app doesn't have it.
 """
 
 from __future__ import annotations
-
-import re
 
 import httpx
 
 _BASE = "https://draft.premierleague.com/api"
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0 Safari/537.36"
 
-_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
-
-def split_auth(blob: str | None) -> tuple[str, str | None]:
-    """Pull a cookie string and/or a Bearer token out of whatever the user
-    pasted — a bare token, a `Bearer …` value, an `x-api-authorization:` line,
-    a `Cookie:` header, or a whole `curl` command copied from DevTools.
-
-    Returns (cookie_string, bearer_token). FPL's account API now authenticates
-    with the Bearer token (from `x-api-authorization`), not a session cookie.
-    """
-    if not blob:
-        return "", None
-    s = blob.strip()
-
-    bearer = None
-    m = re.search(r"[Bb]earer\s+(" + _JWT_RE.pattern + r")", s)
-    if m:
-        bearer = m.group(1)
-    elif _JWT_RE.fullmatch(s):
-        bearer = s
-
-    cookie = ""
-    # curl copies the cookie jar as  -b '...'  or  --cookie '...'
-    cm = re.search(r"(?:-b|--cookie)\s+'([^']+)'", s) or re.search(r'(?:-b|--cookie)\s+"([^"]+)"', s)
-    if cm:
-        cookie = cm.group(1)
-    else:
-        hm = re.search(r"[Cc]ookie:\s*([^\r\n']+)", s)
-        if hm:
-            cookie = hm.group(1).strip()
-        elif "=" in s and ";" in s and "\n" not in s and "curl" not in s:
-            cookie = s  # looks like a bare "a=b; c=d" string
-    return cookie, bearer
-
-
-def _client(auth: str | None = None) -> httpx.Client:
-    cookie_str, bearer = split_auth(auth)
-    cookies = {}
-    for part in cookie_str.split(";"):
-        if "=" in part:
-            k, _, v = part.strip().partition("=")
-            cookies[k] = v
-    headers = {"User-Agent": _UA}
-    if bearer:
-        headers["x-api-authorization"] = f"Bearer {bearer}"
-    return httpx.Client(headers=headers, cookies=cookies, timeout=30, follow_redirects=True)
-
-
-def has_auth(auth: str | None) -> bool:
-    """True when the pasted blob carries a usable Bearer token."""
-    return split_auth(auth)[1] is not None
+def _client() -> httpx.Client:
+    return httpx.Client(headers={"User-Agent": _UA}, timeout=30, follow_redirects=True)
 
 
 def _get(c: httpx.Client, path: str) -> dict:
-    url = f"{_BASE}/{path}"
-    r = c.get(url)
-    if r.status_code in (401, 403) and ("x-api-authorization" in c.headers or c.cookies):
-        # A request carrying an expired login is refused even by the public
-        # endpoints, and the token only lasts hours: ask again without it.
-        with _client() as anon:
-            r = anon.get(url)
+    r = c.get(f"{_BASE}/{path}")
     r.raise_for_status()
     return r.json()
 
@@ -85,8 +27,7 @@ def league_details(client: httpx.Client, league_id: str) -> dict:
     return _get(client, f"league/{league_id}/details")
 
 
-def fetch_ownership(client: httpx.Client, league_id: str, cookie: str | None
-                    ) -> tuple[dict[int, int], dict[int, str]]:
+def fetch_ownership(client: httpx.Client, league_id: str) -> tuple[dict[int, int], dict[int, str]]:
     """-> ({element_id: owner_entry_id}, {owner_entry_id: manager/team name})."""
     det = league_details(client, league_id)
     names = {
@@ -123,6 +64,19 @@ def parse_standings(det: dict) -> list[dict]:
     return out
 
 
+def parse_waivers(det: dict, events: dict) -> dict | None:
+    """Who claims in which order, and the next gameweek's deadlines. None for a
+    league without waivers, or when FPL left something out."""
+    order = sorted((e["waiver_pick"], str(e["entry_id"])) for e in det.get("league_entries", [])
+                   if e.get("waiver_pick") and e.get("entry_id"))
+    gw = events.get("next")
+    event: dict = next((e for e in events.get("data") or [] if gw and e.get("id") == gw), {})
+    if (det.get("league") or {}).get("transaction_mode") != "waivers" or not order or not event.get("waivers_time"):
+        return None
+    return {"gw": gw, "order": [entry for _, entry in order],
+            "waivers_at": event["waivers_time"], "deadline": event.get("deadline_time")}
+
+
 def parse_choices(client: httpx.Client, league_id: str) -> list[dict]:
     ch = _get(client, f"draft/{league_id}/choices").get("choices", [])
     return [{
@@ -156,7 +110,7 @@ def _picks_to_lineup(picks: list[dict], source: str) -> list[dict]:
 
 def fetch_gw_lineup(client: httpx.Client, entry_id: str, gw: int) -> list[dict]:
     """The lineup you fielded in gameweek `gw`, the one that scores it: [] if
-    FPL won't show it (before the deadline, or not to this session)."""
+    FPL won't show it (before the deadline)."""
     try:
         d = _get(client, f"entry/{entry_id}/event/{gw}")
     except (httpx.HTTPError, ValueError):
@@ -164,33 +118,12 @@ def fetch_gw_lineup(client: httpx.Client, entry_id: str, gw: int) -> list[dict]:
     return _picks_to_lineup(d.get("picks", []), f"event/{gw}")
 
 
-def fetch_my_squad(
-    client: httpx.Client, entry_id: str, next_gw: int, authed: bool, log=lambda _m: None
-) -> list[dict]:
-    """The lineup you set on FPL's "Pick Team" tab.
+def fetch_my_squad(client: httpx.Client, entry_id: str, next_gw: int) -> list[dict]:
+    """The latest lineup you fielded.
 
     Each pick: element id, `position` 1-15 (1-11 = the starting XI in the
     formation you chose, 12-15 = bench order), and captain / vice flags.
-
-    With a logged-in Bearer token we read `entry/{id}/my-team` — the LIVE
-    editable team for the upcoming gameweek, i.e. exactly what Pick Team shows.
-    Without one the API only exposes completed gameweeks, so we fall back to the
-    most recent one you actually fielded.
     """
-    if authed:
-        try:
-            d = _get(client, f"entry/{entry_id}/my-team")
-            lu = _picks_to_lineup(d.get("picks", []), "my-team")
-            if lu:
-                return lu
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in (401, 403):
-                log("  my-team: 401/403 — the token is missing or expired. Copy a "
-                    "fresh one (DevTools -> Network -> an api/ request -> "
-                    "x-api-authorization: Bearer ...) into Settings. Using last "
-                    "fielded XI for now.")
-        except Exception:  # noqa: BLE001,S110
-            pass
     for gw in (next_gw, next_gw - 1, next_gw - 2):
         if gw < 1:
             continue

@@ -3,6 +3,7 @@ merged, with value-based-draft (VBD) points over replacement."""
 
 from __future__ import annotations
 
+from fantasy.core.joblog import reason
 from fantasy.core.text import normalise
 from fantasy.leagues.draft.types import DraftRow
 from fantasy.leagues.nfl import espn as espn_nfl
@@ -25,7 +26,7 @@ def _merge_fantasypros(rows: list[DraftRow], scoring: str) -> None:
     try:
         fp_rows = fantasypros.fetch(scoring)
     except Exception as e:  # noqa: BLE001
-        print(f"[draft] FantasyPros merge skipped: {e}", flush=True)
+        print(f"[draft] FantasyPros merge skipped: {reason(e)}", flush=True)
         return
     fp = fantasypros.index_by_name(fp_rows)
     # surname+team fallback index

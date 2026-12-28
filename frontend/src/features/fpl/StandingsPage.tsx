@@ -50,7 +50,7 @@ function Standings({ d }: { d: Api["FplStandingsResponse"] }) {
                 <th>Manager</th>
                 <th className="num">{d.isH2H ? "H2H pts" : "Total"}</th>
                 {d.isH2H && <th className="num hide-sm">W-D-L</th>}
-                <th className="num">Squad ROS</th>
+                <th className="num">XI ROS</th>
                 <th className="num">Proj. final</th>
                 {d.simulated && <th className="num hide-sm">Win</th>}
                 {d.simulated && <th className="num hide-sm">Top½</th>}
@@ -93,8 +93,8 @@ function Standings({ d }: { d: Api["FplStandingsResponse"] }) {
           </table>
         </div>
         <p className="text-xs text-[var(--muted)]">
-          Rows are the current table. <b>Proj. final</b> = current points + roster's projected rest-of-season output
-          (best legal XI each GW); the <b>→#N</b> tag is where that projection puts them (green = climbing, red =
+          Rows are the current table. <b>Proj. final</b> = current points + what the squad's best legal XI is projected
+          to score in the rest of the season; the <b>→#N</b> tag is where that puts them (green = climbing, red =
           slipping).
           {d.simulated && (
             <>
@@ -141,8 +141,8 @@ function Standings({ d }: { d: Api["FplStandingsResponse"] }) {
       <Legend
         items={[
           ["Total / H2H pts", d.isH2H ? "league H2H points (win 3 / draw 1)" : "cumulative fantasy points"],
-          ["Squad ROS", "roster's total projected points for the rest of the season"],
-          ["Proj. final", "current points + squad ROS — a naive end-of-season forecast"],
+          ["XI ROS", "projected points of the squad's best legal XI for the rest of the season"],
+          ["Proj. final", "current points + XI ROS — a naive end-of-season forecast"],
           ["Gap", "projected points behind the leader"],
         ]}
       />

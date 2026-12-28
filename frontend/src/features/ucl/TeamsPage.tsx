@@ -53,8 +53,7 @@ function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
                     <div key={p.playerId}>
                       {p.name}{" "}
                       <span className="text-[var(--muted)]">
-                        {p.statusCode >= 2 ? "out" : "doubt"}
-                        {p.statusDetail ? ` (${p.statusDetail})` : ""}
+                        {p.statusDetail || (p.statusCode >= 2 ? "out" : "doubtful")}
                       </span>
                     </div>
                   ))

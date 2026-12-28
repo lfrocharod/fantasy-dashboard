@@ -1,4 +1,5 @@
-import { $api, type Api } from "@/api/client";
+import { useState } from "react";
+import { $api, fetchClient, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { dateTime, fmt, signed } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section, StatCard } from "@/shared/ui";
@@ -40,6 +41,42 @@ function OppCell({ opp, home, fdr }: FixtureCtx) {
   );
 }
 
+function FreeTransfers({ left, sure, md }: { left: number; sure: boolean; md: number }) {
+  const [value, setValue] = useState(String(left));
+  const [msg, setMsg] = useState("");
+  async function save() {
+    const { response } = await fetchClient.POST("/api/settings/ucl", { body: { freeTransfers: Number(value) } });
+    setMsg(response.ok ? "Saved. The next sync uses it." : "Couldn't save it. Try again.");
+  }
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        {sure ? "" : "About "}
+        <b>{left}</b> free transfer{left === 1 ? "" : "s"} left for matchday {md}.{" "}
+        <span className="text-[var(--muted)]">
+          {sure
+            ? "Counted from your saved squads: 2 a matchday, and one unused one carries over."
+            : "This is an estimate: the app missed your final squad for an earlier matchday. Check it in UEFA's app."}
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-[var(--muted)]">
+          UEFA&apos;s app says
+          <select value={value} onChange={(e) => setValue(e.target.value)} className="input w-auto">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={() => void save()}>
+          Save
+        </button>
+        <span role="status">{msg}</span>
+      </div>
+    </div>
+  );
+}
+
 function Optimizer({ data }: { data: Output }) {
   const gain = data.optimisedXpts - data.baselineXpts;
   return (
@@ -52,7 +89,7 @@ function Optimizer({ data }: { data: Output }) {
         </div>
       )}
       {data.idealSquad && (
-        <Section title="If you wildcarded now">
+        <Section title={data.deadlineOpen ? "The best squad you could pick" : "If you wildcarded now"}>
           <p className="text-sm text-[var(--muted)]">
             Best possible 15 for the next {data.idealSquad.horizon} matchday(s) —{" "}
             <b>{data.idealSquad.changesFromCurrent}</b> changes from your current squad, €
@@ -132,6 +169,11 @@ function Optimizer({ data }: { data: Output }) {
       </Section>
 
       <Section title="Transfer suggestions">
+        {data.deadlineOpen ? (
+          <p className="text-sm">Every transfer is free until matchday {data.matchday}&apos;s deadline.</p>
+        ) : (
+          data.freeTransfers != null && <FreeTransfers left={data.freeTransfers} sure={data.freeTransfersSure} md={data.matchday} />
+        )}
         {data.transfers.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">
             No transfer improves your projected points over the next {data.horizon} matchday(s) once the –4 hit is
@@ -204,12 +246,12 @@ function SquadTable({ picks }: { picks: SquadPick[] }) {
       b.horizonXpts - a.horizonXpts,
   );
   return (
-    <table className="dtable">
+    <table className="dtable dtable-tight">
       <thead>
         <tr>
           <th>Pos</th>
           <th>Player</th>
-          <th>Team</th>
+          <th className="hide-sm">Team</th>
           <th>Opponent</th>
           <th className="num">€m</th>
           <th className="num">Proj (horizon)</th>
@@ -223,7 +265,7 @@ function SquadTable({ picks }: { picks: SquadPick[] }) {
               <PosBadge position={p.position} />
             </td>
             <td className="font-medium">{p.name}</td>
-            <td>{p.team}</td>
+            <td className="hide-sm">{p.team}</td>
             <OppCell {...p} />
             <td className="num">{fmt(p.price)}</td>
             <td className="num font-semibold">{fmt(p.horizonXpts, 0)}</td>
@@ -339,6 +381,12 @@ function AnalysisSections({ data }: { data: Output }) {
 
       {caps && caps.candidates.length > 0 && (
         <Section title="Captain analysis (this matchday)">
+          {data.captaincy && (
+            <p className="text-sm">
+              {{ keep: "Keep", change: "Change to", set: "Pick" }[data.captaincy.recommendation]}{" "}
+              <b>{data.captaincy.pick.name}</b>: {data.captaincy.why}.
+            </p>
+          )}
           <p className="text-sm text-[var(--muted)]">
             Safe pick: <b>{caps.safePick?.name ?? "—"}</b>
             {caps.safePick && (
@@ -408,7 +456,7 @@ function AnalysisSections({ data }: { data: Output }) {
                   </span>
                 </div>
                 <div className="table-wrap">
-                  <table className="dtable">
+                  <table className="dtable dtable-tight">
                     <thead>
                       <tr>
                         <th>Pos</th>
@@ -441,6 +489,16 @@ function AnalysisSections({ data }: { data: Output }) {
         </Section>
       )}
 
+      {chips?.used.limitless && chips.used.wildcard && (
+        <Section title="Chips">
+          <p className="text-sm">
+            You&apos;ve played both: Limitless in matchday {chips.used.limitless} and the Wildcard in matchday{" "}
+            {chips.used.wildcard}. Each can be played once in the whole competition.
+          </p>
+          <p className="mt-1 text-xs text-[var(--muted)]">Worked out from the squad you had each matchday.</p>
+        </Section>
+      )}
+
       {chips && chips.perMatchday.length > 0 && (
         <Section title="Chip strategy">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -451,6 +509,7 @@ function AnalysisSections({ data }: { data: Output }) {
               ] as const
             ).map(([k, label]) => {
               const rec = chips.recommend[k];
+              const played = chips.used[k];
               return (
                 <div key={k} className="card p-3">
                   <div className="flex items-baseline justify-between">
@@ -461,15 +520,17 @@ function AnalysisSections({ data }: { data: Output }) {
                           MD{rec.matchday} <span className="text-[var(--good)]">+{fmt(rec.gain)}</span>
                         </>
                       ) : (
-                        <span className="text-[var(--muted)]">hold</span>
+                        <span className="text-[var(--muted)]">{played ? `played in MD${played}` : "hold"}</span>
                       )}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[var(--muted)]">
                     {rec?.why ??
-                      (k === "limitless"
-                        ? "Your squad can already field a competitive XI every matchday — no need."
-                        : "No clear window yet.")}
+                      (played
+                        ? "Each chip can be played once in the whole competition."
+                        : k === "limitless"
+                          ? "Your squad can already field a competitive XI every matchday — no need."
+                          : "Your free transfers get you close to the best squad you could buy.")}
                   </p>
                 </div>
               );
@@ -487,8 +548,8 @@ function AnalysisSections({ data }: { data: Output }) {
                   <th className="num" title="best XI from the whole pool (price ignored) minus the free-transfer XI — one matchday only">
                     Limitless +
                   </th>
-                  <th className="num" title="rebuild the squad and keep it — gain over the planning horizon (bigger scale than Limitless)">
-                    Wildcard + (horizon)
+                  <th className="num" title="a new squad, kept until everyone next gets unlimited transfers, minus the free-transfer XI of those matchdays">
+                    Wildcard +
                   </th>
                 </tr>
               </thead>

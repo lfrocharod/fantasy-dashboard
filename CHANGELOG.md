@@ -5,6 +5,91 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 ## [Unreleased]
 
+### Added
+- **FPL:** a waiver plan: your claims in the order to enter them, who to drop
+  for each, your place in the waiver order and when claims close.
+- **FPL:** Home says when waivers close and when the lineup locks, during the
+  last day before each, and its waiver tips open the waiver plan.
+- **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
+  which day, and what it does to your points and your win chance. One spot can
+  serve several players in turn.
+- One phone message a day, only when there's something to do: FPL and Champions
+  League deadlines, NBA pickups and lineups. It comes from whichever machine
+  syncs first after 8:00. An NBA starter ruled out later in the day is told once.
+- A note next to "Data updated" when one source behind a league has gone quiet:
+  since which day its numbers stand still.
+- An icon and a short name for a phone's home screen.
+
+### Fixed
+- **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
+  last saved before its deadline no longer counts as the one that played. When
+  a squad was missed the number is marked as an estimate, and you can correct it.
+- **UCL:** start chances. This season's minutes were read as last season's, so
+  someone who had started all six matches counted as 60%; injured and suspended
+  players kept half their chance; and some regulars were taken for a namesake
+  at another club.
+- **UCL:** the pages agree on the captain. "Keep" names the captain you have,
+  where it could show someone else, and Home, the overview and the checklist
+  follow the same call. The tip to bench late-day players leaves your captain
+  out and waits until two days before the deadline. Projected totals are for a
+  legal eleven.
+- **UCL:** chip advice covers only the chips you still have. The Wildcard is
+  valued for the matchdays its squad would really last, within your real
+  budget, against the team your free transfers get you anyway. It no longer
+  shares a matchday with Limitless.
+- **UCL:** the Rivals page follows each rival's own team. Every rival had been
+  saved with your squad, captain and points, because UEFA answers that request
+  with the signed-in manager's team. They are now asked for the way UEFA's site
+  does, and the squads saved before are ignored. UEFA shows nobody's new team
+  until a matchday's deadline, so until then the page works from the teams your
+  rivals played last.
+- **FPL:** while a gameweek is being played, a player whose match is still to
+  come no longer counts as left out of it. That cut a regular's start chance
+  from 94% to 77%, and his projections by 15%, until his club played. The live
+  panel stops listing players as still to play once their match has ended, and
+  shows the likely automatic substitutions from then.
+- **FPL:** Team watch names each club's penalty, free-kick and corner takers.
+  They read "unknown" for all 20 clubs, because FPL's draft feed leaves them
+  empty; they now come from its main feed.
+- **FPL:** the booking warnings follow the Premier League's cut-offs: 5
+  bookings count up to a club's 19th match, 10 up to its 32nd, 15 all season.
+  Every fifth booking used to count.
+- **FPL:** the projected final table counts the best eleven each squad can
+  field. It added up all 15 players, so a deep bench looked like points.
+- **NBA:** projected scores and win chances come true. Healthy players miss
+  about one game in ten, which the app left out, and a side given 85% won 78%
+  of the time.
+- **NBA:** trade ideas judge the other manager's side by this season's
+  averages. They went by ESPN's preseason projections, so they kept offering
+  players who had fallen far below them.
+- **NBA:** the tip for tonight's lineup names one player to bench for each one
+  to start, and nobody when a slot is open.
+- **Phone:** tables fit the screen, so the columns that decide something
+  (expected points, gain, who to drop) are no longer off to the right. Buttons
+  are easier to tap, and the page doesn't zoom in when you pick a field.
+- A page that crashes no longer takes the menu with it.
+
+### Changed
+- **FPL:** no login. The overview recommends an XI for the next gameweek, and
+  shows the one you really fielded once it's public. It no longer compares the
+  recommendation with an earlier gameweek's lineup.
+- **FPL:** every projection mixes the learned model, the app's own model and
+  the player's points so far, and the learned model looks six gameweeks ahead.
+  In a test on gameweeks 7 to 14 the first waiver claim brought 2.4 points a
+  gameweek instead of 1.1.
+- **FPL:** waivers are ranked by what a claim adds to your best eleven next
+  gameweek, on the Optimizer, on Home and in the phone message. They went by six
+  gameweeks. A fit top-20 draft pick can now be the one to drop, when the
+  newcomer has scored more points a game.
+- **UCL:** a player's points come from his price, his position and the
+  opponent. His own few matches say little that his price doesn't. Clean sheets
+  follow this season's goals.
+- You stay signed in for 30 days after your last visit, not after signing in.
+- Vercel builds only `main`. Preview links on pull requests are gone.
+- GitHub tries to sync three times an hour, because it drops some scheduled runs.
+  The home machine also syncs FPL, NFL or NBA when its data is more than two
+  hours old.
+
 ## [2.1.5] — 2026-10-15
 
 ### Fixed

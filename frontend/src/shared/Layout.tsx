@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { $api, fetchClient } from "@/api/client";
+import { relTime } from "./format";
 import { Loading } from "./ui";
 
 const LINKS = [
@@ -22,7 +23,7 @@ function TopNav({ demo }: { demo: boolean }) {
   }
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:gap-6 sm:px-4">
+      <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-1.5 sm:gap-6 sm:px-4 sm:py-2.5">
         <Link to="/" className="shrink-0 font-semibold">
           <span aria-hidden>⚽</span>
           <span className="ml-1 hidden sm:inline">Fantasy Dashboard</span>
@@ -34,7 +35,7 @@ function TopNav({ demo }: { demo: boolean }) {
               to={l.to}
               end={l.end}
               className={({ isActive }) =>
-                `shrink-0 whitespace-nowrap ${isActive ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]"}`
+                `shrink-0 whitespace-nowrap py-2 sm:py-0 ${isActive ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]"}`
               }
             >
               <span className="sm:hidden">{l.short}</span>
@@ -84,26 +85,44 @@ export function Layout() {
   );
 }
 
-/** Tabs inside a league (Overview, Players & FA, Team watch, …). */
+/** When this league's data last landed. The demo's is frozen on purpose, so it says nothing there. */
+function DataAge({ league }: { league: string }) {
+  const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
+  const ages = $api.useQuery("get", "/api/freshness");
+  const age = ages.data?.find((f) => f.league === league);
+  if (session.data?.demo !== false || !age?.updatedAt) return null;
+  return (
+    <p className="mt-2 text-xs text-[var(--muted)]" style={age.stale ? { color: "var(--warn)" } : undefined}>
+      Data updated {relTime(age.updatedAt)}
+      {age.stale && " ⚠ The sync may be off or a login expired, so check before you act on this."}
+      {age.note && ` · ${age.note}`}
+    </p>
+  );
+}
+
+/** Tabs inside a league (Overview, Players & FA, Team watch, …), and how old its data is. */
 export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string][] }) {
   return (
-    <nav className="flex flex-wrap gap-1 border-b border-[var(--border)]" aria-label="sections">
-      {tabs.map(([path, label]) => (
-        <NavLink
-          key={path}
-          to={path ? `${base}/${path}` : base}
-          end={!path}
-          className={({ isActive }) =>
-            `-mb-px border-b-2 px-3 py-2 text-sm ${
-              isActive
-                ? "border-[var(--accent)] font-medium text-[var(--accent)]"
-                : "border-transparent text-[var(--muted)]"
-            }`
-          }
-        >
-          {label}
-        </NavLink>
-      ))}
-    </nav>
+    <div>
+      <nav className="flex flex-wrap border-b border-[var(--border)] sm:gap-1" aria-label="sections">
+        {tabs.map(([path, label]) => (
+          <NavLink
+            key={path}
+            to={path ? `${base}/${path}` : base}
+            end={!path}
+            className={({ isActive }) =>
+              `-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
+                isActive
+                  ? "border-[var(--accent)] font-medium text-[var(--accent)]"
+                  : "border-transparent text-[var(--muted)]"
+              }`
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      <DataAge league={base.slice(1).toUpperCase()} />
+    </div>
   );
 }

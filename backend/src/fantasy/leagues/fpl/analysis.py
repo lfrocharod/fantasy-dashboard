@@ -10,7 +10,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fantasy.football.formation import pick_formation_xi
@@ -178,10 +178,15 @@ def neutral_value(p: FplPlayer, h: str) -> float:
     """What a typical rival would value the player at over a window — season
     output plus a draft-rank floor, deliberately NOT our form-sensitive
     projection, so an "easy sell" is one both sides think they win."""
+    there, start = 1.0, p.p_start
     if p.unavailable:
-        return 0.0
+        # out now, but worth what's left of the window once he's back
+        share = p.avail_near if h == "medium" else p.avail_ros if h == "season" else 0.0
+        if not share:
+            return 0.0
+        there, start = share, p.fit_start
     rate = 0.62 * p.ppg + 0.38 * rank_to_ppg(p.provider_rank)
-    avail = 0.55 + 0.45 * min(1.0, p.p_start / 0.9)
+    avail = there * (0.55 + 0.45 * min(1.0, start / 0.9))
     return rate * window_gws(p, h) * avail
 
 
@@ -217,6 +222,13 @@ class Upgrade:
     gain: float
 
 
+def _star_stays(p: FplPlayer, newcomer: FplPlayer) -> bool:
+    """A top-20 draft pick whose projection looks weak is often a thin sample: a
+    new signing, someone back from injury. He only makes room while he's fit, and
+    for someone who has scored more points a game."""
+    return 0 < p.provider_rank <= 20 and (p.unavailable or p.ppg >= newcomer.ppg)
+
+
 def weak_spots(
     lineup: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], h: str = "medium"
 ) -> list[Upgrade]:
@@ -236,12 +248,8 @@ def weak_spots(
     bar = 1.5 if h == "short" else 6 if h == "medium" else 18
     out: list[Upgrade] = []
     for s in lineup:
-        # An elite draft asset (top ~20) whose projection looks weak is almost
-        # always a thin-sample artefact — a new signing, an injury returnee.
-        if s.provider_rank and s.provider_rank <= 20:
-            continue
         cands = sorted((p for p in fit_free if p.pos == s.pos), key=lambda p: -val(p))
-        if not cands:
+        if not cands or _star_stays(s, cands[0]):
             continue
         best = cands[0]
         gain = val(best) - val(s)
@@ -252,11 +260,78 @@ def weak_spots(
     return sorted(out, key=lambda u: -u.gain)[:6]
 
 
+PICKUP_BAR = 1  # points a claim has to add next gameweek
+PICKUP_POOL = 8  # free agents tried per position
+LATER, LATER_MAX = 0.1, 0.5  # what a point after next gameweek counts for, and all of them together
+
+
+@dataclass(slots=True)
+class Claim:
+    out: FplPlayer
+    in_: FplPlayer
+    gain: float  # what it adds to your best XI next gameweek
+    gain_all: float  # and over all the gameweeks shown
+    backup: bool = False  # only counts if the first claim fails: it drops the same player
+
+    @property
+    def worth(self) -> float:
+        """What orders the claims. The next gameweek decides; the ones after it
+        count for half a point at most, so that a near-tie goes to the swap that's
+        better for longer."""
+        return round(self.gain + _clamp(LATER * (self.gain_all - self.gain), -LATER_MAX, LATER_MAX), 6)
+
+
+def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Claim]:
+    """Every swap that adds enough to the points your best XI projects next
+    gameweek: someone at the same position (a draft squad is always 2-5-5-3),
+    who isn't worth more than the newcomer over the rest of the season, nor a
+    star who should stay. Best first."""
+    now, now_all = xi_value(squad, "short"), xi_value(squad, "medium")
+    found: list[Claim] = []
+    for pos in POSITIONS:
+        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "short")),
+                       key=lambda p: -p.gw_xpts(0))[:PICKUP_POOL]
+        drops = sorted((p for p in squad if p.pos == pos), key=lambda p: value_for(p, "season"))
+        for c in cands:
+            for d in drops:
+                if value_for(d, "season") > value_for(c, "season") or _star_stays(d, c):
+                    continue
+                after = [p for p in squad if p is not d] + [c]
+                gain = xi_value(after, "short") - now
+                if gain > PICKUP_BAR:
+                    found.append(Claim(out=d, in_=c, gain=gain, gain_all=xi_value(after, "medium") - now_all))
+    return sorted(found, key=lambda c: -c.worth)
+
+
+def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Claim | None:
+    """The one claim that adds the most next gameweek, and who goes for it."""
+    return next(iter(_pickups(squad, free_agents)), None)
+
+
+def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], limit: int = 5) -> list[Claim]:
+    """Claims in the order to enter them. FPL gives each manager one successful
+    claim a round and skips a claim whose player, or drop, is gone. So: the best
+    swap, then what's still worth having if it works (another drop) or if someone
+    else gets there first (the same drop), by what each adds."""
+    swaps = _pickups(squad, free_agents)
+    if not swaps:
+        return []
+    first = swaps[0]
+    after = [p for p in squad if p is not first.out] + [first.in_]
+    rest: dict[str, Claim] = {}
+    for c in _pickups(after, [p for p in free_agents if p is not first.in_]):
+        if c.out is not first.in_:
+            rest.setdefault(c.in_.ext_id, c)
+    for c in swaps:
+        if c.out is first.out and c.in_ is not first.in_:
+            rest.setdefault(c.in_.ext_id, replace(c, backup=True))
+    return [first, *sorted(rest.values(), key=lambda c: -c.worth)][:limit]
+
+
 LONG_TERM_NEWS = re.compile(
-    r"unknown return|out for the season|long[- ]term|acl|achilles|surgery|"
-    r"expected back .*(oct|nov|dec|jan)",
-    re.I,
+    r"unknown return|out for the season|long[- ]term|acl|achilles|surgery", re.I
 )
+LONG_TERM_WEEKS = 6
 RETURN_SOON = re.compile(r"expected back|late fitness test|knock|assessed|day[- ]to[- ]day", re.I)
 
 
@@ -272,8 +347,10 @@ def stash_candidates(players: Sequence[FplPlayer], mine_ids: set[str]) -> list[F
         elite = p.provider_rank <= 30 or p.fit_horizon / 6 >= 5.8
         if not elite:
             return False
-        long_term = bool(LONG_TERM_NEWS.search(p.news)) or (
-            p.status == "i" and not RETURN_SOON.search(p.news)
+        long_term = (
+            bool(LONG_TERM_NEWS.search(p.news))
+            or (p.status == "i" and not RETURN_SOON.search(p.news))
+            or (p.weeks_out or 0) > LONG_TERM_WEEKS
         )
         return not (long_term and p.provider_rank > 12)
 

@@ -7,7 +7,7 @@ import { Flags, startPct, type Player } from "./common";
 const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
 const SORTS = {
-  horizon: "next 6 GW", proj: "next GW", ml: "next GW (ML)", vbd: "value over replacement", csProb: "clean-sheet %",
+  proj: "next GW", horizon: "next 6 GW", ml: "next GW (ML)", vbd: "value over replacement", csProb: "clean-sheet %",
   form: "form", totalPoints: "total points", xgi90: "xGI/90", ict90: "ICT/90", thr90: "Threat/90",
   cre90: "Creativity/90",
 } as const;
@@ -25,7 +25,7 @@ export default function FplPlayersPage() {
 
 function Players({ d }: { d: Api["BoardResponse"] }) {
   const [pos, setPos] = useState<Pos>("ALL");
-  const [sort, setSort] = useState<Sort>("horizon");
+  const [sort, setSort] = useState<Sort>("proj");
   const [search, setSearch] = useState("");
   const [availableOnly, setAvailableOnly] = useState(true);
   const mine = useMemo(() => new Set(d.myIds), [d.myIds]);
@@ -65,7 +65,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
               <th className="hide-sm">Team</th>
               <th>Opp</th>
               <th className="num">xPts</th>
-              <th className="num" title="the learned model's expected points next gameweek (see the backtest report)">ML</th>
+              <th className="num" title="the learned model's expected points next gameweek, part of xPts (see the backtest report)">ML</th>
               <th className="num hide-sm">Range</th>
               <th className="num" title={`sum of projected points over the next ${d.gws.length} gameweeks`}>xPts·{d.gws.length}</th>
               <th className="num hide-sm">Start%</th>
@@ -74,7 +74,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
               <th className="num hide-sm">ICT90</th>
               <th className="num hide-sm" title="expected goals conceded per 90 while on the pitch — lower is better for DEF/GK value">xGC90</th>
               <th className="num hide-sm">Form</th>
-              <th>Owner</th>
+              <th className={availableOnly ? "hide-sm" : undefined}>Owner</th>
             </tr>
           </thead>
           <tbody>
@@ -104,7 +104,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
                 </td>
                 <td className="num hide-sm">{p.pos === "FWD" || !p.xgc90 ? "–" : fmt(p.xgc90, 2)}</td>
                 <td className="num hide-sm">{fmt(p.form)}</td>
-                <td className="text-xs">
+                <td className={`text-xs ${availableOnly ? "hide-sm" : ""}`}>
                   {mine.has(p.extId) ? (
                     <span className="text-[var(--accent)]">you</span>
                   ) : p.available ? (
@@ -121,8 +121,8 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
 
       <Legend
         items={[
-          ["xPts / xPts·N", "projected draft points — next gameweek, then the sum over the next N shown"],
-          ["ML", "a second opinion: gradient-boosted trees trained on seven seasons of public FPL data, backtested walk-forward (graded weekly on the Overview)"],
+          ["xPts / xPts·N", "projected draft points, next gameweek and the next N together: the app's own model, the learned one (ML) and his points per gameweek this season. ML counts for half"],
+          ["ML", "gradient-boosted trees trained on seven seasons of public FPL data, backtested walk-forward (graded weekly on the Overview)"],
           ["Range", "~15th–85th percentile next-GW outcome (blank · mean · haul) — wider for boom/bust attackers, tighter for a nailed defender's appearance + DEFCON floor"],
           ["Start%", "modelled chance of starting the next match"],
           ["CS%", "clean-sheet probability (opponent attack vs your team's defence). GKP/DEF worth 4, MID 1"],

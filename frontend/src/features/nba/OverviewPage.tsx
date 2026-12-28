@@ -4,6 +4,7 @@ import { DraftSetup } from "@/features/draft/DraftSetup";
 import { fmt, signed } from "@/shared/format";
 import { Checklist, EmptyState, Legend, QueryView, StatCard, SubHeading } from "@/shared/ui";
 import { ESPN_SETUP_HINT, Who, dayLabel } from "./common";
+import { PickupPlan } from "./PickupPlan";
 import { Streams } from "./Streams";
 
 export default function NbaOverviewPage() {
@@ -60,6 +61,8 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
             </section>
           )}
 
+          {o.plan && <PickupPlan plan={o.plan} winPct={s?.winPct ?? null} />}
+
           <section className="space-y-2">
             <SubHeading>Your roster</SubHeading>
             <div className="card table-wrap">
@@ -102,7 +105,7 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
             </div>
           </section>
 
-          {o.streams.length > 0 && <Streams streams={o.streams} />}
+          {!o.plan && o.streams.length > 0 && <Streams streams={o.streams} />}
 
           <p className="text-xs text-[var(--muted)]">
             Pickups:{" "}
@@ -121,7 +124,7 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
               ["FP/g", "fantasy points per game in your league's scoring — ESPN's projection early on, your player's own average as games pile up"],
               ["Games left", "his NBA team's games from today to the end of this matchup"],
               ["Starts / −n", "games the daily optimizer starts him / games he'd sit because your slots are full"],
-              ["Proj", "expected points over the days left if he started every game — injury tags count less the further ahead"],
+              ["Proj", "expected points over the days left if he started every game he plays: injury tags count less the further ahead, and anyone may sit out one game in ten"],
               ["ROS", "rest-of-season points: per-game rate × games left × the share he's expected to play"],
               ["next game", "start / bench is the best lineup for the next game day; no game = his team is off"],
             ]}

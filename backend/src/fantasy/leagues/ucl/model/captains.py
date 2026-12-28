@@ -43,9 +43,7 @@ def analyse_captains(rows: list[dict], *, top_n: int = 6) -> dict:
     # a differential captain still has to be a *plausible* captain — within ~65%
     # of the best pick's EV — not a low-owned lottery ticket.
     top_ev = shortlist[0]["ev"] if shortlist else 0.0
-    diff_pool = [c for c in cands if c["owned"] < 15 and c["ev"] >= 0.65 * top_ev] or [
-        c for c in cands if c["owned"] < 15
-    ] or cands
+    diff_pool = [c for c in cands if c["owned"] < 15 and c["ev"] >= 0.65 * top_ev]
     differential = max(diff_pool, key=lambda c: c["ceiling"], default=None)
     return {
         "candidates": shortlist,

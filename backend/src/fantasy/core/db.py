@@ -33,6 +33,8 @@ class DB:
         return psycopg.connect(
             self.url, autocommit=True, connect_timeout=15,
             keepalives=1, keepalives_idle=30,
+            # Neon's pooled address (the website's): see core/database.py
+            prepare_threshold=None if "-pooler." in self.url else 5,
         )
 
     def _connect(self) -> psycopg.Connection:
@@ -55,6 +57,33 @@ class DB:
     @contextmanager
     def conn(self) -> Iterator[psycopg.Connection]:
         yield self._connect()
+
+    @contextmanager
+    def sync_lock(self, sport: str, wait: int = 120) -> Iterator[bool]:
+        """One sync of a league at a time, wherever it runs. The lock lives in an
+        open transaction on a connection of its own, so it also works through
+        Neon's pooler and goes away with the process. Yields False when another
+        sync still holds it after `wait` seconds."""
+        with psycopg.connect(self.url, connect_timeout=15) as c:
+            held = True
+            try:
+                c.execute("select set_config('lock_timeout', %s, true)", (f"{wait}s",))
+                c.execute("select pg_advisory_xact_lock(hashtext('fantasy-sync'), hashtext(%s))", (sport,))
+            except psycopg.errors.LockNotAvailable:
+                held = False
+            try:
+                yield held
+            finally:
+                try:
+                    c.rollback()
+                except psycopg.Error:
+                    pass  # the connection dropped, and the lock with it
+
+    def board_ages(self) -> dict[str, float]:
+        """Hours since each draft league's board was last rebuilt."""
+        with self.conn() as c:
+            return {s: float(h) for s, h in c.execute(
+                "select sport, extract(epoch from now() - max(updated_at)) / 3600 from draft_players group by 1")}
 
     def _many(self, sql: str, rows: list[tuple], *, atomic_delete: str | None = None,
               delete_args: tuple = ()) -> None:
@@ -463,6 +492,14 @@ class DB:
             for r in rows
         ]
 
+    def load_squad_ids(self) -> dict[int, tuple[set[int], datetime]]:
+        """matchday -> (the players in the squad saved for it, when it was saved)."""
+        out: dict[int, tuple[set[int], datetime]] = {}
+        with self.conn() as c:
+            for md, pid, at in c.execute("select matchday, player_id, updated_at from my_squad"):
+                out.setdefault(md, (set(), at))[0].add(pid)
+        return out
+
     # ---- league state (leagues / entries / matchups / lineup / documents) ----
 
     _LEAGUE_COLS = (
@@ -591,6 +628,19 @@ class DB:
                 [(sport, round_, ext, model, float(v)) for ext, v in values.items()],
             )
 
+    def predictions(self, sport: str, model: str, since: int) -> dict[int, dict[str, float]]:
+        """{round: {ext_id: predicted}} for the rounds from `since` on."""
+        with self.conn() as c:
+            rows = c.execute(
+                """select round, ext_id, predicted from model_predictions
+                   where sport=%s and model=%s and round >= %s""",
+                (sport, model, since),
+            ).fetchall()
+        out: dict[int, dict[str, float]] = {}
+        for rnd, ext, points in rows:
+            out.setdefault(int(rnd), {})[str(ext)] = float(points)
+        return out
+
     def ungraded_rounds(self, sport: str, before: int) -> list[int]:
         with self.conn() as c:
             rows = c.execute(
@@ -600,21 +650,25 @@ class DB:
             ).fetchall()
         return [int(r[0]) for r in rows]
 
-    def grade_predictions(self, sport: str, round_: int, actual: Mapping[str, float]) -> int:
-        """Fill in what each player actually scored; returns rows graded."""
+    def grade_predictions(self, sport: str, round_: int, actual: Mapping[str, float],
+                          *, missing_scored_nothing: bool = True) -> int:
+        """Fill in what each player actually scored; returns rows graded.
+        Someone missing from `actual` scored nothing, unless it only means his
+        score isn't known: then his rows stay ungraded."""
         with self.conn() as c, c.cursor() as cur:
             cur.executemany(
                 """update model_predictions set actual=%s
                    where sport=%s and round=%s and ext_id=%s and actual is null""",
                 [(float(v), sport, round_, ext) for ext, v in actual.items()],
             )
-            # anyone missing from the round's results scored nothing
-            c.execute(
-                "update model_predictions set actual=0 where sport=%s and round=%s and actual is null",
-                (sport, round_),
-            )
+            if missing_scored_nothing:
+                c.execute(
+                    "update model_predictions set actual=0 where sport=%s and round=%s and actual is null",
+                    (sport, round_),
+                )
             row = c.execute(
-                "select count(*) from model_predictions where sport=%s and round=%s", (sport, round_)
+                "select count(*) from model_predictions where sport=%s and round=%s and actual is not null",
+                (sport, round_),
             ).fetchone()
         return int(row[0]) if row else 0
 

@@ -32,7 +32,7 @@ from unittest import mock
 
 import httpx
 
-from fantasy.config import Env, Keys
+from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
 from fantasy.demo.record import DEMO_DIR
 from fantasy.leagues.draft.types import FPL_ROSTER, DraftRow
@@ -220,7 +220,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
     events = boot.get("events", {})
     next_gw = int(events.get("next") or events.get("current") or 1)
     with mock.patch.object(board, "_client", lambda: httpx.Client(transport=transport)):
-        rows: list[DraftRow] = board.build(next_gw, dict(FPL_ROSTER), len(FPL_MANAGERS), None, None)
+        rows: list[DraftRow] = board.build(next_gw, dict(FPL_ROSTER), len(FPL_MANAGERS), None)
 
     # a snake draft that looks like week 7: pre-season rank blended with current
     # projection (managers have been working the waiver wire), plus some noise
@@ -276,7 +276,13 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
         for i, (e, n, t) in enumerate(totals, start=1)
     ])
 
-    # your set lineup: the model's best XI, then the bench
+    # the season's sample feed is old: the claims close two days from now
+    closes = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=2)
+    db.put_document(Docs.FPL_WAIVERS, {
+        "gw": next_gw, "order": [e for e, _, _ in reversed(totals)],
+        "waivers_at": closes.isoformat(), "deadline": (closes + timedelta(days=1)).isoformat()})
+
+    # the lineup you fielded: the model's best XI, then the bench
     squad = [
         FplPlayer.from_row(type("R", (), {
             "ext_id": r.ext_id, "name": r.name, "team": r.team, "primary_pos": r.primary_pos,
@@ -287,7 +293,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
     ]
     lineup = A.best_xi(squad)
     db.replace_my_lineup("fpl", [
-        {"ext_id": p.ext_id, "position": i, "starter": i <= 11, "source": "my-team"}
+        {"ext_id": p.ext_id, "position": i, "starter": i <= 11, "source": f"event/{next_gw - 1}"}
         for i, p in enumerate([*lineup.xi, *lineup.bench], start=1)
     ])
 
@@ -383,7 +389,7 @@ def seed_nfl(db: DB, rng: random.Random) -> None:
         injury = rng.choices(["ACTIVE", "QUESTIONABLE", "DOUBTFUL", "OUT", "IR"], [90, 6, 1, 2, 1])[0]
         week_proj = 0.0 if m0["opp"] in ("BYE", "") else round(
             rate * (1 + (3 - m0["fdr"]) * 0.05) * rng.uniform(0.92, 1.08), 1)
-        games_left = sum(1 for w in range(week, REG_WEEKS + 1) if w != bye)
+        games_left = sum(1 for w in range(week, PLAYOFF_WEEKS[-1] + 1) if w != bye)
         ros = round(rate * games_left * rng.uniform(0.95, 1.05), 1)
         snap_pct = 0.0 if pos in ("QB", "K", "DST") else round(
             min(0.98, 0.3 + 0.9 * p["wopr"] + 0.02 * p["touches"]), 2)

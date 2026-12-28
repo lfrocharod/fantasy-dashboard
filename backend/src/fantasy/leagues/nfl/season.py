@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Sequence
 
 import httpx
 
+from fantasy.core.joblog import reason
 from fantasy.core.text import normalise
 from fantasy.leagues.draft.types import ESPN_POS, ESPN_SLOT, DraftRow
 from fantasy.leagues.nfl import espn as espn_nfl
@@ -123,6 +125,28 @@ def parse_league(data: dict) -> dict:
         "rosters": rosters, "slot_of": slot_of, "owner_of": owner_of,
         "schedule": schedule,
     }
+
+
+def weeks_to_play(week: int, last_week: int, decided: Sequence[bool]) -> range:
+    """The fantasy weeks still to play, through the league's final. `decided`:
+    whether each of the final week's matchups has a winner (ESPN stays on that
+    week once the season is over)."""
+    if decided and all(decided) and week >= last_week:
+        return range(0)
+    return range(week, last_week + 1)
+
+
+def _ros_points(projs: dict[int, float], this_week: float, season_proj: float,
+                left: Sequence[int]) -> float:
+    """Projected points over the weeks `left`: ESPN's own weekly projections
+    when it has them all, else a share of its season total or this week's rate."""
+    if not left:
+        return 0.0
+    if all(w in projs for w in left):
+        return round(sum(projs[w] for w in left), 1)
+    from_season = season_proj * len(left) / 17.0
+    from_week = this_week * len(left) * 0.95  # slight taper for byes/injuries
+    return round(max(from_season, from_week), 1)
 
 
 def _side_points(side: dict) -> float:
@@ -244,11 +268,11 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
     try:
         fp_week = _fp_index(fantasypros.fetch_weekly(scoring, week))
     except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP weekly skipped: {e}", flush=True)
+        print(f"[draft] FP weekly skipped: {reason(e)}", flush=True)
     try:
         fp_ros = _fp_index(fantasypros.fetch_ros(scoring))
     except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP ROS skipped: {e}", flush=True)
+        print(f"[draft] FP ROS skipped: {reason(e)}", flush=True)
 
     # usage: snap share / target share / opportunity (nflverse, best-effort).
     # nflverse only cuts a season's release once games have been played. Pin it
@@ -268,7 +292,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
               f"{len(usage)} players", flush=True)
     except Exception as e:  # noqa: BLE001
         usage = {}
-        print(f"[draft] nflverse usage skipped: {e}", flush=True)
+        print(f"[draft] nflverse usage skipped: {reason(e)}", flush=True)
 
     # expected fantasy points / expected TDs / points-over-expected
     # (ffopportunity opportunity model). Same season-release timing as usage.
@@ -280,10 +304,12 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         print(f"[draft] ffopportunity expected pts: {len(expected)} players", flush=True)
     except Exception as e:  # noqa: BLE001
         expected = {}
-        print(f"[draft] ffopportunity expected pts skipped: {e}", flush=True)
+        print(f"[draft] ffopportunity expected pts skipped: {reason(e)}", flush=True)
 
-    weeks_left = max(1, L["reg_weeks"] - week + 1)
-    left = range(week, L["reg_weeks"] + 1)
+    last_week = max(L["playoff_weeks"] or [L["reg_weeks"]])
+    left = weeks_to_play(week, last_week, [
+        m["winner"] in ("HOME", "AWAY", "TIE") for m in L["schedule"] if m["week"] == last_week
+    ])
     pool: list[tuple[dict, dict, str, str, float, dict[int, float], float, float]] = []
     for pe in raw_players:
         p = pe.get("player", pe)
@@ -300,13 +326,8 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         # ESPN's own projection already prices in the opponent; its season
         # total spread over 17 games only stands in when there's none
         espn_wk = projs[week] if week in projs else round(season_proj / 17.0, 1)
-        if all(w in projs for w in left):
-            espn_ros = sum(projs[w] for w in left)
-        else:
-            ros_from_season = season_proj * weeks_left / 17.0 if season_proj else 0.0
-            ros_from_week = espn_wk * weeks_left * 0.95  # slight taper for byes/injuries
-            espn_ros = max(ros_from_season, ros_from_week) if ros_from_season else ros_from_week
-        pool.append((pe, p, pos, team_abbr, season_proj, projs, espn_wk, round(espn_ros, 1)))
+        espn_ros = _ros_points(projs, espn_wk, season_proj, left)
+        pool.append((pe, p, pos, team_abbr, season_proj, projs, espn_wk, espn_ros))
 
     # each position's projections, best first: what the experts' ranks are worth
     wk_by_pos: dict[str, list[float]] = {}
