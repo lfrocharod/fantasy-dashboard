@@ -125,6 +125,6 @@ def store(db: DB, lg: dict[str, Any], pool: list[dict[str, Any]], schedule: dict
         "today": pinned_today,
         "warnings": cal.warnings,
     })
-    _log(f"{rules.name or 'league'} · {rules.scoring_type} · {len(teams)} teams · {len(rows)} players · "
+    _log(f"{rules.scoring_type} · {len(teams)} teams · {len(rows)} players · "
          f"matchup {rules.current_period} · "
          + (f"{len(mine.roster)} on your roster" if mine else "no team of yours set"))

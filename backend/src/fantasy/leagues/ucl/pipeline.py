@@ -13,13 +13,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 
 from fantasy import MODEL_VERSION
 from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
+from fantasy.core.joblog import print_exception, reason
 from fantasy.leagues.ucl import fetch, live_window
 from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
 from fantasy.leagues.ucl.model import club_strength, team_strength
@@ -67,7 +67,7 @@ def _decrypt_token(db, env: Env) -> str | None:
 
         return decrypt(enc)
     except Exception as e:  # noqa: BLE001
-        _log(f"could not decrypt stored UEFA token: {e}")
+        _log(f"could not decrypt stored UEFA token: {reason(e)}")
         return None
 
 
@@ -343,7 +343,7 @@ def run(args: argparse.Namespace) -> int:
     except Exception as e:  # noqa: BLE001
         ok = False
         notes.append(f"FATAL: {e}")
-        traceback.print_exc()
+        print_exception(e)
     finally:
         if not args.dry_run and run_id >= 0:
             db.finish_run(run_id, ok, "done" if ok else "error", " | ".join(notes))
@@ -744,18 +744,18 @@ def _private_live(db, client: UefaClient, guid, matchday, league_id, league_code
             # league up by its code and try again.
             found = _resolve_league_id(client, guid, league_code, notes)
             if found and found != league_id:
-                _log(f"league {league_id} refused; code {league_code} is league {found}")
+                _log("the stored league id was refused; found the league again by its code")
                 db.set_setting(Keys.LEAGUE_ID, found)
                 league_id = found
                 entries, problem = _league_table(client, league_id, matchday)
         if entries:
-            _log(f"league {league_id}: {len(entries)} entries")
+            _log(f"mini-league: {len(entries)} entries")
             _enrich_rival_squads(client, entries, matchday, my_guid=guid, notes=notes)
             db.upsert_league_standings(league_id, entries)
             if settled_md:
                 db.update_league_points(league_id, settled_md, entries)
         elif problem:
-            notes.append(f"league {league_id} table: {problem}")
+            notes.append(f"mini-league table: {problem}")
             _log(notes[-1])
     return picks, sheet
 
@@ -769,9 +769,9 @@ def _resolve_league_id(client: UefaClient, guid: str, code: str, notes: list[str
         return None
     match = next((L for L in leagues if L["code"] == code.upper()), None)
     if match is None:
-        notes.append(f"league code {code} not found among your {len(leagues)} private leagues")
+        notes.append(f"your league code was not found among your {len(leagues)} private leagues")
         return None
-    _log(f"league code {code} -> id {match['id']}")
+    _log("found the league by its code")
     return str(match["id"])
 
 
@@ -817,7 +817,7 @@ def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, note
             if e.squad:
                 ok += 1
         except (UefaAuthError, KeyError, ValueError) as ex:
-            _log(f"  rival squad {e.manager_name or e.entry_id!r} failed: {ex}")
+            _log(f"  a rival's squad failed: {reason(ex)}")
     _log(f"  rival squads: {ok}/{max(0, len(entries) - 1)} fetched")
     if ok == 0 and len(entries) > 1:
         notes.append("rival squads unavailable (pre-MD1 or endpoint blocked)")

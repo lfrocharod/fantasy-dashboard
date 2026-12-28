@@ -12,6 +12,7 @@ from typing import Any
 
 from fantasy.config import Docs, Env
 from fantasy.core.db import DB
+from fantasy.core.joblog import reason
 from fantasy.core.secretbox import decrypt
 from fantasy.leagues.draft.types import DEFAULT_ROSTER
 
@@ -41,7 +42,7 @@ def _espn_cookies(cfg: dict, env: Env | None) -> tuple[str | None, str | None]:
         try:
             return decrypt(s2), decrypt(swid)
         except Exception as e:  # noqa: BLE001
-            _log(f"could not decrypt ESPN cookies: {e}")
+            _log(f"could not decrypt ESPN cookies: {reason(e)}")
             return None, None
     return s2, swid  # allow plaintext for local use
 
@@ -75,7 +76,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
         )
         # In-season, rosters come from mRoster (handled in build_board); the
         # draft_picks table isn't used.
-        _log(f"nfl league synced · {settings['name']} · {settings['teams']} teams · {settings['scoring']}")
+        _log(f"nfl league synced · {settings['teams']} teams · {settings['scoring']}")
         return 0
 
     from fantasy.leagues.nfl import espn_league
@@ -88,7 +89,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
     try:
         s2, swid = decrypt(s2), decrypt(swid)
     except Exception as e:  # noqa: BLE001
-        _log(f"could not decrypt ESPN cookies: {e}")
+        _log(f"could not decrypt ESPN cookies: {reason(e)}")
         return 0
     year = int(cfg.get("year") or 2026)
     data = espn_league.fetch_league(year, lid, s2, swid)
@@ -100,8 +101,7 @@ def sync_picks(db: DB, env: Env, sport: str, cfg: dict) -> int:
     db.set_setting(f"draft.{sport}.roster", json.dumps(settings["roster"]))
     db.set_setting(f"draft.{sport}.teams", str(settings["teams"]))
     db.set_setting(f"draft.{sport}.scoring", settings["scoring"])
-    _log(f"synced {len(picks)} ESPN picks · {settings['name']} · "
-         f"{settings['teams']} teams · {settings['scoring']} · roster {settings['roster']}")
+    _log(f"synced {len(picks)} ESPN picks · {settings['teams']} teams · {settings['scoring']} · roster {settings['roster']}")
     return len(picks)
 
 
@@ -157,7 +157,7 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
                             "x-api-authorization Bearer token in Settings to read "
                             "your live Pick Team, not last week's)"))
             except Exception as e:  # noqa: BLE001
-                _log(f"fpl my-squad skipped: {e}")
+                _log(f"fpl my-squad skipped: {reason(e)}")
     for p in picks:
         p["is_mine"] = str(p.get("team_id")) == str(entry_id)
     if picks:  # never wipe a good stored board with an auth-failed empty pull
@@ -236,13 +236,11 @@ def _sync_fpl(db: DB, env: Env, cfg: dict) -> int:
                     live = _fpl_live_score(c, gw, lineup, det, entry_id,
                                            finished=_gw_finished(events, gw))
     except Exception as e:  # noqa: BLE001
-        _log(f"fpl live skipped: {e}")
+        _log(f"fpl live skipped: {reason(e)}")
     db.put_document(Docs.FPL_LIVE, live)
     if live:
         _log(f"fpl live: GW{live['gw']} {live['state']} — {live['secured']} pts banked, "
-             f"{live['played']}/{live['starters']} started, XI from {live['lineupSource']}"
-             + (f", vs {live['oppName']} {live['myPoints']}-{live['oppPoints']}"
-                if live.get("oppName") else ""))
+             f"{live['played']}/{live['starters']} started, XI from {live['lineupSource']}")
 
     _log(f"fpl: {len(picks)} draft picks · {len(standings)} standings rows · "
          f"{len(my_ids)} in your squad")
@@ -342,7 +340,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         if s2 and swid and lid:
             from fantasy.leagues.nfl import season as nfl_season
 
-            _log(f"building nfl IN-SEASON board · {year} · league {lid}")
+            _log(f"building nfl IN-SEASON board · {year}")
             rows, meta = nfl_season.build(
                 year, lid, s2, swid, scoring,
                 int(cfg["my_team_id"]) if cfg.get("my_team_id") else None,
@@ -379,7 +377,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
             overrides = json.loads(cfg["role_overrides"]) if cfg.get("role_overrides") else {}
         except (ValueError, TypeError):
             overrides = {}
-        _log(f"building fpl board · GW{next_gw} · {teams} teams · league {league_id or '—'}"
+        _log(f"building fpl board · GW{next_gw} · {teams} teams · {'league linked' if league_id else 'no league set'}"
              + (f" · {len(overrides)} role overrides" if overrides else ""))
         rows = build(next_gw, roster, teams, league_id, cookie, role_overrides=overrides)
         db.replace_draft_players(sport, rows)
@@ -407,7 +405,7 @@ def _fpl_cookie(cfg: dict, env: Env | None) -> str | None:
         try:
             return decrypt(raw)
         except Exception as e:  # noqa: BLE001
-            _log(f"pl_profile decrypt failed, using as-is: {e}")
+            _log(f"pl_profile decrypt failed, using as-is: {reason(e)}")
     return raw  # allow a plaintext cookie for local use
 
 

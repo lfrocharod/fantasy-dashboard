@@ -41,6 +41,10 @@ gets one more try a minute later.
 `~/.config/fantasy-dashboard/env` (subscribe to the topic in the ntfy app). The
 home page also flags any league whose data is going stale.
 
+**What the logs say.** No sync prints a league's name or id. On a GitHub
+runner, whose logs are public here, errors show only their type and where they
+happened; at home the journal has the full text (`core/joblog.py`).
+
 **Asleep or offline?** Missed fast/full runs catch up as soon as the machine
 wakes (`Persistent=true`); live ticks during the outage are simply lost. For
 match nights, keep the machine awake — or install the runner on anything

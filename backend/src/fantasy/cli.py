@@ -23,10 +23,10 @@ import functools
 import os
 import sys
 import time
-import traceback
 from collections.abc import Callable
 
 from fantasy.config import load_env_file
+from fantasy.core import joblog
 
 LEAGUES = ("ucl", "fpl", "nfl", "nba")
 RETRY_AFTER = 60  # seconds before a failed league's second try
@@ -90,8 +90,8 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     started = time.monotonic()
     try:
         rc = fn()
-    except Exception:  # noqa: BLE001 - one league failing must not stop the rest
-        traceback.print_exc()
+    except Exception as e:  # noqa: BLE001 - one league failing must not stop the rest
+        joblog.print_exception(e)
         rc = 1
     took = time.monotonic() - started
     _log(f"   {'✓' if rc == 0 else '✗'} {label} ({took:.0f}s)")
@@ -337,6 +337,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     load_env_file(args.env_file)
+    joblog.install()
     return int(args.func(args) or 0)
 
 
