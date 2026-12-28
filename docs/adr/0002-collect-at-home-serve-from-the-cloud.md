@@ -51,3 +51,12 @@ Understat and UEFA's match centre all reachable; only UEFA's fantasy API
 (`gaming.uefa.com`) still refuses cloud IPs (it times out). FPL, NFL and NBA can
 therefore also sync from GitHub Actions (`cloud-sync.yml`, opt-in), which
 leaves only the Champions League dependent on the home machine.
+
+## Update — 2026-12-27
+
+UEFA's fantasy API answered a GitHub-hosted runner too, in one test of six
+public feeds. The Champions League can therefore also sync from GitHub
+(`cloud-sync-ucl.yml`, opt-in, separate switch) while the home machine is off.
+Home stays first: it has the UEFA login, and the cloud job only fills in. UEFA's
+terms ban scripted collection, so the job stops at the first refusal instead of
+working around it.

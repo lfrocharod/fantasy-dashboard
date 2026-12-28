@@ -6,6 +6,7 @@ Vercel build (migrations) and in the compose stack.
     fantasy sync all [--mode fast|full]                    # every league
     fantasy draft-board --sport nfl --sync --loop 15       # draft-night pick tracker
     fantasy calibrate [--matchday N] [--played-only]       # grade the UCL model
+    fantasy ucl-cloud hourly | match-night | resume        # UCL from GitHub
     fantasy db upgrade | current | stamp REV               # Alembic migrations
     fantasy ml backtest | train                            # the learned FPL points model
     fantasy nba snapshot --league-id ID --season Y --out F # raw ESPN basketball JSON (dev)
@@ -40,7 +41,9 @@ def _log(msg: str) -> None:
 
 
 def _sync_ucl(args: argparse.Namespace) -> int:
-    from fantasy.leagues.ucl import live_window, pipeline
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+    from fantasy.leagues.ucl import live_window, pipeline, turns
 
     mode = args.mode
     if args.if_live and not live_window.should_run_live():
@@ -53,7 +56,28 @@ def _sync_ucl(args: argparse.Namespace) -> int:
         samples=args.samples,
         dry_run=args.dry_run,
     )
-    return pipeline.run(ns)
+    if args.dry_run or args.samples:
+        return pipeline.run(ns)
+
+    def go(stop_at: float) -> int:
+        ns.stop_at = stop_at
+        return pipeline.run(ns)
+
+    db = DB(Env.load().database_url)
+    try:
+        # GitHub's takes well under a minute; the match refresh just comes round again
+        rc = turns.run(db, "home", mode, go, wait=0 if mode == "live" else 180)
+    finally:
+        db.close()
+    if rc is None:
+        _log("the Champions League is being synced from GitHub right now: skipped")
+    return rc or 0
+
+
+def cmd_ucl_cloud(args: argparse.Namespace) -> int:
+    from fantasy.leagues.ucl import cloud
+
+    return cloud.main(args.action)
 
 
 def _sync_draft(sport: str, args: argparse.Namespace) -> int:
@@ -296,6 +320,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="UCL only — no database writes")
     s.add_argument("--board-only", action="store_true", help="FPL/NFL only — skip the league sync")
     s.set_defaults(func=cmd_sync)
+
+    uc = sub.add_parser("ucl-cloud", help="the Champions League from GitHub (docs/cloud-sync-ucl.md)")
+    uc.add_argument("action", choices=("hourly", "match-night", "resume"))
+    uc.set_defaults(func=cmd_ucl_cloud)
 
     d = sub.add_parser("draft-board", help="draft-night board + live pick sync")
     d.add_argument("--sport", choices=("nfl", "fpl"), default="nfl")

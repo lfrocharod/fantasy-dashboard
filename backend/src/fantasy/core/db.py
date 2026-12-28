@@ -4,6 +4,7 @@ idempotent."""
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -23,8 +24,15 @@ from fantasy.leagues.ucl.types import (
 )
 
 
+class OutOfTimeError(RuntimeError):
+    """This connection's time is up (`DB.stop_at`)."""
+
+
 class DB:
-    def __init__(self, url: str):
+    def __init__(self, url: str, stop_at: float | None = None):
+        # Refuse to go on after this moment (epoch): another machine may have
+        # taken over by then (leagues/ucl/turns.py).
+        self.stop_at = stop_at
         # psycopg wants "postgresql://"; accept the "postgres://" many tools emit.
         self.url = url.replace("postgres://", "postgresql://", 1)
         self._conn: psycopg.Connection | None = None
@@ -36,6 +44,8 @@ class DB:
         )
 
     def _connect(self) -> psycopg.Connection:
+        if self.stop_at is not None and time.time() >= self.stop_at:
+            raise OutOfTimeError("this sync's turn is over")
         # A long scrape between DB calls can silently drop the Neon socket, and
         # psycopg doesn't always mark it .closed — probe cheaply and reconnect.
         if self._conn is not None and not self._conn.closed:

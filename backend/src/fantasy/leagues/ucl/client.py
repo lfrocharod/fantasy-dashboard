@@ -70,13 +70,15 @@ class UefaClient:
     # Tests pass an httpx.MockTransport. An explicit transport also stops httpx
     # from routing through proxies in the environment, so a fake stays offline.
     transport: httpx.BaseTransport | None = None
+    # Sent instead of the browser-like headers (cloud.py says who it is).
+    headers: dict[str, str] | None = None
 
     guid: str | None = None
     auth_state: str = "unknown"  # authed | public_only
     _client: httpx.Client | None = None
 
     def __enter__(self) -> Self:
-        headers = dict(_HEADERS)
+        headers = dict(_HEADERS if self.headers is None else self.headers)
         if self.token:
             headers["Cookie"] = self.token.strip()
         self._client = httpx.Client(

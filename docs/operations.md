@@ -9,7 +9,7 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
+| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions | Pull every league's data, rebuild projections, write the database. The Champions League's cloud sync only fills in while the home machine is off. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
 | **Deploys** | Vercel's Git integration | Every push builds a preview; `main` builds production, which runs `fantasy db upgrade` before the new version takes traffic. |
 
@@ -55,6 +55,8 @@ always-on (a Raspberry Pi works: `infra/home/install.sh` is all it needs).
 `.github/workflows/cloud-sync.yml` can refresh FPL, NFL and NBA every hour from
 GitHub's runners, for free. It's off until you switch it on: see
 [cloud-sync.md](cloud-sync.md).
+The Champions League has a separate one, also off:
+[cloud-sync-ucl.md](cloud-sync-ucl.md).
 
 ## What does need a human
 

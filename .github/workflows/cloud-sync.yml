@@ -1,8 +1,8 @@
 name: cloud sync
 
 # FPL, NFL and NBA refreshed from GitHub's runners, so they keep updating while
-# the home machine is off. UEFA's fantasy API refuses cloud IPs (it times out),
-# so the Champions League stays at home. Public-repo Actions minutes are free.
+# the home machine is off. The Champions League has its own workflow and switch
+# (cloud-sync-ucl.yml). Public-repo Actions minutes are free.
 #
 # Off until the repository variable CLOUD_SYNC is "1". The secrets live in the
 # `cloud-sync` environment, which only `main` can use. Setup, and how to switch

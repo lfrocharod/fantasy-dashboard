@@ -19,9 +19,10 @@ from pathlib import Path
 from fantasy import MODEL_VERSION
 from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
-from fantasy.core.joblog import print_exception, reason
+from fantasy.core.joblog import print_exception, public, reason
 from fantasy.leagues.ucl import fetch, live_window
 from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
+from fantasy.leagues.ucl.cloud import USER_AGENT
 from fantasy.leagues.ucl.model import club_strength, team_strength
 from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
@@ -31,6 +32,12 @@ from fantasy.leagues.ucl.types import Fixture, LeagueEntry, Team
 
 def _log(m: str) -> None:
     print(f"[ingest] {m}", flush=True)
+
+
+def _log_mine(m: str) -> None:
+    """Something about your own team or league: not for a public log."""
+    if not public():
+        _log(m)
 
 
 class _DryDB:
@@ -76,7 +83,9 @@ def run(args: argparse.Namespace) -> int:
     # --live is a fast matchday refresh: no scraping, current MD only.
     if getattr(args, "live", False):
         args.skip_sources = True
-    db = _DryDB() if args.dry_run else DB(env.database_url)
+    # set by cloud.py: public feeds only, asked for plainly
+    cloud = getattr(args, "cloud", None)
+    db = _DryDB() if args.dry_run else DB(env.database_url, getattr(args, "stop_at", None))
     run_id = db.start_run("start") if not args.dry_run else -1
     notes: list[str] = []
     ok = True
@@ -88,9 +97,13 @@ def run(args: argparse.Namespace) -> int:
         )
         params = ModelParams.load(cfg.get(Keys.MODEL_PARAMS))
         samples = _load_samples(Path(args.samples)) if args.samples else None
-        token = None if samples else _decrypt_token(db, env)
+        token = None if samples or cloud else _decrypt_token(db, env)
 
-        with UefaClient(token=token, bust_cache=getattr(args, "live", False)) as client:
+        with UefaClient(
+            token=token, bust_cache=getattr(args, "live", False) and not cloud,
+            transport=cloud.transport if cloud else None,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"} if cloud else None,
+        ) as client:
             # ---- 1. public feeds -----------------------------------
             teams: dict[int, Team] = {}
             if samples:
@@ -143,9 +156,9 @@ def run(args: argparse.Namespace) -> int:
                     try:
                         live_window.write_kickoffs(f.kickoff for f in fixtures if f.kickoff)
                     except OSError as e:
-                        _log(f"kickoff cache not written: {e}")
+                        _log(f"kickoff cache not written: {reason(e)}")
                 _write_matchday_meta(db, md_info, matchday)
-                if league_codes and not cfg.get(Keys.LEAGUE_CODE):
+                if league_codes and not cfg.get(Keys.LEAGUE_CODE) and not cloud:
                     db.set_setting(Keys.LEAGUE_CODE, league_codes[0])
 
             # ---- 2. authed: squad + mini-league ------------------
@@ -163,7 +176,8 @@ def run(args: argparse.Namespace) -> int:
             elif token and not guid:
                 notes.append("token present but no entry/GUID set in Settings")
                 _log(notes[-1])
-            db.set_setting(Keys.UEFA_AUTH_STATE, client.auth_state)
+            if not cloud:  # which never tries the login, so knows nothing about it
+                db.set_setting(Keys.UEFA_AUTH_STATE, client.auth_state)
 
             # ---- 3. external form (Understat) + xG/xA ----------
             stats = {}
@@ -172,7 +186,7 @@ def run(args: argparse.Namespace) -> int:
                 try:
                     stats = _sources(db, env, players, teams, args.dry_run)
                 except Exception as e:  # noqa: BLE001
-                    notes.append(f"xG source failed: {e}")
+                    notes.append(f"xG source failed: {reason(e)}")
                     _log(notes[-1])
                 try:
                     # Sofascore per-league season xG — covers EVERY CL player,
@@ -184,12 +198,12 @@ def run(args: argparse.Namespace) -> int:
                         if ss_stats:
                             stats = {**stats, **ss_stats}
                 except Exception as e:  # noqa: BLE001
-                    notes.append(f"season xG source failed: {e}")
+                    notes.append(f"season xG source failed: {reason(e)}")
                     _log(notes[-1])
                 try:
                     form_by_id = _form_source(db, env, players, teams, args.dry_run)
                 except Exception as e:  # noqa: BLE001
-                    notes.append(f"form source failed: {e}")
+                    notes.append(f"form source failed: {reason(e)}")
                     _log(notes[-1])
             elif samples and samples.get("form"):
                 form_by_id = _form_from_sample(db, samples, players, teams, args.dry_run)
@@ -205,7 +219,7 @@ def run(args: argparse.Namespace) -> int:
             confirmed_xi: dict[int, str] = {}
             if not args.dry_run:
                 try:
-                    confirmed_xi = _confirmed_xi(fixtures, matchday)
+                    confirmed_xi = _confirmed_xi(fixtures, matchday, cloud)
                 except Exception as e:  # noqa: BLE001
                     notes.append(f"confirmed XI unavailable ({type(e).__name__})")
                     _log(notes[-1])
@@ -224,7 +238,7 @@ def run(args: argparse.Namespace) -> int:
                     _apply_live_scoring(client, players, fixtures, matchday)
                     db.upsert_fixtures([f for f in fixtures if f.matchday == matchday])
                 except Exception as e:  # noqa: BLE001
-                    notes.append(f"live scoring overlay skipped: {e}")
+                    notes.append(f"live scoring overlay skipped: {reason(e)}")
                     _log(notes[-1])
 
             # ---- 4. team strength -----------------------------
@@ -290,23 +304,25 @@ def run(args: argparse.Namespace) -> int:
             # projects the current matchday: it leaves the last advice alone.
             plan_md = _plan_matchday(matchday, md_live_now, proj_by_md)
             opt = None
-            if not getattr(args, "live", False):
+            # (Without a saved squad for that matchday, cloud.py's run leaves it
+            # alone too: it would plan a team from scratch.)
+            if not getattr(args, "live", False) and not (cloud and not db.load_my_squad(plan_md)):
                 opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, picks, form_by_id)
                 if opt and plan_md != matchday:
                     opt["lockedMatchday"] = matchday
             if opt:
                 if opt.get("preSeason"):
-                    _log(f"optimizer: pre-season squad {opt['formation']} "
+                    _log_mine(f"optimizer: pre-season squad {opt['formation']} "
                          f"€{opt.get('totalCost')}m, {opt.get('changesFromCurrent', '?')} changes")
                 else:
-                    _log(f"optimizer: {opt['formation']}, {len(opt.get('transfers', []))} transfer idea(s)")
+                    _log_mine(f"optimizer: {opt['formation']}, {len(opt.get('transfers', []))} transfer idea(s)")
                     cap = (opt.get("captains") or {}).get("safePick")
                     if cap:
-                        _log(f"  captain: {cap['name']} (EV {cap['ev']}, ceil {cap['ceiling']})")
+                        _log_mine(f"  captain: {cap['name']} (EV {cap['ev']}, ceil {cap['ceiling']})")
                     rec = (opt.get("chips") or {}).get("recommend") or {}
                     for chip, info in rec.items():
                         if info:
-                            _log(f"  chip {chip}: MD{info['matchday']} (+{info['gain']})")
+                            _log_mine(f"  chip {chip}: MD{info['matchday']} (+{info['gain']})")
                 if not args.dry_run:
                     db.put_document(Docs.UCL_OPTIMIZER, opt)
 
@@ -324,7 +340,7 @@ def run(args: argparse.Namespace) -> int:
                     confirmed=confirmed_xi, reprojected=reprojected, sheet=sheet,
                 )
             except Exception as e:  # noqa: BLE001
-                notes.append(f"live stage skipped: {e}")
+                notes.append(f"live stage skipped: {reason(e)}")
                 _log(notes[-1])
 
             # ---- 8. grade the model against finished matchdays ---------
@@ -338,11 +354,11 @@ def run(args: argparse.Namespace) -> int:
                         _log(f"calibration: MAE {o['mae']:.2f} bias {o['me']:+.2f} "
                              f"band {o['band'] * 100:.0f}% over MD {cal['matchdays']}")
                 except Exception as e:  # noqa: BLE001
-                    notes.append(f"calibration skipped: {e}")
+                    notes.append(f"calibration skipped: {reason(e)}")
 
     except Exception as e:  # noqa: BLE001
         ok = False
-        notes.append(f"FATAL: {e}")
+        notes.append(f"FATAL: {reason(e)}")
         print_exception(e)
     finally:
         if not args.dry_run and run_id >= 0:
@@ -523,7 +539,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
                 _apply_live_scoring(client, players, fixtures, matchday)
                 db.upsert_fixtures(md_fx)
             except Exception as e:  # noqa: BLE001
-                notes.append(f"live scoring (fallback MD) skipped: {e}")
+                notes.append(f"live scoring (fallback MD) skipped: {reason(e)}")
             projections = db.load_projections(matchday)
 
     # Fall back to the last archived actuals if this run's live-scoring overlay
@@ -571,7 +587,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
         sheet=sheet,
     )
     if live:
-        _log(
+        _log_mine(
             f"live: MD{matchday} {live['state']} — {live['securedPoints']} secured, "
             f"{live['projectedFinish']} projected ({live['played']}/{live['starters']} "
             f"played, {len(live['autoSubs'])} auto-sub, "
@@ -597,7 +613,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
                     "finished" if all(f.status == "finished" for f in md_fx) else "live"
                 )
         except Exception as e:  # noqa: BLE001
-            notes.append(f"live rivals skipped: {e}")
+            notes.append(f"live rivals skipped: {reason(e)}")
         db.put_document(Docs.UCL_LIVE_RIVALS, rivals)
         if rivals:
             me = next((r for r in rivals["rows"] if r["mine"]), None)
@@ -606,7 +622,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
                     1 for r in rivals["rows"]
                     if not r["mine"] and r["projected"] > me["projected"]
                 )
-                _log(f"live rivals: you project {me['projected']} — {ahead} ahead live")
+                _log_mine(f"live rivals: you project {me['projected']} — {ahead} ahead live")
 
     # 7d. snapshot the history row (a replay's matchday is already over)
     if live and not dry and not replay:
@@ -616,7 +632,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
                 live["preMatchProjection"], live["state"], live,
             )
         except Exception as e:  # noqa: BLE001
-            notes.append(f"live snapshot skipped: {e}")
+            notes.append(f"live snapshot skipped: {reason(e)}")
 
     # 7e. opt-in push alert on still-actionable items
     if live and not dry and not replay:
@@ -633,7 +649,7 @@ def _replay_squad(db, client, guid, matchday: int, notes) -> tuple[list, object]
             if picks:
                 return picks, fetch.parse_team_sheet(payload)
         except (UefaAuthError, KeyError, ValueError) as e:
-            notes.append(f"MD{matchday} squad not re-read: {e}")
+            notes.append(f"MD{matchday} squad not re-read: {reason(e)}")
     return db.load_my_squad(matchday), None
 
 
@@ -658,7 +674,7 @@ def _maybe_alert(db, live: dict) -> None:
         return
     if notify(f"CL MD{live['matchday']} — action needed", body):
         db.set_setting(Keys.LAST_ALERT_HASH, digest)
-        _log(f"live: pushed alert — {body}")
+        _log_mine(f"live: pushed alert — {body}")
 
 
 def _resolve_md(cfg: dict, md_info, cli_md: int | None) -> int:
@@ -723,12 +739,12 @@ def _private_live(db, client: UefaClient, guid, matchday, league_id, league_code
         payload = client.get_my_team(guid, matchday)
         picks, bank = fetch.parse_my_team(payload, matchday)
         sheet = fetch.parse_team_sheet(payload)
-        _log(f"my squad: {len(picks)} picks, bank {bank}")
+        _log_mine(f"my squad: {len(picks)} picks, bank {bank}")
         if picks:
             db.replace_my_squad(matchday, picks)
             db.set_setting("ucl.bank", str(bank))
     except (UefaAuthError, KeyError, ValueError) as e:
-        notes.append(f"my_team failed: {e}")
+        notes.append(f"my_team failed: {reason(e)}")
         _log(notes[-1])
 
     if not league_id and league_code:
@@ -765,7 +781,7 @@ def _resolve_league_id(client: UefaClient, guid: str, code: str, notes: list[str
     try:
         leagues = fetch.parse_private_leagues(client.get_private_leagues(guid))
     except (UefaAuthError, KeyError, ValueError) as e:
-        notes.append(f"private leagues lookup failed: {e}")
+        notes.append(f"private leagues lookup failed: {reason(e)}")
         return None
     match = next((L for L in leagues if L["code"] == code.upper()), None)
     if match is None:
@@ -788,7 +804,7 @@ def _league_table(client: UefaClient, league_id: str, matchday: int) -> tuple[li
     except UefaAuthError:
         return [], "refused"
     except (KeyError, ValueError) as e:
-        return [], f"unreadable ({e})"
+        return [], f"unreadable ({reason(e)})"
     return fetch.parse_league_standings(rows, matchday), ""
 
 
@@ -904,7 +920,7 @@ def _fixture_context(db, teams, matchday: int) -> dict[int, tuple[str, bool, int
     return out
 
 
-def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
+def _confirmed_xi(fixtures, matchday: int, cloud=None) -> dict[int, str]:
     """{uefa_player_id: "start"|"bench"} from UEFA's published team sheets for
     the matchday's unfinished games. Empty outside the matchday window or
     before any is out."""
@@ -913,7 +929,11 @@ def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
     md_fx = [f for f in fixtures if f.matchday == matchday and f.status != "finished"]
     if not md_fx or not within_matchday_window(md_fx):
         return {}
-    got = fetch_confirmed_xi(md_fx, log=_log)
+    if cloud:
+        with cloud.match_centre() as c:
+            got = fetch_confirmed_xi(md_fx, client=c, log=_log)
+    else:
+        got = fetch_confirmed_xi(md_fx, log=_log)
     if got:
         _log(f"confirmed XI: applied to {len(got)} players for MD{matchday}")
     return got
@@ -991,7 +1011,7 @@ def _form_source(db, env: Env, players, teams, dry):
             us_rows = fetch_us(leagues, env.fbref_season, last_n=n)
             _log(f"  Understat: {len(us_rows)} player logs")
         except Exception as e:  # noqa: BLE001
-            _log(f"  Understat unavailable ({type(e).__name__}: {e})")
+            _log(f"  Understat unavailable ({type(e).__name__}: {reason(e)})")
 
     # ---- 2. Sofascore — last-N-overall, EVERY CL club (opt-in) -----------
     if _sofascore_on(env):
@@ -1197,7 +1217,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                     sbm, pbm, start_md=matchday, free_transfers=free_transfers
                 )
         except Exception as e:  # noqa: BLE001
-            _log(f"chip eval skipped: {e}")
+            _log(f"chip eval skipped: {reason(e)}")
 
         # per-matchday rotation + fixture-targeted buys
         plan = []

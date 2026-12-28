@@ -24,8 +24,8 @@ create policy sync_draft_settings on settings to fantasy_sync
 
 commit;
 
--- To remove it again:
+-- To remove it again (row level security stays on: it changes nothing for the
+-- app and the home machine, and sync-role-ucl.sql's login relies on it):
 --   drop policy sync_draft_settings on settings;
---   alter table settings disable row level security;
 --   drop owned by fantasy_sync;
 --   drop role fantasy_sync;

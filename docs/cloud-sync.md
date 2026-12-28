@@ -5,9 +5,9 @@ runners every hour at 17 minutes past, 05:17–22:17 Mexico City. It costs
 nothing: Actions minutes are free for a public repository. **It does nothing
 until you finish the steps below.**
 
-Still at home: the Champions League (UEFA's fantasy API times out from cloud
-addresses, checked 2026-10-15), its matchday alerts, and the learned FPL model,
-which is trained there and keeps predicting there whenever the machine is on.
+Still at home: the learned FPL model, which is trained there and keeps
+predicting there whenever the machine is on, and the Champions League, which has
+a workflow and a switch of its own ([cloud-sync-ucl.md](cloud-sync-ucl.md)).
 
 ## Switching it on
 
