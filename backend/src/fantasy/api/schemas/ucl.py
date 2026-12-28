@@ -483,6 +483,7 @@ class OptimizerOutput(Schema):
     # set while that matchday is under way and the advice plans the next one
     locked_matchday: int | None = None
     free_transfers: int | None = None
+    free_transfers_sure: bool = True  # false: a squad was missed, so it's an estimate
     ideal_squad: IdealSquad | None = None
     # pre-season shape: the ideal squad's fields at top level
     total_cost: float | None = None

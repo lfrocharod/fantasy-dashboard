@@ -7038,6 +7038,11 @@
             ],
             "title": "Freetransfers"
           },
+          "freeTransfersSure": {
+            "default": true,
+            "title": "Freetransferssure",
+            "type": "boolean"
+          },
           "generatedAt": {
             "default": "",
             "title": "Generatedat",
@@ -7181,6 +7186,7 @@
           "deadlineOpen",
           "lockedMatchday",
           "freeTransfers",
+          "freeTransfersSure",
           "idealSquad",
           "totalCost",
           "budget",
@@ -9896,6 +9902,19 @@
               }
             ],
             "title": "Entryid"
+          },
+          "freeTransfers": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freetransfers"
           },
           "leagueCode": {
             "anyOf": [

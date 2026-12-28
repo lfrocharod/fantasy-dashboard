@@ -32,7 +32,12 @@ MAX_PER_CLUB = 3
 SQUAD_QUOTA: dict[Position, int] = {"GK": 2, "DEF": 5, "MID": 5, "FWD": 3}
 SQUAD_SIZE = 15
 BUDGET = 100.0
-FREE_TRANSFERS = 2  # a matchday in the league phase
+# Free transfers, 2026/27: 2 a matchday in the league phase, as many as you like
+# before matchday 1, the knockout play-offs (9) and the round of 16 (11).
+FREE_TRANSFERS = 2
+LEAGUE_PHASE = 8
+UNLIMITED = frozenset({1, 9, 11})
+KNOCKOUT_TRANSFERS = {10: 2, 12: 3, 13: 5, 14: 3, 15: 5, 16: 3, 17: 5}
 
 
 @dataclass(slots=True)
@@ -117,24 +122,52 @@ def _score_squad(squad: list[OptPlayer], score: _Score = _XPTS) -> float:
     return xi + (score(cap) if cap else 0.0)
 
 
-def transfers_left(squads: Mapping[int, Collection[int]], matchday: int,
-                   rules: Mapping[int, tuple[int, int]]) -> int:
-    """Free transfers still to use for `matchday`, counted from the squad saved
-    for each matchday: a player who wasn't in the last one is a transfer.
+def free_transfers(matchday: int) -> int:
+    """New free transfers for a matchday, before any carried over."""
+    return SQUAD_SIZE if matchday in UNLIMITED else KNOCKOUT_TRANSFERS.get(matchday, FREE_TRANSFERS)
 
-    `rules`: matchday -> (free transfers, how many unused ones carry over), as
-    UEFA's fixture feed gives them. Matchday 1's changes are unlimited, so
-    nothing carries from it; a missing squad counts as nothing to carry. A
-    wildcard or Limitless looks like a pile of transfers and carries nothing.
+
+def transfers_left(squads: Mapping[int, Collection[int]], matchday: int, *, early: Collection[int] = (),
+                   told: tuple[int, int, Collection[int]] | None = None) -> tuple[int, bool]:
+    """(free transfers still to use for `matchday`, whether that's certain),
+    counted from the squad saved for each matchday: a player who wasn't in the
+    last one is a transfer. In the league phase one unused transfer carries over.
+
+    `early`: matchdays whose squad was last saved before their deadline. What
+    changed after that is taken as done for that matchday, but it's a guess.
+    `told`: (matchday, transfers left, squad then), as read off UEFA's app;
+    counting goes on from there.
     """
-    left = 0
-    for md in range(min(squads, default=matchday) + 1, matchday + 1):
-        free, most = rules.get(md, (FREE_TRANSFERS, 1))
-        carried = min(most, left) if md - 1 in squads else 0
-        left = free + carried
-        if md in squads and md - 1 in squads:
-            left = max(0, left - len(set(squads[md]) - set(squads[md - 1])))
-    return left if matchday > 1 and squads else FREE_TRANSFERS
+    mine = {md: set(ids) for md, ids in squads.items()}
+    sure = True
+    for md in sorted((m for m in early if m < matchday and m in mine and m + 1 in mine), reverse=True):
+        sure = sure and mine[md] == mine[md + 1]
+        mine[md] = mine[md + 1]
+    start, left = min(mine, default=matchday), 0
+    if told and told[0] <= matchday:
+        start, left, sure = told[0], told[1], True
+        left = max(0, left - len(mine.get(start, set()) - set(told[2])))
+        if start == matchday:
+            return left, True
+    elif start >= matchday:
+        return free_transfers(matchday), matchday in UNLIMITED
+    piled = False  # the last matchday's changes were more than it had: a chip, or paid for
+    for md in range(start + 1, matchday + 1):
+        carried = min(1, left) if 2 < md <= LEAGUE_PHASE else 0
+        left = free_transfers(md) + carried
+        if md in UNLIMITED:
+            piled = False
+            continue
+        if md not in mine or md - 1 not in mine:
+            sure = False
+            left = left if md == matchday else 0
+            continue
+        used = len(mine[md] - mine[md - 1])
+        if piled and md - 2 in mine:  # after Limitless the squad goes back to the one before
+            used = min(used, len(mine[md] - mine[md - 2]))
+        piled = used > left
+        left = max(0, left - used)
+    return left, sure or matchday in UNLIMITED
 
 
 def plan_transfers(
@@ -247,7 +280,7 @@ def optimise(
 
     transfers = plan_transfers(
         squad, pool, bank=bank, free_transfers=free_transfers, horizon=horizon,
-        max_moves=min(3, max(2, free_transfers)),
+        max_moves=min(5, max(2, free_transfers)),
     )
 
     return {

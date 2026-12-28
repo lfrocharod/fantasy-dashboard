@@ -463,12 +463,12 @@ class DB:
             for r in rows
         ]
 
-    def load_squad_ids(self) -> dict[int, set[int]]:
-        """matchday -> the players in the squad saved for it."""
-        out: dict[int, set[int]] = {}
+    def load_squad_ids(self) -> dict[int, tuple[set[int], datetime]]:
+        """matchday -> (the players in the squad saved for it, when it was saved)."""
+        out: dict[int, tuple[set[int], datetime]] = {}
         with self.conn() as c:
-            for md, pid in c.execute("select matchday, player_id from my_squad"):
-                out.setdefault(md, set()).add(pid)
+            for md, pid, at in c.execute("select matchday, player_id, updated_at from my_squad"):
+                out.setdefault(md, (set(), at))[0].add(pid)
         return out
 
     # ---- league state (leagues / entries / matchups / lineup / documents) ----

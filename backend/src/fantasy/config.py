@@ -21,6 +21,9 @@ class Keys:
     # fixtures feed; a manual `ucl.subs_allowed` row still wins if you set one).
     SUBS_ALLOWED = "ucl.subs_allowed"
     SUBS_CARRY = "ucl.subs_carry"
+    # Free transfers left as the user reads them in UEFA's app, when the count
+    # is off: {"matchday", "left", "squad"} (the squad it was true for).
+    FREE_TRANSFERS = "ucl.free_transfers"
     # De-dupe key so the matchday push alert only fires when something changes.
     LAST_ALERT_HASH = "ucl.last_alert_hash"
 

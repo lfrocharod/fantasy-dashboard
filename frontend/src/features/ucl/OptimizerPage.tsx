@@ -1,4 +1,5 @@
-import { $api, type Api } from "@/api/client";
+import { useState } from "react";
+import { $api, fetchClient, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { dateTime, fmt, signed } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section, StatCard } from "@/shared/ui";
@@ -37,6 +38,42 @@ function OppCell({ opp, home, fdr }: FixtureCtx) {
     <td style={fdr ? { background: FDR_BG[fdr] } : undefined} title={fdr ? `difficulty ${fdr}/5` : ""}>
       <span className="text-[var(--muted)]">{home ? "vs" : "@"}</span> {opp}
     </td>
+  );
+}
+
+function FreeTransfers({ left, sure, md }: { left: number; sure: boolean; md: number }) {
+  const [value, setValue] = useState(String(left));
+  const [msg, setMsg] = useState("");
+  async function save() {
+    const { response } = await fetchClient.POST("/api/settings/ucl", { body: { freeTransfers: Number(value) } });
+    setMsg(response.ok ? "Saved. The next sync uses it." : "Couldn't save it. Try again.");
+  }
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        {sure ? "" : "About "}
+        <b>{left}</b> free transfer{left === 1 ? "" : "s"} left for matchday {md}.{" "}
+        <span className="text-[var(--muted)]">
+          {sure
+            ? "Counted from your saved squads: 2 a matchday, and one unused one carries over."
+            : "This is an estimate: the app missed your final squad for an earlier matchday. Check it in UEFA's app."}
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-[var(--muted)]">
+          UEFA&apos;s app says
+          <select value={value} onChange={(e) => setValue(e.target.value)} className="input w-auto">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={() => void save()}>
+          Save
+        </button>
+        <span role="status">{msg}</span>
+      </div>
+    </div>
   );
 }
 
@@ -132,15 +169,10 @@ function Optimizer({ data }: { data: Output }) {
       </Section>
 
       <Section title="Transfer suggestions">
-        {data.freeTransfers != null && !data.deadlineOpen && (
-          <p className="text-sm">
-            <b>{data.freeTransfers}</b> free transfer{data.freeTransfers === 1 ? "" : "s"} left for matchday{" "}
-            {data.matchday}.{" "}
-            <span className="text-[var(--muted)]">
-              Counted from your saved squads: transfers you&apos;ve already made are taken off, and one unused one
-              carries over.
-            </span>
-          </p>
+        {data.deadlineOpen ? (
+          <p className="text-sm">Every transfer is free until matchday {data.matchday}&apos;s deadline.</p>
+        ) : (
+          data.freeTransfers != null && <FreeTransfers left={data.freeTransfers} sure={data.freeTransfersSure} md={data.matchday} />
         )}
         {data.transfers.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">

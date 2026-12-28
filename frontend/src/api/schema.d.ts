@@ -3250,6 +3250,11 @@ export interface components {
             /** Freetransfers */
             freeTransfers: number | null;
             /**
+             * Freetransferssure
+             * @default true
+             */
+            freeTransfersSure: boolean;
+            /**
              * Generatedat
              * @default
              */
@@ -4080,6 +4085,8 @@ export interface components {
         UclSettingsUpdate: {
             /** Entryid */
             entryId?: string | null;
+            /** Freetransfers */
+            freeTransfers?: number | null;
             /** Leaguecode */
             leagueCode?: string | null;
             /** Leagueid */
