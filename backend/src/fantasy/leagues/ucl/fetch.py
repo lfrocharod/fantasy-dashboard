@@ -9,7 +9,7 @@ exact keys are only visible once the session cookie is in place.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -128,7 +128,25 @@ def parse_teams(feed: Any) -> dict[int, Team]:
     return out
 
 
-def parse_players(feed: Any) -> tuple[list[Player], dict[int, Team]]:
+# UEFA's status letters, by the names its own site gives them. In the eleven
+# (P), on the bench (B), has played (W) and club qualified (PQ) say nothing
+# against a player's fitness. Anything new counts as a doubt.
+_FIT = frozenset({"", "0", "P", "B", "W", "PQ"})
+_OUT = {"NIS": "not in the squad", "E": "eliminated", "U": "unavailable", "2": "out", "3": "out"}
+_FLAGS = {"I": "injured", "S": "suspended", "R": "suspended"}  # R: sent off
+
+
+def _status(letter: str, active: bool, doubt: bool) -> tuple[int, str]:
+    """(status code, what to call it) from UEFA's status letter."""
+    if letter in _OUT or not active:
+        return 2, _OUT.get(letter, "not active")
+    if letter in _FIT and not doubt:
+        return 0, ""
+    return 1, _FLAGS.get(letter, "doubtful")
+
+
+def parse_players(feed: Any, played: Mapping[int, int] | None = None) -> tuple[list[Player], dict[int, Team]]:
+    """`played`: matches each club has finished this season, for `minutes_prior`."""
     players: list[Player] = []
     teams: dict[int, Team] = {}
     # per player: (penalty attempts signal, goals) — used after the loop to rank
@@ -147,17 +165,11 @@ def parse_players(feed: Any) -> tuple[list[Player], dict[int, Team]]:
                 code=str(_pick(r, "cCode", default="")),
             )
 
-        is_active = _i(_pick(r, "isActive", default=1))
-        p_status = str(_pick(r, "pStatus", default="")).strip()
-        q_status = str(_pick(r, "qStatus", default="")).strip()
-        if is_active == 0:
-            status_code, detail = 2, "not active"
-        elif p_status and p_status not in ("0",):
-            status_code, detail = (2 if p_status in ("2", "3") else 1), p_status
-        elif q_status and q_status not in ("0",):
-            status_code, detail = 1, "doubt"
-        else:
-            status_code, detail = 0, ""
+        status_code, detail = _status(
+            str(_pick(r, "pStatus", default="")).strip().upper(),
+            active=_i(_pick(r, "isActive", default=1)) != 0,
+            doubt=str(_pick(r, "qStatus", default="")).strip() not in ("", "0"),
+        )
 
         price = _f(_pick(r, "value", "price"))
         last_pts = _i(_pick(r, "totPts", "totalPoints"))
@@ -221,17 +233,27 @@ def parse_players(feed: Any) -> tuple[list[Player], dict[int, Team]]:
         raw_minutes[pid] = last_mins
 
     _mark_penalty_takers(players, pen_signal)
-    _set_minutes_prior(players, raw_minutes)
+    _set_minutes_prior(players, raw_minutes, played or {})
     return players, teams
 
 
-def _set_minutes_prior(players: list[Player], raw_minutes: dict[int, float]) -> None:
-    """Turn each player's UEFA-competition minutes into a 0..1 start-probability
-    prior, normalised against a near-ever-present at the same club (the 3rd-most-
-    played squad member, so one freak total can't set the bar). Covers every
-    player with zero scraping; the Sofascore recent-form scrape overrides it
-    where we have it. If the feed carries no minutes yet (very start of a
-    season) every prior is 0 and the model falls back as before."""
+def _set_minutes_prior(players: list[Player], raw_minutes: dict[int, float], played: Mapping[int, int]) -> None:
+    """How much of his club's Champions League football each player has played.
+
+    UEFA's minutes start again every season, so after one matchday an ever-present
+    has 90. Before the first one they're last season's total, which is set against
+    a near-ever-present at the same club (the 3rd-most-played squad member, so one
+    freak total can't set the bar). With no minutes at all every prior is 0 and the
+    model falls back on its other signals."""
+    # matches in UEFA's totals: a few keepers never miss a minute. The feed can
+    # be a matchday behind the results.
+    counted = math.ceil(max(raw_minutes.values(), default=0.0) / 90.0)
+    for p in players:
+        p.club_matches = min(played.get(p.team_id, 0), counted)
+        if p.club_matches:
+            p.minutes_prior = round(min(1.0, raw_minutes.get(p.uefa_player_id, 0.0) / (90.0 * p.club_matches)), 3)
+    if any(p.club_matches for p in players):
+        return
     by_club: dict[int, list[float]] = {}
     for p in players:
         by_club.setdefault(p.team_id, []).append(raw_minutes.get(p.uefa_player_id, 0.0))

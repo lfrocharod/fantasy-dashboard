@@ -55,42 +55,43 @@ def _minutes_model(p_start: float, params: ModelParams) -> tuple[float, float, f
     return exp_minutes, p_any, p60
 
 
-def start_probability(player: Player, stat: PlayerStat | None) -> float:
-    """P(starts) from availability + how much they've actually been playing.
+# This season's Champions League minutes say most about who starts there. Each
+# match a club has played counts as one, and everything else together as two
+# (anything from 1 to 4 does about as well on matchdays 2 to 6 of 2026/27).
+OTHER_SIGNALS_WORTH = 2.0
 
-    Signal priority: domestic minutes-share (Understat, where we have it) blended
-    with the UEFA-competition minutes prior (`player.minutes_prior`, ~full
-    coverage). Only a player with no minutes anywhere falls back to a flat prior.
-    """
-    if player.status_code >= 2:
-        return 0.0
-    est: float | None = None
-    if stat and stat.matches > 0:
-        est = stat.minutes / (stat.matches * 90.0)
-    mp = getattr(player, "minutes_prior", 0.0) or 0.0
-    if mp > 0:
-        est = mp if est is None else 0.55 * est + 0.45 * mp
-    if est is None:
-        est = 0.7  # genuine unknown — rookie / no recorded minutes
-    base = max(0.05, min(0.97, est))
-    if player.status_code == 1:  # knock / doubt
-        base *= 0.55
-    return round(base, 3)
+# What a flag takes off a player's start chance on the day of a match. It fades
+# for matches further off: of the 353 players flagged before matchdays 4 to 6 of
+# 2026/27, 7% started that matchday (14% of their usual chance), 25% started the
+# next (47%) and 30% the one after (56%).
+_FLAG_COST = {"injured": 0.85, "doubtful": 0.5}
+_RECOVERY_DAYS = 28.0
+
+
+def fitness(player: Player, days_ahead: float = 0.0, next_match: bool = True) -> float:
+    """The share of his usual start chance a player keeps for a match this far off."""
+    if player.status_code != 1:
+        return float(player.status_code == 0)
+    if player.status_detail == "suspended":
+        return 0.0 if next_match else 1.0
+    cost = _FLAG_COST.get(player.status_detail, _FLAG_COST["doubtful"])
+    return 1.0 - cost * math.exp(-max(0.0, days_ahead) / _RECOVERY_DAYS)
 
 
 def compose_start(
-    player: Player, stat: PlayerStat | None, form, confirmed: str | None = None
+    player: Player, stat: PlayerStat | None, form, confirmed: str | None = None, fit: float | None = None,
 ) -> tuple[float, float, str]:
     """Blend every start-probability signal we have into one number.
 
     Returns (p_start, disagreement, why). Sources, in rough order of trust:
+      * uefa_minutes     — his share of the club's Champions League minutes this
+                           season, each match counting as one
       * sofascore_form   — starts / minutes in the last few matches (all comps)
-      * uefa_minutes     — this player's UEFA-competition minutes vs a club
-                           ever-present (covers everyone, no scrape)
       * understat_mins   — domestic-league minutes share
       * a flat 0.70 prior anchors players we know nothing about.
-    status_code 1 (knock / doubt) scales the result down afterwards.
+    `fit` scales the result down for an injury or a doubt (see `fitness`).
     """
+    fit = fitness(player) if fit is None else fit
     if player.status_code >= 2:
         return 0.0, 0.0, "ruled out"
 
@@ -122,7 +123,7 @@ def compose_start(
             sigs.append(Signal("settled_xi", nailed, confidence=conf))
         elif rm >= 3 and start_rate <= 0.34:
             sigs.append(Signal("settled_xi", 0.22, confidence=0.75))
-    if mp > 0:
+    if mp > 0 and not player.club_matches:
         # last season's competition minutes as a role prior. Give it real weight
         # unless we have a solid recent-form sample that supersedes it.
         conf = 0.22 if solid_form else (0.42 if has_form else 0.50)
@@ -166,9 +167,12 @@ def compose_start(
         disagree, why = 0.0, "prior only"
     else:
         base, disagree, why = c.value, c.disagreement, c.why()
-    if player.status_code == 1:  # knock / doubt
-        base *= 0.55
-        why += " · fitness doubt"
+    if n := player.club_matches:
+        base = (n * mp + OTHER_SIGNALS_WORTH * base) / (n + OTHER_SIGNALS_WORTH)
+        why = f"uefa_minutes {mp:.2f} over {n}, {why}"
+    if fit < 1:
+        base *= fit
+        why += f" · {player.status_detail or 'doubtful'}"
     return round(base, 3), disagree, why
 
 
@@ -454,4 +458,4 @@ def model_version() -> str:
     return MODEL_VERSION
 
 
-__all__ = ["blank_projection", "model_version", "project_player", "start_probability"]
+__all__ = ["blank_projection", "model_version", "project_player"]

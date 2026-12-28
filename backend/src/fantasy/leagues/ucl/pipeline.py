@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from fantasy.leagues.ucl.model.projections import (
     blank_projection,
     compose_start,
     fit_lineup,
+    fitness,
     project_player,
 )
 from fantasy.leagues.ucl.types import Fixture, LeagueEntry, Player, Team
@@ -99,8 +101,8 @@ def run(args: argparse.Namespace) -> int:
             # ---- 1. public feeds -----------------------------------
             teams: dict[int, Team] = {}
             if samples:
-                players, tp = fetch.parse_players(samples["players"] or {})
                 fixtures, tf, md_info = fetch.parse_fixtures(samples["fixtures"] or {})
+                players, tp = fetch.parse_players(samples["players"] or {}, _finished_matches(fixtures))
                 tt = fetch.parse_teams(samples["teams"] or {})
                 league_codes = []
             else:
@@ -109,7 +111,7 @@ def run(args: argparse.Namespace) -> int:
                 tt = fetch.parse_teams(client.get_teams())
                 fixtures, tf, md_info = fetch.parse_fixtures(client.get_fixtures())
                 md_guess = _resolve_md(cfg, md_info, args.matchday)
-                players, tp = fetch.parse_players(client.get_players(md_guess))
+                players, tp = fetch.parse_players(client.get_players(md_guess), _finished_matches(fixtures))
 
             for src in (tt, tf, tp):
                 for tid, t in src.items():
@@ -202,6 +204,7 @@ def run(args: argparse.Namespace) -> int:
                 stats = db.load_player_stats() if not args.dry_run else {}
             if not form_by_id and not args.dry_run:
                 form_by_id = db.load_player_form()
+            _drop_namesakes(players, form_by_id, stats)
 
             # ---- 3b. confirmed XIs (matchday only) ------------
             # UEFA publishes the team sheets ~1h before each kickoff; they're
@@ -935,9 +938,11 @@ def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
     return got
 
 
-def _start_chances(players, stats, form_by_id, confirmed_by_id) -> dict[int, float]:
+def _start_chances(players, stats, form_by_id, confirmed_by_id, ahead=None) -> dict[int, float]:
     """player_id -> chance to start, with each club's adding up to one eleven.
-    Clubs whose lineup is out are left alone: that is the eleven."""
+    Clubs whose lineup is out are left alone: that is the eleven. `ahead`: how
+    many days off each club's match is, and whether it's the club's next."""
+    ahead = ahead or {}
     out: dict[int, float] = {}
     named = {p.team_id for p in players if p.uefa_player_id in confirmed_by_id}
     groups: dict[tuple[int, bool], list[Player]] = {}
@@ -946,23 +951,46 @@ def _start_chances(players, stats, form_by_id, confirmed_by_id) -> dict[int, flo
         if p.status_code < 2 and p.team_id not in named and (form is None or form.team_ok):
             groups.setdefault((p.team_id, p.position == "GK"), []).append(p)
     for (_, keepers), group in groups.items():
-        own = [compose_start(p, stats.get(p.uefa_player_id), form_by_id.get(p.uefa_player_id))[0] for p in group]
+        own = [compose_start(p, stats.get(p.uefa_player_id), form_by_id.get(p.uefa_player_id),
+                             fit=fitness(p, *ahead.get(p.team_id, (0.0, True))))[0] for p in group]
         out |= zip((p.uefa_player_id for p in group), fit_lineup(own, 1 if keepers else 10), strict=True)
     return out
 
 
+def _drop_namesakes(players, form_by_id, stats) -> None:
+    """Outside form from another club means a player has left, and he's projected
+    at nothing. Not if he's played for this club in the Champions League this
+    season: then the numbers belong to someone else with his name."""
+    for p in players:
+        form = form_by_id.get(p.uefa_player_id)
+        if form is not None and not form.team_ok and p.club_matches and p.minutes_prior > 0:
+            form_by_id.pop(p.uefa_player_id)
+            stats.pop(p.uefa_player_id, None)
+
+
+def _finished_matches(fixtures) -> dict[int, int]:
+    """team_id -> matches it has finished."""
+    return dict(Counter(t for f in fixtures if f.status == "finished" for t in (f.home_team_id, f.away_team_id)))
+
+
 def _build_projections(players, teams, fixtures, stats, matchday, params, form_by_id=None,
-                       confirmed_by_id=None):
+                       confirmed_by_id=None, now: datetime | None = None):
     form_by_id = form_by_id or {}
     confirmed_by_id = confirmed_by_id or {}
+    now = now or datetime.now(UTC)
     fx: dict[int, tuple[Fixture, bool]] = {}
+    ahead: dict[int, tuple[float, bool]] = {}
     for f in fixtures:
         if f.matchday != matchday:
             continue
         fx[f.home_team_id] = (f, True)
         fx[f.away_team_id] = (f, False)
+        days = (f.kickoff - now).total_seconds() / 86400.0 if f.kickoff else 0.0
+        for t in (f.home_team_id, f.away_team_id):
+            ahead[t] = days, not any(g.matchday < matchday and g.status != "finished" and t in (g.home_team_id, g.away_team_id)
+                                     for g in fixtures)
 
-    chances = _start_chances(players, stats, form_by_id, confirmed_by_id)
+    chances = _start_chances(players, stats, form_by_id, confirmed_by_id, ahead)
     out = []
     for p in players:
         slot = fx.get(p.team_id)

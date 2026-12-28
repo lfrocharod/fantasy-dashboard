@@ -1,5 +1,5 @@
 from fantasy.leagues.ucl.model.params import ModelParams
-from fantasy.leagues.ucl.model.projections import project_player, start_probability
+from fantasy.leagues.ucl.model.projections import compose_start, fitness, project_player
 from fantasy.leagues.ucl.types import Player, PlayerStat, Team
 
 PARAMS = ModelParams()
@@ -50,31 +50,44 @@ def test_confirmed_lineup_overrides_the_model():
     assert starting.xpts > benched.xpts
 
 
-def test_injury_zeroes_start_probability():
-    assert start_probability(_player("MID", status=2), _stat()) == 0.0
+def test_a_player_who_is_out_wont_start():
     out = project_player(_player("MID", status=2), _stat(), STRONG, WEAK, True, 5, PARAMS)
     assert out.p_start == 0.0
     assert out.exp_minutes == 0.0
 
 
-def test_minutes_prior_covers_players_without_domestic_stats():
-    # No Understat stat row at all — used to collapse to a flat 0.75.
-    nailed = _player("MID")
-    nailed.minutes_prior = 0.95
-    fringe = _player("MID", pid=11)
-    fringe.minutes_prior = 0.2
-    assert start_probability(nailed, None) > 0.85
-    assert start_probability(fringe, None) < 0.35
-    # genuine unknown still falls back, but below the old flat 0.75
-    assert start_probability(_player("MID", pid=12), None) == 0.7
+def _start(share=0.0, matches=0, stat=None, **status):
+    p = _player("MID")
+    p.minutes_prior, p.club_matches = share, matches
+    for k, v in status.items():
+        setattr(p, k, v)
+    return compose_start(p, stat, None)[0]
 
 
-def test_minutes_prior_blends_with_domestic_share():
-    p = _player("FWD")
-    p.minutes_prior = 0.4  # UCL minutes say rotation
-    # domestic data says nailed — blend lands between the two, nearer the mean
-    blended = start_probability(p, _stat(minutes=1350, matches=15))
-    assert 0.6 < blended < 0.85
+def test_this_seasons_minutes_decide_who_starts():
+    """An ever-present has 540 minutes after six matches: that is all of them,
+    not 60% of an old season's 900."""
+    assert _start(1.0, 6) > 0.9
+    assert _start(0.0, 6) < 0.2  # whatever he cost
+    assert _start(1.0, 1) < _start(1.0, 6)  # one match says less than six
+    # six matches of sitting out outweigh a full league season elsewhere
+    assert _start(0.0, 6, _stat(minutes=1350, matches=15)) < 0.3
+
+
+def test_before_the_first_matchday_last_seasons_minutes_still_count():
+    assert _start(0.95) > _start(0.2)
+
+
+def test_an_injury_costs_most_for_the_match_at_hand():
+    p = _player("MID", status=1)
+    p.status_detail = "injured"
+    now, later = fitness(p, days_ahead=1), fitness(p, days_ahead=20)
+    assert now < 0.2 < 0.5 < later < 0.65
+    p.status_detail = "doubtful"
+    assert now < fitness(p, days_ahead=1) < 0.6
+    p.status_detail = "suspended"  # misses one match, not two
+    assert (fitness(p, 1, next_match=True), fitness(p, 1, next_match=False)) == (0.0, 1.0)
+    assert fitness(_player("MID")) == 1.0
 
 
 def test_defender_gets_clean_sheet_value_vs_weak_opponent():

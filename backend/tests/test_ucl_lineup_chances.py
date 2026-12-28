@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import fit_lineup
-from fantasy.leagues.ucl.pipeline import _build_projections
-from fantasy.leagues.ucl.types import Fixture, Player, Team
+from fantasy.leagues.ucl.pipeline import _build_projections, _drop_namesakes
+from fantasy.leagues.ucl.types import Fixture, Player, PlayerForm, PlayerStat, Team
 
 SQUAD = ["GK"] * 3 + ["DEF"] * 8 + ["MID"] * 8 + ["FWD"] * 5
 TEAMS = {i: Team(uefa_team_id=i, name=f"T{i}") for i in (1, 2)}
@@ -43,3 +45,30 @@ def test_the_doubtful_give_way_first() -> None:
     sure, doubt, other = fit_lineup([0.97, 0.5, 0.5], 1)
     assert sure == pytest.approx(0.79, abs=0.01) and doubt == other == pytest.approx(0.105, abs=0.01)
     assert fit_lineup([0.5, 0.3], 1) == [0.5, 0.3]  # never raised
+
+
+def test_a_suspension_covers_the_next_match_only() -> None:
+    kickoff = datetime(2027, 1, 19, 20, tzinfo=UTC)
+    fixtures = [Fixture(uefa_match_id=md, matchday=md, home_team_id=1, away_team_id=2,
+                        kickoff=kickoff + timedelta(days=8 * (md - 7))) for md in (7, 8)]
+    p = Player(uefa_player_id=1, name="P", team_id=1, position="MID", price=8.0, minutes_prior=1.0,
+               club_matches=6, status_code=1, status_detail="suspended")
+
+    def chance(md: int, status: str) -> float:
+        p.status_detail = status
+        return _build_projections([p], TEAMS, fixtures, {}, md, ModelParams(sim_n=200),
+                                  now=kickoff - timedelta(days=1))[0].p_start
+
+    assert chance(7, "suspended") == 0 and chance(8, "suspended") > 0.9
+    assert chance(7, "injured") < 0.2 < chance(8, "injured") < 0.5
+
+
+def test_a_namesakes_numbers_are_dropped() -> None:
+    """The outside form is matched by name. A regular whose row says another club
+    was projected at nothing, week after week."""
+    regular = Player(uefa_player_id=1, name="Ed", team_id=1, position="GK", minutes_prior=1.0, club_matches=6)
+    left = Player(uefa_player_id=2, name="Al", team_id=1, position="GK", minutes_prior=0.0, club_matches=6)
+    form = {i: PlayerForm(player_id=i, source_team="Elsewhere", team_ok=False) for i in (1, 2)}
+    stats = {1: PlayerStat(player_id=1, npxg90=0.4)}
+    _drop_namesakes([regular, left], form, stats)
+    assert set(form) == {2} and not stats

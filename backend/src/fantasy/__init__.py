@@ -12,4 +12,4 @@ unit-testable without a database, network, or the heavy `soccerdata` stack.
 """
 
 __version__ = "0.1.0"
-MODEL_VERSION = "ucl-xpts-2"
+MODEL_VERSION = "ucl-xpts-3"
