@@ -24,15 +24,10 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 
-from fantasy.leagues.ucl.model.optimizer import (
-    BUDGET,
-    FREE_TRANSFERS,
-    MAX_PER_CLUB,
-    UNLIMITED,
-    best_xi,
-    build_squad,
-)
-from fantasy.leagues.ucl.model.optimizer import free_transfers as new_transfers
+from fantasy.leagues.ucl import rules
+from fantasy.leagues.ucl.model.optimizer import best_xi, build_squad
+from fantasy.leagues.ucl.rules import FREE_TRANSFERS, UNLIMITED
+from fantasy.leagues.ucl.rules import free_transfers as new_transfers
 
 # Only recommend a chip when it is this much better than what your free
 # transfers get you anyway.
@@ -101,7 +96,7 @@ def _lasts(md: int, mds: list[int]) -> list[int]:
 
 
 def _wildcard_gain(
-    run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list], ft: int, budget: float,
+    run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list], ft: int, budget: float | None,
 ) -> float:
     """What a new squad kept for `run` adds over spending the free transfers.
     Those are counted as if each matchday's were spent on that matchday alone,
@@ -111,7 +106,7 @@ def _wildcard_gain(
         replace(p, horizon_xpts=sum(points[md].get(p.player_id, 0.0) for md in run))
         for p in pool_by_md[run[0]]
     ]
-    new = build_squad(pool, budget=budget)
+    new = build_squad(pool, matchday=run[0], budget=budget)
     if len(new) < 15:
         return 0.0
     gain = 0.0
@@ -123,7 +118,7 @@ def _wildcard_gain(
 
 
 def _md_row(run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list],
-            ft: int = FREE_TRANSFERS, budget: float = BUDGET) -> dict:
+            ft: int = FREE_TRANSFERS, budget: float | None = None) -> dict:
     """The chips' worth on the first matchday of `run`, the matchdays a new
     squad would last. The pools include your own players."""
     md = run[0]
@@ -135,7 +130,7 @@ def _md_row(run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, 
     # Limitless: best legal XI from the whole pool, price ignored (the limit per
     # club still holds) — for one MD, measured against the team your free
     # transfers already get you to.
-    starters, _b, _f, xi = best_xi(pool, max_per_club=MAX_PER_CLUB)
+    starters, _b, _f, xi = best_xi(pool, max_per_club=rules.max_per_club(md))
     limitless = xi + max((p.xpts for p in starters), default=0.0) - base_ft
 
     return {"matchday": md, "currentXiXpts": round(base, 2),
@@ -151,7 +146,7 @@ def evaluate_chips(
     start_md: int,
     free_transfers: int = FREE_TRANSFERS,  # left for `start_md`; later ones get a new lot
     used: Mapping[str, int] | None = None,  # see `chips_played`
-    budget: float = BUDGET,  # what your squad is worth today, plus the bank
+    budget: float | None = None,  # what your squad is worth today, plus the bank
 ) -> dict:
     used = dict(used or {})
     if {"limitless", "wildcard"} <= used.keys():

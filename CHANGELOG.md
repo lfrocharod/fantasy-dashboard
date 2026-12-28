@@ -62,6 +62,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **NBA:** trade ideas judge the other manager's side by this season's
   averages. They went by ESPN's preseason projections, so they kept offering
   players who had fallen far below them.
+- **UCL:** in the knockout rounds the advice follows their rules: a budget of
+  €105m, and four players or more from one club.
 - **NBA:** the tip for tonight's lineup names one player to bench for each one
   to start, and nobody when a slot is open.
 - **Phone:** tables fit the screen, so the columns that decide something
