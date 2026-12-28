@@ -12,7 +12,8 @@ import bcrypt
 import jwt
 
 SESSION_COOKIE = "fd_session"
-MAX_AGE_SECONDS = 60 * 60 * 24 * 30  # 30 days
+MAX_AGE_SECONDS = 60 * 60 * 24 * 30  # 30 days since the last visit
+RENEW_AFTER_SECONDS = 60 * 60 * 24  # a visit renews the cookie, at most once a day
 
 
 def _secret() -> str:
@@ -37,14 +38,19 @@ def create_session_token(now: float | None = None) -> str:
     return jwt.encode({"ok": True, "iat": iat, "exp": iat + MAX_AGE_SECONDS}, _secret(), algorithm="HS256")
 
 
-def verify_session_token(token: str | None) -> bool:
+def session_age(token: str | None) -> float | None:
+    """Seconds since a session cookie was issued; None if it isn't valid."""
     if not token:
-        return False
+        return None
     try:
-        jwt.decode(token, _secret(), algorithms=["HS256"])
+        claims = jwt.decode(token, _secret(), algorithms=["HS256"])
     except jwt.PyJWTError:
-        return False
-    return True
+        return None
+    return time.time() - float(claims["iat"])
+
+
+def verify_session_token(token: str | None) -> bool:
+    return session_age(token) is not None
 
 
 class LoginThrottle:
