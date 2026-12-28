@@ -526,6 +526,11 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
                 notes.append(f"live scoring (fallback MD) skipped: {e}")
             projections = db.load_projections(matchday)
 
+    # Clubs this run really has points for. Every match gives its players some,
+    # so a club with none is missing from the feed (it only covers the latest
+    # matches), not on zero.
+    scored_clubs = {p.team_id for p in players if p.live_points}
+
     # Fall back to the last archived actuals if this run's live-scoring overlay
     # didn't land (UEFA rate-limits the scoring feeds harder than the static
     # ones) — better slightly-stale points than a wall of zeros.
@@ -548,14 +553,16 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
             live_clubs |= {f.home_team_id, f.away_team_id}
         if f.status == "finished":
             final_clubs |= {f.home_team_id, f.away_team_id}
+    lost = final_clubs - scored_clubs
     score_rows = [
         (p.uefa_player_id, matchday, int(p.live_points or 0),
          bool(p.live_played), p.team_id in final_clubs)
-        for p in players if p.team_id in live_clubs
+        for p in players if p.team_id in live_clubs - lost
     ]
     if score_rows and not dry:
         db.upsert_player_scores(score_rows)
-    _log(f"live: archived {len(score_rows)} player scores for MD{matchday}")
+    _log(f"live: archived {len(score_rows)} player scores for MD{matchday}"
+         + (f" (no points in the feed for {len(lost)} finished clubs: kept what was saved)" if lost else ""))
 
     # 7b. my squad — secured / projected-finish after UEFA auto-subs. A replay
     # reads the finished matchday's squad from UEFA again: it keeps correcting a

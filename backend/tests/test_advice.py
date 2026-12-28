@@ -135,10 +135,16 @@ def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.Monke
     assert row.predicted_gain == (66 + 11) - (110 + 15)
     assert X.record("ucl", kickoff) == "advice: 0 saved, 0 settled"  # locked
 
-    session.add_all([M.PlayerScore(player_id=i, matchday=7, points=1 if i < 5 else 0) for i in range(1, 16)])
+    session.add_all([M.PlayerScore(player_id=i, matchday=7, points=1 if i < 5 else 0, final=True)
+                     for i in range(1, 16)])
     session.get_one(M.Fixture, 1).status = "finished"
     session.commit()
     assert X.record("ucl", kickoff + timedelta(days=1)) == "advice: 0 saved, 0 settled"  # UEFA still corrects
+    assert X.record("ucl", kickoff + timedelta(days=4)) == "advice: 0 saved, 0 settled"  # Two's never came in
+    session.add(M.Player(uefa_player_id=99, name="P99", display_name="P99", team_id=2, position="MID"))
+    session.flush()
+    session.add(M.PlayerScore(player_id=99, matchday=7, points=2, final=True))
+    session.commit()
     assert X.record("ucl", kickoff + timedelta(days=4)) == "advice: 0 saved, 1 settled"
     session.refresh(row)
     assert row.actual_gain == 4
