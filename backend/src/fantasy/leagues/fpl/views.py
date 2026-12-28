@@ -387,11 +387,18 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
 # ---- optimizer ------------------------------------------------------------------------------
 
 
+def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
+    """When claims close and the lineup locks (`waivers_at`, `deadline`), for the
+    gameweek you're planning."""
+    doc = get_document(session, Docs.FPL_WAIVERS)
+    return doc if isinstance(doc, dict) and b.gws and doc.get("gw") == b.gws[0] else None
+
+
 def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
     claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, backup=c.backup)
               for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
-    doc = get_document(session, Docs.FPL_WAIVERS)
-    if not isinstance(doc, dict) or not b.gws or doc.get("gw") != b.gws[0]:
+    doc = waiver_times(session, b)
+    if not doc:
         return S.WaiverPlan(claims=claims)
     order = doc["order"]
     return S.WaiverPlan(

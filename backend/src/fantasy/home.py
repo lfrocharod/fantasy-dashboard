@@ -36,6 +36,10 @@ def _hours_until(iso: str | None) -> float | None:
     return (datetime.fromisoformat(iso) - datetime.now(UTC)).total_seconds() / 3600
 
 
+def _in(hours: float) -> str:
+    return "<1h" if hours < 1 else f"{js_round(hours)}h"
+
+
 def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
     d = ucl_views.dashboard_summary(session)
     opt = ucl_views.optimizer_output(session)
@@ -68,10 +72,9 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
     )
     h = _hours_until(out.deadline_iso)
     if out.active and h is not None and 0 < h < 48:
-        when = "<1h" if h < 1 else f"{js_round(h)}h"
         alerts.append(S.Alert(
             league="UCL", tone="bad" if h < 12 else "warn", href="/ucl/optimizer",
-            text=f"Champions League deadline in {when} — set your XI & captain"
+            text=f"Champions League deadline in {_in(h)} — set your XI & captain"
             + (f" ({captain})" if captain else "") + ".",
         ))
     # the late-day bench tip is for the matchday whose deadline is next, not
@@ -122,11 +125,24 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"{injured} player{'s' if injured > 1 else ''} in your FPL squad flagged "
             "injured/doubtful — check your lineup.",
         ))
-    if claim:
+    upgrade = (f"add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+               f"for your best XI over the next {len(b.gws)} gameweeks.") if claim else ""
+    times = fpl_views.waiver_times(session, b) if out.active else None
+    closes = _hours_until(times["waivers_at"]) if times else None
+    locks = _hours_until(times["deadline"]) if times else None
+    if closes is not None and 0 < closes < 24:
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl",
-            text=f"Waiver upgrade: add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
-            f"for your best XI over the next {len(b.gws)} gameweeks.",
+            league="FPL", tone="bad" if closes < 12 else "warn", href="/fpl/optimizer",
+            text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
+        ))
+    elif claim:
+        alerts.append(S.Alert(
+            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+        ))
+    if locks is not None and 0 < locks < 24:
+        alerts.append(S.Alert(
+            league="FPL", tone="bad" if locks < 12 else "warn", href="/fpl",
+            text=f"FPL deadline for GW{out.gw} in {_in(locks)} — set your lineup.",
         ))
     return out
 
