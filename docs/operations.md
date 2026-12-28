@@ -20,7 +20,7 @@ few things that do need a human.
 | `fantasy-sync-fast` | every 30 min, 06:00–23:30 | `fantasy sync all --mode fast` — feeds, prices, lineups, projections, the optimizer; FPL live gameweek and ESPN scores |
 | `fantasy-sync-full` | daily 05:40 | `fantasy sync all --mode full` — the same plus the recent-form / xG scrape and model calibration |
 | `fantasy-sync-live` | every 5 min, 09:00–18:55 | `fantasy sync ucl --mode live --if-live` — live matchday refresh; exits at once unless a Champions League match is in play |
-| `fantasy-ml-train` | Mondays 04:30 | `fantasy ml train` — refits the learned FPL model. With the cloud sync on, GitHub does the same every day (`fpl-model.yml`) |
+| `fantasy-ml-train` | Mondays 04:30 | `fantasy ml train` — refits the learned FPL model |
 
 The runner works from its own clone (`~/.local/share/fantasy-dashboard/runner`)
 and resets it to `main` before every fast/full run — merging to `main` ships

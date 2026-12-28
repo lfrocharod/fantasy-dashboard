@@ -50,17 +50,6 @@ def test_secrets_reach_only_the_steps_that_use_them() -> None:
     assert names.index("Install exactly what the lockfile pins") < names.index("Sync")
 
 
-def test_the_fpl_model_runs_by_the_same_rules() -> None:
-    flow = yaml.safe_load((FLOWS / "fpl-model.yml").read_text())
-    job = flow["jobs"]["predict"]
-    assert job["if"] == GATE["if"] and job["environment"] == JOB["environment"]
-    assert all(flow[k] == FLOW[k] for k in ("permissions", "concurrency"))
-    assert set(flow[True]) == {"schedule", "workflow_dispatch"}
-    assert "secrets." not in str({k: v for k, v in job.items() if k != "steps"})
-    given = {s.get("name"): re.findall(r"secrets\.(\w+)", str(s)) for s in job["steps"]}
-    assert {k: v for k, v in given.items() if v} == {"Predict and sync FPL": ["DATABASE_URL", "WEB_CRYPTO_KEY"]}
-
-
 # ---- three tries an hour, about one sync --------------------------------------------------
 
 

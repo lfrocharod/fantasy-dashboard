@@ -13,8 +13,6 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
   which day, and what it does to your points and your win chance. One spot can
   serve several players in turn.
-- **FPL:** the learned model is trained and used on GitHub once a day, so FPL no
-  longer needs the home machine.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. An NBA starter ruled out later in
   the day is told once.

@@ -38,9 +38,9 @@ through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 
 1. Switch this on and let both run for a few days, at least until the NFL
    championship is over: GitHub also syncs the NFL.
-2. If the runs work, delete the `CLOUD_SYNC` variable on GitHub. That also stops
-   `fpl-model.yml`; the home machine still trains that model weekly and predicts
-   with it whenever it's on.
+2. If the runs work, delete the `CLOUD_SYNC` variable on GitHub. The learned FPL
+   model stays on the home machine, which trains it weekly and predicts with it
+   whenever it's on.
 3. A week later, delete GitHub's `cloud-sync` environment, which deletes its
    secrets, and the database login (the end of `infra/database/sync-role.sql`).
 
