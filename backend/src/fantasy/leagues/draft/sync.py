@@ -389,19 +389,37 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         # them (the ML step below writes them too, but only where it can run)
         db.put_predictions("fpl", int(next_gw), "structural",
                            {r.ext_id: round(float(r.proj_points or 0), 2) for r in rows})
-        try:
-            from fantasy.ml import serve
-        except ImportError:  # the ml extra isn't installed here
-            pass
-        else:
-            serve.run(db, data, int(next_gw), {r.ext_id: float(r.proj_points or 0) for r in rows},
-                      say=lambda m: _log(f"ml: {m}"))
+        _fpl_model(db, data, int(next_gw), {r.ext_id: float(r.proj_points or 0) for r in rows})
         owned = sum(1 for r in rows if not r.available)
         _log(f"wrote {len(rows)} players · {owned} owned in league · "
              f"{len(rows) - owned} free agents")
         return
 
     _log(f"{sport} adapter not implemented yet")
+
+
+def _fpl_model(db: DB, data: dict, next_gw: int, structural: dict[str, float]) -> None:
+    try:
+        from fantasy.ml import serve
+    except ImportError:  # the ml extra isn't installed here
+        return
+    serve.run(db, data, next_gw, structural, say=lambda m: _log(f"ml: {m}"))
+
+
+def predict_fpl(db: DB) -> None:
+    """Only the learned model's part of the FPL sync, on the board already
+    stored: the trained model is on the home machine even when the board is
+    synced elsewhere."""
+    from fantasy.leagues.fpl.board import bootstrap
+
+    data = bootstrap()
+    next_gw = int(data.get("events", {}).get("next") or data.get("events", {}).get("current") or 1)
+    if (db.get_league("fpl") or {}).get("current_round") != next_gw:
+        _log("ml: the stored board is for another gameweek — waiting for its next sync")
+        return
+    with db.conn() as c:
+        rows = c.execute("select ext_id, proj_points from draft_players where sport='fpl'").fetchall()
+    _fpl_model(db, data, next_gw, {str(ext): float(pts or 0) for ext, pts in rows})
 
 
 def _fpl_cookie(cfg: dict, env: Env | None) -> str | None:

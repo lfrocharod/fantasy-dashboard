@@ -48,24 +48,9 @@ always-on (a Raspberry Pi works: `infra/home/install.sh` is all it needs).
 
 ## Cloud sync (optional): FPL, NFL and NBA without the home machine
 
-UEFA's fantasy API times out from cloud IPs, but FPL, ESPN (NFL and NBA),
-FantasyPros, Understat and UEFA's match centre all answer GitHub's runners
-(checked 2026-10-15). `.github/workflows/cloud-sync.yml` refreshes FPL, NFL
-and NBA every 30 minutes, 06:15–23:45, on public-repo Actions minutes, which
-are free. It's off until you switch it on:
-
-1. Repository secrets (Settings → Secrets and variables → Actions):
-   `DATABASE_URL` and `WEB_CRYPTO_KEY`, the same values as the runner's env
-   file. The scheduled workflow runs from `main` only; pull requests from
-   forks never see secrets.
-2. Repository variable `CLOUD_SYNC` = `1`. Run it once by hand from the
-   Actions tab to check.
-3. Add `FANTASY_SYNC=ucl` to the runner's env file, so the home machine only
-   does the Champions League from then on.
-
-The learned FPL model is trained on the home machine, so its predictions only
-refresh there; the board and its projections refresh either way. GitHub pauses
-a scheduled workflow after 60 days without activity in the repository.
+`.github/workflows/cloud-sync.yml` can refresh FPL, NFL and NBA every hour from
+GitHub's runners, for free. It's off until you switch it on: see
+[cloud-sync.md](cloud-sync.md).
 
 ## What does need a human
 
