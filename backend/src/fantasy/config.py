@@ -42,6 +42,8 @@ class Docs:
     FPL_LIVE = "fpl.live"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.
     NBA_LEAGUE = "nba.league"
+    # Season totals as the current matchup began, to grade its predictions with.
+    NBA_GRADING = "nba.grading"
 
 
 @dataclass(slots=True)
