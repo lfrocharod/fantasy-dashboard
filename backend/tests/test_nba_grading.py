@@ -70,7 +70,8 @@ def test_a_matchup_is_predicted_then_graded() -> None:
         p.fppg_now, p.gp_now = 30.0, 10
     said = G.run(db, [star, hurt, gone], PERIODS, _pro(), DAY1 + timedelta(hours=30))  # type: ignore[arg-type]
     assert said and said.startswith("matchup 2: predictions saved for 3")
-    assert db.predicted[(2, "app", "1")] == 80 and db.predicted[(2, "espn", "1")] == 60
+    # two games: he may sit the second one out
+    assert db.predicted[(2, "app", "1")] == 76 and db.predicted[(2, "espn", "1")] == 57
     assert db.predicted[(2, "app", "2")] < 5  # out today, barely likelier tomorrow
 
     # nothing is touched while it's being played
@@ -124,6 +125,6 @@ def test_the_real_tables_keep_and_grade(migrated_db: str) -> None:
         with db.conn() as c:
             got = c.execute("select ext_id, model, predicted, actual from model_predictions "
                             "where round = 2 order by 1, 2").fetchall()
-        assert got == [("1", "app", 80, 90), ("1", "espn", 80, 90), ("2", "app", 40, None), ("2", "espn", 40, None)]
+        assert got == [("1", "app", 76, 90), ("1", "espn", 76, 90), ("2", "app", 38, None), ("2", "espn", 38, None)]
     finally:
         db.close()

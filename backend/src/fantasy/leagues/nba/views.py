@@ -245,8 +245,8 @@ def load(session: Session, now: datetime | None = None, *, mine_only: bool = Fal
 
 def week_points(p: NbaPlayer, lg: League) -> float:
     """Expected points over the days left in this matchup if he started every
-    game (an injury tag fading over the days)."""
-    return sum(A.game_value(p, d - lg.today) for d in lg.days_left if A.plays(p, d, lg.coming))
+    game he plays (an injury tag fading over the days)."""
+    return p.fppg * sum(A.play_chance(p, d - lg.today) for d in lg.days_left if A.plays(p, d, lg.coming))
 
 
 def out(p: NbaPlayer, lg: League) -> S.NbaPlayer:

@@ -96,7 +96,7 @@ function Players({ d, pos, setPos }: { d: Api["NbaPlayersResponse"]; pos: Pos; s
           ["FP/g", "per-game fantasy points the app plans with: ESPN's projection, handing over to the season average as games are played"],
           ["Season / L15", "this season's average (games) / the last 15 days"],
           ["Games / Next", "his team's games over the rest of this matchup / next matchup"],
-          ["Matchup", "expected points over the days left in this matchup if he started every game"],
+          ["Matchup", "expected points over the days left in this matchup if he started every game he plays"],
           ["ROS", "rest-of-season points (rate × games left × share expected played)"],
           ["% rost", "rostered across ESPN leagues, with this week's change — a trending pickup"],
           ["waivers", "recently dropped: a claim, not an instant add"],

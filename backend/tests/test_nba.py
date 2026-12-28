@@ -139,6 +139,13 @@ def test_injury_tags_fade_with_the_days_ahead() -> None:
     assert A.availability(player("3", 30, ["PG"]), 0) == 1
 
 
+def test_nobody_is_certain_to_play_after_today() -> None:
+    healthy, dtd = player("1", 30, ["PG"]), player("2", 30, ["PG"], injury="DAY_TO_DAY")
+    assert A.play_chance(healthy, 0) == 1 and A.play_chance(healthy, 1) == A.play_chance(healthy, 6) == 0.9
+    assert A.play_chance(dtd, 0) == pytest.approx(0.75)
+    assert 0.75 < A.play_chance(dtd, 1) < A.play_chance(dtd, 6) < 0.9
+
+
 # ---- the daily lineup --------------------------------------------------------------------
 
 
@@ -169,7 +176,7 @@ def test_plan_days_skips_ir_and_off_days() -> None:
     b = player("2", 20, ["PG"], team=2)
     hurt = player("3", 60, ["PG"], team=1, slot="IR")
     plan = A.plan_days([a, b, hurt], [1, 2, 3], games, ["PG"])
-    assert [d.points for d in plan.days] == [30, 20, 30] and plan.total == 80
+    assert [d.points for d in plan.days] == [30, 18, 27] and plan.total == 75
     assert plan.games == 3 and plan.lost == 0
 
 
@@ -198,8 +205,8 @@ def test_tonights_tipped_games_are_not_counted_twice() -> None:
     )
     score = V._score(lg, 1, now=tip + timedelta(hours=2))
     assert score is not None
-    assert (score.my_remaining, score.my_proj) == (40, 80)  # tomorrow's game only
-    assert (score.opp_remaining, score.opp_proj) == (80, 80)  # tonight's and tomorrow's
+    assert (score.my_remaining, score.my_proj) == (36, 76)  # tomorrow's game only
+    assert (score.opp_remaining, score.opp_proj) == (76, 76)  # tonight's and tomorrow's
 
 
 def test_tonights_advice_works_around_players_already_locked() -> None:
@@ -292,8 +299,8 @@ def test_pickups_leave_out_games_already_under_way(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(V, "datetime", Clock)
     lg = league({"PG": 1, "SG": 1})
     got = {s.add.ext_id: (round(s.gain), s.games) for s in lg.streams()}
-    assert got == {"8": (30, 1)}  # tomorrow only; the late guard has no slot
-    assert V.out(started, lg).games_left == 1 and V.out(started, lg).week_points == 30
+    assert got == {"8": (27, 1)}  # tomorrow only; the late guard has no slot
+    assert V.out(started, lg).games_left == 1 and V.out(started, lg).week_points == 27
     got = {s.add.ext_id: round(s.gain) for s in league({"PG": 2, "SG": 1}).streams()}
     assert got["9"] == 25  # with a second PG slot he can still play tonight
 
@@ -301,7 +308,7 @@ def test_pickups_leave_out_games_already_under_way(monkeypatch: pytest.MonkeyPat
 def test_win_prob() -> None:
     plan = A.plan_days([player("1", 30, ["PG"])], [1, 2], every_day(1), ["PG"])
     assert A.win_prob(0, plan, 0, plan) == 50
-    assert A.win_prob(40, plan, 0, plan) > 75
+    assert 70 < A.win_prob(40, plan, 0, plan) < A.win_prob(60, plan, 0, plan) < 99
     empty = A.WeekPlan([])
     assert A.win_prob(10, empty, 5, empty) == 100
 
