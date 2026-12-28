@@ -828,15 +828,18 @@ def _team_key(picks) -> tuple[frozenset[int], int | None]:
 
 def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, mine, notes) -> None:
     """Pull each mini-league rival's saved squad so the rival-tracking page can
-    project their score. Best-effort per entry. `mine` is our own squad: a
-    rival never gets a copy of it, which is what UEFA sends when it ignores
-    whose team was asked for."""
+    project their score. Best-effort per entry: when a request fails, the squad
+    from an earlier sync stays. `mine` is our own squad: a rival never gets a
+    copy of it, which is what UEFA sends when it ignores whose team was asked for."""
+    from fantasy.leagues.ucl.model.live import one_squad_for_all
+
     ok = copies = 0
     own = _team_key(mine) if mine else None
-    for e in entries:
-        if not e.entry_id or e.entry_id == my_guid:
-            continue
-        e.squad = []
+    rivals = [e for e in entries if e.entry_id and e.entry_id != my_guid]
+    if one_squad_for_all(e.squad for e in rivals):
+        for e in rivals:
+            e.squad = []
+    for e in rivals:
         try:
             picks, _bank = fetch.parse_my_team(
                 client.get_rival_team(my_guid, e.entry_id, matchday), matchday)
@@ -845,6 +848,7 @@ def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, mine
             continue
         if picks and _team_key(picks) == own:
             copies += 1
+            e.squad = []
             continue
         e.squad = _rival_squad(picks)
         if e.squad:

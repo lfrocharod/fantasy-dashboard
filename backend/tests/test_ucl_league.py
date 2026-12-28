@@ -88,7 +88,18 @@ def test_each_rival_gets_their_own_squad_and_never_a_copy_of_ours() -> None:
     assert entries[0].squad == []  # ours is stored on its own
     assert [x["id"] for x in entries[1].squad] == [200 + i for i in range(1, 16)]
     assert next(x["id"] for x in entries[1].squad if x["c"]) == 201
-    assert entries[2].squad == [] and entries[3].squad == []
+    assert entries[2].squad == []
+    assert entries[3].squad[0]["id"] == 999  # a refusal doesn't erase what we had
+
+
+def test_copies_of_ours_saved_before_go_even_when_a_request_fails() -> None:
+    mine, _ = fetch.parse_my_team(_team(100), matchday=2)
+    entries = fetch.parse_league_standings([member(i) for i in range(1, 5)], 2)
+    for e in entries[1:]:
+        e.squad = pipeline._rival_squad(mine)
+    pipeline._enrich_rival_squads(  # g3 and g4 are refused
+        RivalClient({"g2": _team(200)}), entries, 2, my_guid="g1", mine=mine, notes=[])  # type: ignore[arg-type]
+    assert entries[1].squad[0]["id"] == 201 and entries[2].squad == entries[3].squad == []
 
 
 def test_a_rival_is_asked_for_the_way_the_site_does() -> None:
