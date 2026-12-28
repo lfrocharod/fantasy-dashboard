@@ -127,8 +127,7 @@ def report(rows: list[dict]) -> str:
         out.append(_line(b, _stats(buckets.get(b, []))))
     out.append("")
     s = _stats(rows)
-    verdict = ("model runs HOT (predicts more than players score) — raise the "
-               "regression toward the prior / lower form_weight"
+    verdict = ("model runs HOT — it predicts more than players score"
                if s["me"] < -0.3 else
                "model runs COLD — it's underselling returns"
                if s["me"] > 0.3 else
@@ -141,7 +140,7 @@ def _verdict(s: dict) -> str:
     if not s.get("n"):
         return "no finished-matchday data yet"
     if s["me"] < -0.3:
-        return "model runs HOT — predicts more than players score; lower form_weight / lean on the prior"
+        return "model runs HOT — predicts more than players score"
     if s["me"] > 0.3:
         return "model runs COLD — it's underselling returns"
     return "bias is small; MAE is the number to beat"

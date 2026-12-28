@@ -73,6 +73,8 @@ def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
     pr: M.Projection | None = r.Projection
     fm: M.PlayerForm | None = r.PlayerForm
     st: M.PlayerStat | None = r.PlayerStat
+    if fm and not fm.team_ok and pr and pr.p_start > 0:
+        fm = st = None  # a namesake's numbers (see pipeline._drop_namesakes)
     usable = bool(st and st.matches >= XG_MIN_MATCHES and st.minutes >= XG_MIN_MINUTES)
     comps = pr.components if pr and isinstance(pr.components, dict) else None
     conf = _confirmed(comps)

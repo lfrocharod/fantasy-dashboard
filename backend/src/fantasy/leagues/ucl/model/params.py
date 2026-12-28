@@ -9,25 +9,13 @@ from dataclasses import asdict, dataclass
 
 @dataclass(slots=True)
 class ModelParams:
-    # Weight given to UEFA's own recent form (points/match) vs the xG model.
-    form_weight: float = 0.30
-    # Home team xG multiplier (away divides by it).
+    # Home team goals multiplier (away divides by it).
     home_adv: float = 1.12
-    # Average goals scored by one team in one match (competition baseline).
-    league_avg_goals: float = 1.45
-    # Shots on target produced per unit of xG (for GK save estimation).
-    sot_per_xg: float = 3.1
-    gk_save_pct_default: float = 0.69
-    # Expected point drag from cards, per appearance.
-    discipline_rate: float = 0.16
-    # Monte-Carlo draws for the ceiling / floor.
-    sim_n: int = 1500
+    # Goals scored by one team in one match, before this season's results count
+    # (see team_strength.goals_a_match).
+    league_avg_goals: float = 1.65
     # Matchdays to look ahead in the transfer planner.
     horizon: int = 2
-    # Minutes model.
-    starter_minutes: float = 82.0
-    sub_minutes: float = 11.0
-    sub_appearance_prob: float = 0.12
 
     @classmethod
     def load(cls, raw: str | None) -> ModelParams:

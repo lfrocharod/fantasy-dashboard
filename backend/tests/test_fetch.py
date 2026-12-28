@@ -56,8 +56,7 @@ def test_parse_players():
     assert {p.uefa_player_id for p in players} == {250103758, 250088320, 9}
     hal = next(p for p in players if p.uefa_player_id == 250103758)
     assert hal.position == "FWD" and hal.price == 11.0 and hal.status_code == 0
-    # avgPlayerPts 6.1 regressed toward the FWD/€11m price prior (6.55): 0.35/0.65 blend
-    assert hal.uefa_form == 6.39
+    assert hal.uefa_form == 6.1
     gk = next(p for p in players if p.uefa_player_id == 250088320)
     assert gk.position == "GK" and gk.status_code == 1  # pStatus "1" -> doubt
     inj = next(p for p in players if p.uefa_player_id == 9)
@@ -85,6 +84,39 @@ def test_minutes_prior_from_uefa_minutes():
     assert by["Regular"].minutes_prior == 1.0
     assert 0.25 < by["Fringe"].minutes_prior < 0.32  # 300/1100
     assert by["Newbie"].minutes_prior == 0.0  # no data -> model falls back
+
+
+def test_minutes_count_this_season() -> None:
+    """UEFA's minutes start again every season: 180 after two matches is all of them."""
+    def share(minutes: int, club: str, played: dict[int, int]) -> tuple[float, int]:
+        feed = {"data": {"value": {"playerList": [
+            {"id": str(i), "latinName": f"P{i}", "skill": 3, "tId": t, "value": 6.0, "minsPlyd": m}
+            for i, (t, m) in enumerate([("10", 180), (club, minutes)], start=1)]}}}
+        p = fetch.parse_players(feed, played)[0][1]
+        return p.minutes_prior, p.club_matches
+
+    assert share(180, "10", {10: 2}) == (1.0, 2)
+    assert share(45, "10", {10: 2}) == (0.25, 2)
+    assert share(0, "10", {10: 2}) == (0.0, 2)
+    assert share(90, "20", {10: 2, 20: 1}) == (1.0, 1)  # his club has a match in hand
+    assert share(180, "10", {10: 3}) == (1.0, 2)  # the feed is a matchday behind the results
+
+
+def test_status_letters() -> None:
+    def status(letter: str, **row: object) -> tuple[int, str]:
+        feed = {"data": {"value": {"playerList": [
+            {"id": "1", "latinName": "P", "skill": 3, "tId": "10", "value": 6.0, "pStatus": letter, **row}]}}}
+        p = fetch.parse_players(feed)[0][0]
+        return p.status_code, p.status_detail
+
+    # in the eleven, on the bench, has played, club qualified
+    assert {status(s) for s in ("", "P", "B", "W", "PQ")} == {(0, "")}
+    assert status("I") == (1, "injured")
+    assert status("D") == (1, "doubtful")
+    assert status("S") == status("R") == (1, "suspended")
+    assert status("NIS", isActive=0) == (2, "not in the squad")
+    assert status("E") == (2, "eliminated")
+    assert status("", isActive=0) == (2, "not active")
 
 
 def test_parse_teams():

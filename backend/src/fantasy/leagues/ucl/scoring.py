@@ -31,9 +31,8 @@ SAVES_PER_POINT = 3
 SAVE_POINTS = 1
 PENALTY_SAVE_POINTS = 5
 
-# Ball recoveries: 2 points per 6 recoveries (2024/25 addition)
-RECOVERIES_PER_BONUS = 6
-RECOVERY_BONUS = 2
+# Ball recoveries: 1 point for every 3 (the projection uses the points per start
+# they really bring, by position)
 
 # Discipline / mistakes
 YELLOW_CARD = -1
@@ -43,23 +42,3 @@ PENALTY_MISS = -2
 
 # "Player of the Match" style bonus
 MOTM_POINTS = 3
-
-# Rough baseline: average recoveries per 90 by position (used when we have no
-# per-player recovery data). Deliberately conservative.
-BASELINE_RECOVERIES90: dict[Position, float] = {
-    "GK": 3.0,
-    "DEF": 7.0,
-    "MID": 6.0,
-    "FWD": 2.5,
-}
-
-# Rough points/90 a player earns from NON-attacking sources (appearance, clean
-# sheets, recoveries, discipline). Subtracted from the `uefa_form` pts/90 prior
-# so the attacking-return prior isn't double-counting what the structural model
-# already computes. Deliberately modest.
-NONATTACK_BASELINE90: dict[Position, float] = {
-    "GK": 3.4,
-    "DEF": 3.1,
-    "MID": 2.5,
-    "FWD": 1.9,
-}
