@@ -13,6 +13,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
   which day, and what it does to your points and your win chance. One spot can
   serve several players in turn.
+- **FPL:** the learned model is trained and used on GitHub once a day, so FPL no
+  longer needs the home machine.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.
