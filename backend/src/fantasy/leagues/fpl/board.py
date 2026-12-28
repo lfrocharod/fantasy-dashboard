@@ -228,6 +228,17 @@ def _set_piece(el: dict) -> str:
     return t
 
 
+# Premier League bans: (bookings, by the club's n-th match). A total reached
+# later than that no longer means a ban.
+_BAN_LIMITS = ((5, 19), (10, 32), (15, 38))
+
+
+def bookings_to_ban(yellows: int, match: int) -> int:
+    """How many more bookings bring a ban, for a player whose club plays its
+    `match`-th league match next; 99 when there's no limit left to reach."""
+    return next((n - yellows for n, last in _BAN_LIMITS if yellows < n and match <= last), 99)
+
+
 _BLENDED_STRENGTH: dict[str, tuple[float, float]] = {}
 
 
@@ -647,10 +658,9 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             ros_x = ((1.0 - shrink) * per_gw + shrink * pos_base) * ros_gws
         ros_x = round(ros_x, 1)
 
-        # yellow-card / suspension watch. PL milestones are every 5 bookings
-        # (5 -> 1-game ban, 10 -> 2, ...). Bookings until the next milestone:
+        # yellow-card / suspension watch
         yc = int(_num(el.get("yellow_cards")))
-        yc_to_ban = 5 - (yc % 5)
+        yc_to_ban = bookings_to_ban(yc, 39 - len(matches[el["team"]]))
         yc90 = round(_num(el.get("yellow_cards")) / max(1.0, mins_seen / 90.0), 2)
 
         comp: dict = {}
