@@ -263,8 +263,8 @@ def test_a_whole_sync_with_that_login(cloud_login: str, migrated_db: str, monkey
     asked: list[httpx.Request] = []
     monkeypatch.setenv("DATABASE_URL", cloud_login)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setattr(cloud, "Cloud", lambda: here)
     here = cloud.Cloud(cloud.Polite(_uefa(asked)))
+    monkeypatch.setattr(cloud, "Cloud", lambda: here)
     db = DB(cloud_login)
     try:
         assert cloud.hourly(db) == 0, capsys.readouterr()
@@ -294,8 +294,8 @@ def test_a_refusal_stops_every_later_run(cloud_login: str, monkeypatch: pytest.M
         return httpx.Response(403)
 
     monkeypatch.setenv("DATABASE_URL", cloud_login)
-    monkeypatch.setattr(cloud, "Cloud", lambda: here)
     here = cloud.Cloud(cloud.Polite(httpx.MockTransport(no)))
+    monkeypatch.setattr(cloud, "Cloud", lambda: here)
     db = DB(cloud_login)
     try:
         assert cloud.hourly(db) == 1  # red, so the workflow alerts, once
