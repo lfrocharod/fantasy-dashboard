@@ -133,8 +133,8 @@ def test_fpl_no_alert_for_someone_who_would_sit(monkeypatch: pytest.MonkeyPatch)
 def test_fpl_alert_names_the_drop_at_the_same_position(monkeypatch: pytest.MonkeyPatch) -> None:
     claim, texts = _fpl_home(monkeypatch, _fpl("Striker", "FWD", 7, owner=""))
     # F2 never starts, so he goes; Striker takes a 5-point forward's place in the XI
-    assert (claim.name, claim.drop, claim.gain) == ("Striker", "F2", 12)
-    assert len(texts) == 1 and "add Striker, drop F2: +12" in texts[0]
+    assert (claim.name, claim.drop, claim.gain) == ("Striker", "F2", 2)
+    assert len(texts) == 1 and "add Striker, drop F2: +2 projected points" in texts[0]
 
 
 def test_fpl_never_drops_someone_worth_more_later(monkeypatch: pytest.MonkeyPatch) -> None:

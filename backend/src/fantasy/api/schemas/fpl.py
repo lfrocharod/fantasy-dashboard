@@ -214,7 +214,8 @@ class Upgrade(Schema):
 class WaiverClaim(Schema):
     in_: FplPlayer = Field(alias="in")
     out: FplPlayer
-    gain: float
+    gain: float  # next gameweek
+    gain_all: float  # over all the gameweeks shown
     backup: bool  # only counts if the first claim fails: it drops the same player
 
 

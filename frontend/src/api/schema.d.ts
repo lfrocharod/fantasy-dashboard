@@ -4191,6 +4191,8 @@ export interface components {
             backup: boolean;
             /** Gain */
             gain: number;
+            /** Gainall */
+            gainAll: number;
             in: components["schemas"]["FplPlayer"];
             out: components["schemas"]["FplPlayer"];
         };

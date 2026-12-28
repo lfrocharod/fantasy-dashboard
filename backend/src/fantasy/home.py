@@ -132,7 +132,7 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             "injured/doubtful — check your lineup.",
         ))
     upgrade = (f"add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
-               f"for your best XI over the next {len(b.gws)} gameweeks.") if claim else ""
+               "for your best XI next gameweek.") if claim else ""
     times = fpl_views.waiver_times(session, b) if out.active else None
     closes = _hours_until(times["waivers_at"]) if times else None
     locks = _hours_until(times["deadline"]) if times else None
