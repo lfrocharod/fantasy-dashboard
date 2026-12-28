@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,7 +24,8 @@ from fantasy.core.joblog import print_exception, reason
 from fantasy.leagues.ucl import fetch, live_window
 from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
 from fantasy.leagues.ucl.model import club_strength, team_strength
-from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
+from fantasy.leagues.ucl.model.chips import chips_played
+from fantasy.leagues.ucl.model.optimizer import BUDGET, OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import (
     blank_projection,
@@ -1188,8 +1190,15 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     ]
     squad = [op for pk in picks if (op := mk(pk.player_id, True))]
 
+    # UEFA buys a player back at today's price, so a new squad can cost what
+    # yours is worth now plus the bank.
+    try:
+        bank = float(db.get_settings(["ucl.bank"]).get("ucl.bank") or 0.0)
+    except ValueError:
+        bank = 0.0
+    budget = round(sum(p.price for p in squad) + bank, 1) if len(squad) == 15 else BUDGET
     # "Ideal" from-scratch squad — the target for a wildcard or the season start.
-    ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon)
+    ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon, budget=budget)
 
     # Before matchday 1, the play-offs and the round of 16, every change is free.
     # Other matchdays have an open deadline too, but only `transfers_left` are.
@@ -1198,7 +1207,8 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
 
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
-    def attach_analyses(target: dict, sq_ids: list[int], free_transfers: int = 2) -> None:
+    def attach_analyses(target: dict, sq_ids: list[int], free_transfers: int = 2,
+                        played: Mapping[str, int] | None = None) -> None:
         # captaincy for this matchday
         cap_rows = []
         for pid in sq_ids:
@@ -1228,9 +1238,8 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                     and (op := mk(p.uefa_player_id, False, md)) and op.xpts > 0
                 ]
             if sbm:
-                # CL league phase = 8 matchdays (evaluate_chips default)
                 target["chips"] = evaluate_chips(
-                    sbm, pbm, start_md=matchday, free_transfers=free_transfers
+                    sbm, pbm, start_md=matchday, free_transfers=free_transfers, used=played, budget=budget,
                 )
         except Exception as e:  # noqa: BLE001
             _log(f"chip eval skipped: {e}")
@@ -1303,13 +1312,6 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
         attach_analyses(ideal, [p["playerId"] for p in ideal.get("squad", [])])
         return ideal
 
-    bank = 0.0
-    b = db.get_settings(["ucl.bank"]).get("ucl.bank")
-    if b:
-        try:
-            bank = float(b)
-        except ValueError:
-            pass
     saved = {md: v for md, v in db.load_squad_ids().items() if md < matchday}
     # the first kickoff locks a squad. Not the feed's own deadline: for a
     # matchday that has been played it can be later than that.
@@ -1317,8 +1319,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     for f in db.load_fixtures():
         if f.kickoff:
             locked[f.matchday] = min(f.kickoff, locked.get(f.matchday, f.kickoff))
+    squads = {**{md: ids for md, (ids, _) in saved.items()}, matchday: [pk.player_id for pk in picks]}
+    played = chips_played(squads)
     free_transfers, sure = transfers_left(
-        {**{md: ids for md, (ids, _) in saved.items()}, matchday: [pk.player_id for pk in picks]}, matchday,
+        squads, matchday,
         early=[md for md, (_, at) in saved.items() if md in locked and at < locked[md]],
         told=_told_transfers(db))
     # Before these deadlines the squad isn't locked — every change is free, so
@@ -1334,7 +1338,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change
     out["freeTransfers"] = free_transfers
     out["freeTransfersSure"] = sure
-    if ideal:
+    if ideal and ("wildcard" not in played or matchday in UNLIMITED):
         owned = {p.player_id for p in squad}
         ideal["changesFromCurrent"] = 15 - sum(1 for p in ideal["squad"] if p["playerId"] in owned)
         out["idealSquad"] = ideal
@@ -1348,7 +1352,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
             if isinstance(t.get(side), dict):
                 decorate([t[side]])
 
-    attach_analyses(out, [pk.player_id for pk in picks], free_transfers)
+    attach_analyses(out, [pk.player_id for pk in picks], free_transfers, played)
     return out
 
 

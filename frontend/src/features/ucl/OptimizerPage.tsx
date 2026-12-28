@@ -89,7 +89,7 @@ function Optimizer({ data }: { data: Output }) {
         </div>
       )}
       {data.idealSquad && (
-        <Section title="If you wildcarded now">
+        <Section title={data.deadlineOpen ? "The best squad you could pick" : "If you wildcarded now"}>
           <p className="text-sm text-[var(--muted)]">
             Best possible 15 for the next {data.idealSquad.horizon} matchday(s) —{" "}
             <b>{data.idealSquad.changesFromCurrent}</b> changes from your current squad, €
@@ -483,6 +483,16 @@ function AnalysisSections({ data }: { data: Output }) {
         </Section>
       )}
 
+      {chips?.used.limitless && chips.used.wildcard && (
+        <Section title="Chips">
+          <p className="text-sm">
+            You&apos;ve played both: Limitless in matchday {chips.used.limitless} and the Wildcard in matchday{" "}
+            {chips.used.wildcard}. Each can be played once in the whole competition.
+          </p>
+          <p className="mt-1 text-xs text-[var(--muted)]">Worked out from the squad you had each matchday.</p>
+        </Section>
+      )}
+
       {chips && chips.perMatchday.length > 0 && (
         <Section title="Chip strategy">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -493,6 +503,7 @@ function AnalysisSections({ data }: { data: Output }) {
               ] as const
             ).map(([k, label]) => {
               const rec = chips.recommend[k];
+              const played = chips.used[k];
               return (
                 <div key={k} className="card p-3">
                   <div className="flex items-baseline justify-between">
@@ -503,15 +514,17 @@ function AnalysisSections({ data }: { data: Output }) {
                           MD{rec.matchday} <span className="text-[var(--good)]">+{fmt(rec.gain)}</span>
                         </>
                       ) : (
-                        <span className="text-[var(--muted)]">hold</span>
+                        <span className="text-[var(--muted)]">{played ? `played in MD${played}` : "hold"}</span>
                       )}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[var(--muted)]">
                     {rec?.why ??
-                      (k === "limitless"
-                        ? "Your squad can already field a competitive XI every matchday — no need."
-                        : "No clear window yet.")}
+                      (played
+                        ? "Each chip can be played once in the whole competition."
+                        : k === "limitless"
+                          ? "Your squad can already field a competitive XI every matchday — no need."
+                          : "Your free transfers get you close to the best squad you could buy.")}
                   </p>
                 </div>
               );
@@ -529,8 +542,8 @@ function AnalysisSections({ data }: { data: Output }) {
                   <th className="num" title="best XI from the whole pool (price ignored) minus the free-transfer XI — one matchday only">
                     Limitless +
                   </th>
-                  <th className="num" title="rebuild the squad and keep it — gain over the planning horizon (bigger scale than Limitless)">
-                    Wildcard + (horizon)
+                  <th className="num" title="a new squad, kept until everyone next gets unlimited transfers, minus the free-transfer XI of those matchdays">
+                    Wildcard +
                   </th>
                 </tr>
               </thead>

@@ -429,6 +429,7 @@ class ChipRecommendation(Schema):
 class ChipEval(Schema):
     per_matchday: list[ChipMatchday] = []
     recommend: dict[str, ChipRecommendation | None] = {}
+    used: dict[str, int] = {}  # the matchday you played each chip
     note: str = ""
 
 

@@ -695,11 +695,20 @@
             "default": {},
             "title": "Recommend",
             "type": "object"
+          },
+          "used": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Used",
+            "type": "object"
           }
         },
         "required": [
           "perMatchday",
           "recommend",
+          "used",
           "note"
         ],
         "title": "ChipEval",
