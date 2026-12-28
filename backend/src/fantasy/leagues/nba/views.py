@@ -56,6 +56,7 @@ class League:
     warnings: list[str]
     tips: dict[int, dict[int, int]] = field(default_factory=dict)  # team → day → tip-off ms
     _days: dict[str, list[int]] = field(default_factory=dict)
+    _coming: dict[int, dict[int, tuple[int, bool]]] | None = None
 
     # ---- the calendar ----
 
@@ -120,6 +121,41 @@ class League:
             team: {d: g for d, g in days.items() if not (d == self.today and team in gone)}
             for team, days in self.games.items()
         }
+
+    @property
+    def coming(self) -> dict[int, dict[int, tuple[int, bool]]]:
+        """`unplayed` as of this request, worked out once."""
+        if self._coming is None:
+            self._coming = self.unplayed()
+        return self._coming
+
+    def locked(self, roster: Sequence[NbaPlayer], now: datetime | None = None) -> set[str]:
+        """Players whose game today has tipped off: ESPN keeps each where he is."""
+        tipped = self.tipped(now)
+        return {p.ext_id for p in roster
+                if p.pro_team_id in tipped and A.plays(p, self.today, self.games)}
+
+    def slots_today(self, roster: Sequence[NbaPlayer], now: datetime | None = None) -> list[str]:
+        """The starting slots not held by a locked player."""
+        locked = self.locked(roster, now)
+        slots = list(self.slots)
+        for p in roster:
+            if p.ext_id in locked and p.slot in slots:
+                slots.remove(p.slot)
+        return slots
+
+    def plan_left(self, roster: Sequence[NbaPlayer], now: datetime | None = None) -> A.WeekPlan:
+        """The best lineups over the games still to come in this matchup."""
+        games = self.coming if now is None else self.unplayed(now)
+        days = self.days_left
+        first = self.slots_today(roster, now) if self.today in days else None
+        return A.plan_days(roster, days, games, self.slots, first_slots=first)
+
+    def streams(self) -> list[A.Stream]:
+        """Pickups that add points over those games."""
+        roster, days = self.my_roster, self.days_left
+        return A.streams(roster, _free(self), days, self.coming, self.slots, _ros(self), self.limits,
+                         first_slots=self.slots_today(roster) if self.today in days else None)
 
     def game_days(self, mp: int) -> int:
         """Days in matchup `mp` with at least one NBA game."""
@@ -207,11 +243,11 @@ def load(session: Session, now: datetime | None = None) -> League:
 def week_points(p: NbaPlayer, lg: League) -> float:
     """Expected points over the days left in this matchup if he started every
     game (an injury tag fading over the days)."""
-    return sum(A.game_value(p, d - lg.today) for d in lg.days_left if A.plays(p, d, lg.games))
+    return sum(A.game_value(p, d - lg.today) for d in lg.days_left if A.plays(p, d, lg.coming))
 
 
 def out(p: NbaPlayer, lg: League) -> S.NbaPlayer:
-    left = A.games_in(p, lg.days_left, lg.games)
+    left = A.games_in(p, lg.days_left, lg.coming)
     return S.NbaPlayer(
         ext_id=p.ext_id, name=p.name, team=p.team, pos=p.pos, positions=p.positions, slots=p.slots,
         fppg=round(p.fppg, 1), fppg_proj=round(p.fppg_proj, 1), fppg_now=round(p.fppg_now, 1),
@@ -222,7 +258,7 @@ def out(p: NbaPlayer, lg: League) -> S.NbaPlayer:
         owner_name=p.owner_name, slot=p.slot, adp=p.adp,
         games_left=left, games_next=A.games_in(p, lg.next_days, lg.games),
         week_points=round(week_points(p, lg), 1),
-        ros=round(A.ros_value(p, lg.ros_days, lg.games)),
+        ros=round(A.ros_value(p, lg.ros_days, lg.coming)),
         playoff_games=A.games_in(p, lg.playoff_days, lg.games),
         today=lg.tonight(p),
     )
@@ -233,7 +269,7 @@ def outs(ps: Sequence[NbaPlayer], lg: League) -> list[S.NbaPlayer]:
 
 
 def _ros(lg: League) -> Callable[[NbaPlayer], float]:
-    return lambda p: A.ros_value(p, lg.ros_days, lg.games)
+    return lambda p: A.ros_value(p, lg.ros_days, lg.coming)
 
 
 def _stream_out(s: A.Stream, lg: League) -> S.NbaStream:
@@ -248,7 +284,7 @@ def _free(lg: League) -> list[NbaPlayer]:
 # ---- overview -----------------------------------------------------------------------------
 
 
-def _score(lg: League, mp: int, days: list[int], now: datetime | None = None) -> S.NbaScore | None:
+def _score(lg: League, mp: int, now: datetime | None = None) -> S.NbaScore | None:
     """ESPN's live totals plus each side's best lineups over the games still to
     come — not tonight's that have tipped off: the totals count those."""
     match = lg.match_of(lg.my_team_id, mp)
@@ -256,9 +292,8 @@ def _score(lg: League, mp: int, days: list[int], now: datetime | None = None) ->
         return None
     home = match.home_entry == str(lg.my_team_id)
     opp_id = int(match.away_entry if home else match.home_entry)
-    games = lg.unplayed(now)
-    plan = A.plan_days(lg.my_roster, days, games, lg.slots)
-    opp_plan = A.plan_days(lg.roster_of(opp_id), days, games, lg.slots)
+    plan = lg.plan_left(lg.my_roster, now)
+    opp_plan = lg.plan_left(lg.roster_of(opp_id), now)
     mine = (match.home_points if home else match.away_points) or 0.0
     theirs = (match.away_points if home else match.home_points) or 0.0
     return S.NbaScore(
@@ -291,13 +326,8 @@ def _today_moves(lg: League, roster: list[NbaPlayer],
     and the rest are arranged in the slots left."""
     if lg.today not in lg.days_left:
         return [], []
-    tipped = lg.tipped(now)
-    locked = {p.ext_id for p in roster
-              if p.pro_team_id in tipped and A.plays(p, lg.today, lg.games)}
-    slots = list(lg.slots)
-    for p in roster:
-        if p.ext_id in locked and p.slot in slots:
-            slots.remove(p.slot)
+    locked = lg.locked(roster, now)
+    slots = lg.slots_today(roster, now)
     playing = [p for p in roster
                if p.slot != "IR" and p.ext_id not in locked and A.plays(p, lg.today, lg.games)]
     seats, _ = A.best_lineup(playing, A.game_value, slots)
@@ -390,8 +420,9 @@ def overview(session: Session) -> S.NbaOverview:
     lg = load(session)
     roster = lg.my_roster
     left = lg.days_left
-    plan = A.plan_days(roster, left, lg.games, lg.slots)
-    score = _score(lg, lg.period, left)
+    plan = lg.plan_left(roster)
+    locked = lg.locked(roster)
+    score = _score(lg, lg.period)
     starts = Counter(s.player.ext_id for d in plan.days for s in d.seats if s.player)
     lost = Counter(p.ext_id for d in plan.days for p in d.benched)
     today_plan = next((d for d in plan.days if d.day == lg.today), None)
@@ -404,9 +435,11 @@ def overview(session: Session) -> S.NbaOverview:
             return "out"
         if not A.plays(p, lg.today, lg.games) or today_plan is None:
             return "no game"
+        if p.ext_id in locked:  # his game has begun: he stays where he is
+            return "bench" if p.slot in ("BE", "") else "start"
         return "start" if p.ext_id in tonight else "bench"
 
-    streams = A.streams(roster, _free(lg), left, lg.games, lg.slots, _ros(lg), lg.limits)
+    streams = lg.streams()
     moves = _moves(lg)
     when = _when(lg, lg.pinned)
     a, b = lg.periods.get(lg.period, (0, 0))
@@ -480,7 +513,7 @@ def players_page(session: Session, sort: S.NbaSort, position: str, show: S.NbaSh
         and (position == "ALL" or position in p.positions)
     ]
     pool.sort(key=lambda p: (-value(p), -p.fppg, p.ext_id))
-    streams = A.streams(lg.my_roster, _free(lg), lg.days_left, lg.games, lg.slots, ros, lg.limits)
+    streams = lg.streams()
     return S.NbaPlayersResponse(
         period=lg.period, sort=sort, position=position, show=show,
         rows=[S.NbaFreeAgent(player=out(p, lg), value=round(value(p), 1)) for p in pool[:60]],
@@ -542,7 +575,7 @@ def _period_strength(lg: League, rosters: dict[int, list[NbaPlayer]]) -> dict[tu
     for tid, roster in rosters.items():
         for mp in range(lg.period, lg.reg_periods + 1):
             if mp == lg.period:
-                plan = A.plan_days(roster, lg.days_left, lg.games, lg.slots)
+                plan = lg.plan_left(roster)
                 m = lg.match_of(tid, mp)
                 banked = 0.0
                 if m is not None:
@@ -620,7 +653,7 @@ def standings_page(session: Session) -> S.NbaStandingsResponse:
 def _team(lg: League, team_id: int) -> S.NbaTeam:
     e = next((x for x in lg.entries if x.entry_id == str(team_id)), None)
     roster = lg.roster_of(team_id)
-    plan = A.plan_days(roster, lg.days_left, lg.games, lg.slots)
+    plan = lg.plan_left(roster)
     return S.NbaTeam(
         team_id=team_id, name=lg.team_names.get(team_id, f"Team {team_id}"),
         is_mine=team_id == lg.my_team_id, wins=(e.wins or 0) if e else 0,

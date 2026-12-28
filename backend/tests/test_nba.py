@@ -196,7 +196,7 @@ def test_tonights_tipped_games_are_not_counted_twice() -> None:
         tips={1: {2: int(tip.timestamp() * 1000)},
               2: {2: int((tip + timedelta(hours=3)).timestamp() * 1000)}},
     )
-    score = V._score(lg, 1, [2, 3], now=tip + timedelta(hours=2))
+    score = V._score(lg, 1, now=tip + timedelta(hours=2))
     assert score is not None
     assert (score.my_remaining, score.my_proj) == (40, 80)  # tomorrow's game only
     assert (score.opp_remaining, score.opp_proj) == (80, 80)  # tonight's and tomorrow's
@@ -229,6 +229,47 @@ def test_tonights_advice_works_around_players_already_locked() -> None:
     # before any tip-off the star is the one to start
     start, _ = V._today_moves(lg, lg.my_roster, now=tip - timedelta(hours=1))
     assert [p.ext_id for p in start] == ["1", "4"]
+
+
+def test_pickups_leave_out_games_already_under_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A free agent whose game has tipped off can't score for you tonight, and
+    one who plays later needs a slot that no locked starter is holding."""
+    from fantasy.leagues.nba import views as V
+
+    now = datetime(2026, 10, 22, 0, 30, tzinfo=UTC)
+    began = int((now - timedelta(hours=1)).timestamp() * 1000)
+    later = int((now + timedelta(hours=2)).timestamp() * 1000)
+    starter = player("1", 40, ["PG"], team=1, slot="PG")  # playing now, holds PG
+    weak = player("2", 5, ["SG"], team=9, slot="BE")  # no games
+    for p in (starter, weak):
+        p.owner_team_id, p.status = 1, "ONTEAM"
+    started = player("8", 30, ["SG"], team=2)  # tipped off; plays tomorrow too
+    late = player("9", 25, ["PG"], team=3)  # tips later, a point guard only
+    late.slots = ["PG"]
+
+    def league(today_slots: dict[str, int]) -> V.League:
+        return V.League(
+            name="", players=[starter, weak, started, late], my_team_id=1, entries=[], matchups=[],
+            slot_counts=today_slots, ir_slots=0, limits={}, periods={1: (1, 3)},
+            day_dates={d: date(2026, 10, 19 + d) for d in (1, 2, 3)},
+            games={1: {2: (9, True)}, 2: {2: (8, True), 3: (8, True)}, 3: {2: (7, False)}},
+            abbrev={}, pro_names={}, team_names={}, today=2, pinned=False, reg_periods=1,
+            playoff_periods=[], playoff_teams=4, acquisitions={}, trade_deadline=None, warnings=[],
+            tips={1: {2: began}, 2: {2: began}, 3: {2: later}},
+        )
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:  # type: ignore[override]
+            return now
+
+    monkeypatch.setattr(V, "datetime", Clock)
+    lg = league({"PG": 1, "SG": 1})
+    got = {s.add.ext_id: (round(s.gain), s.games) for s in lg.streams()}
+    assert got == {"8": (30, 1)}  # tomorrow only; the late guard has no slot
+    assert V.out(started, lg).games_left == 1 and V.out(started, lg).week_points == 30
+    got = {s.add.ext_id: round(s.gain) for s in league({"PG": 2, "SG": 1}).streams()}
+    assert got["9"] == 25  # with a second PG slot he can still play tonight
 
 
 def test_win_prob() -> None:

@@ -17,7 +17,6 @@ from fantasy.core.store import get_settings
 from fantasy.football.jsmath import js_round
 from fantasy.leagues.fpl import analysis as FA
 from fantasy.leagues.fpl import views as fpl_views
-from fantasy.leagues.nba import analysis as BA
 from fantasy.leagues.nba import views as nba_views
 from fantasy.leagues.nba.players import OUT_STATUS as NBA_OUT
 from fantasy.leagues.nfl import analysis as NA
@@ -201,12 +200,10 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
                          my_proj=0, opp_name=None, opp_proj=None, win_pct=None, live=None,
                          tonight=0, top_stream=None)
     left = lg.days_left
-    plan = BA.plan_days(roster, left, lg.games, lg.slots)
-    score = nba_views._score(lg, lg.period, left)
+    plan = lg.plan_left(roster)
+    score = nba_views._score(lg, lg.period)
     start, _ = nba_views._today_moves(lg, roster)
-    streams = BA.streams(roster, nba_views._free(lg), left, lg.games, lg.slots,
-                         nba_views._ros(lg), lg.limits)
-    top = next((s for s in streams if s.ros_delta >= -50 and s.gain >= 10), None)
+    top = next((s for s in lg.streams() if s.ros_delta >= -50 and s.gain >= 10), None)
     if nba_views._moves(lg).left == 0:
         top = None  # no pickups left this matchup
     live = None
