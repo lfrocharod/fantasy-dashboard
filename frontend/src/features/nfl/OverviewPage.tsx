@@ -42,10 +42,12 @@ function Overview({ o }: { o: Api["NflOverview"] }) {
         </span>
       </div>
 
-      <section className="space-y-2">
-        <SubHeading>This week — checklist</SubHeading>
-        <Checklist items={o.checklist} />
-      </section>
+      {o.checklist.length > 0 && (
+        <section className="space-y-2">
+          <SubHeading>This week — checklist</SubHeading>
+          <Checklist items={o.checklist} />
+        </section>
+      )}
 
       <section className="space-y-2">
         <SubHeading>Your roster</SubHeading>

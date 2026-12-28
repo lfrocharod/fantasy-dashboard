@@ -1,0 +1,122 @@
+"""NFL values through the fantasy playoffs. Rest-of-season totals once stopped at
+the regular season, so in weeks 16 and 17 every player was worth 0 and any trade
+looked even."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from fantasy import home
+from fantasy.leagues.nfl import season, views
+from fantasy.leagues.nfl.players import NflPlayer
+
+SLOT_COUNTS = {"0": 1, "2": 2, "4": 2, "6": 1, "23": 1}  # QB, 2 RB, 2 WR, TE, FLEX
+# (id, name, ESPN position id, points a week)
+PLAYERS = [(1, "Star Back", 2, 20.0), (2, "Bench Back", 2, 6.0), (3, "Third Back", 2, 12.0)]
+
+
+def _build(monkeypatch: pytest.MonkeyPatch, week: int, final: str = "UNDECIDED",
+           drop_weeks: tuple[int, ...] = ()) -> dict[str, float]:
+    """Rest-of-season value by player from a whole board: a 15-week regular
+    season with the final in week 17."""
+    league = {
+        "status": {"currentMatchupPeriod": week},
+        "settings": {"scheduleSettings": {"matchupPeriodCount": 15, "playoffTeamCount": 4},
+                     "rosterSettings": {"lineupSlotCounts": SLOT_COUNTS}},
+        "teams": [{"id": 1, "roster": {"entries": []}}, {"id": 2, "roster": {"entries": []}}],
+        "schedule": [{"matchupPeriodId": 17, "winner": final,
+                      "home": {"teamId": 1}, "away": {"teamId": 2}}],
+    }
+
+    def stats(points: float) -> list[dict[str, Any]]:
+        base = {"seasonId": 2026, "statSourceId": 1}
+        weekly = [{**base, "statSplitTypeId": 1, "scoringPeriodId": w, "appliedTotal": points}
+                  for w in range(1, 19) if w not in drop_weeks]
+        return [*weekly, {**base, "statSplitTypeId": 0, "scoringPeriodId": 0, "appliedTotal": points * 17}]
+
+    players = [{"player": {"id": i, "fullName": n, "defaultPositionId": pos, "proTeamId": 1,
+                           "injuryStatus": "ACTIVE", "stats": stats(pts)}} for i, n, pos, pts in PLAYERS]
+    monkeypatch.setattr(season, "fetch_league", lambda *a: league)
+    monkeypatch.setattr(season.espn_nfl, "fetch_players", lambda *a, **k: players)
+    monkeypatch.setattr(season, "_pro_schedule", lambda *a, **k: {})
+    for source, name in ((season.fantasypros, "fetch_weekly"), (season.fantasypros, "fetch_ros"),
+                         (season.nflverse, "fetch_usage"), (season.nflverse, "fetch_expected")):
+        monkeypatch.setattr(source, name, lambda *a, **k: {})
+    rows, _ = season.build(2026, "1", "", "", "ppr", 1)
+    return {r.name: r.raw["rosProj"] for r in rows}
+
+
+@pytest.mark.parametrize(("week", "weeks_left"), [(15, 3), (16, 2), (17, 1)])
+def test_value_counts_through_the_final(monkeypatch: pytest.MonkeyPatch, week: int, weeks_left: int) -> None:
+    ros = _build(monkeypatch, week)
+    assert ros["Star Back"] == 20 * weeks_left
+    assert ros["Bench Back"] == 6 * weeks_left
+
+
+def test_value_without_every_weekly_projection(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _build(monkeypatch, 16, drop_weeks=(17,))["Star Back"] == pytest.approx(40)
+
+
+@pytest.mark.parametrize(("week", "final"), [(17, "HOME"), (18, "HOME"), (18, "UNDECIDED")])
+def test_no_value_once_the_final_is_played(monkeypatch: pytest.MonkeyPatch, week: int, final: str) -> None:
+    assert set(_build(monkeypatch, week, final).values()) == {0}
+
+
+def _player(pid: str, week: float, weeks_left: int, team: int | None = None, pos: str = "RB") -> NflPlayer:
+    p = NflPlayer.from_row(SimpleNamespace(
+        ext_id=pid, name=pid, primary_pos=pos, team="ATL", proj_points=week, vbd=0,
+        ecr_rank=None, ecr_tier=None,
+        raw={"weekProj": week, "rosProj": week * weeks_left, "ownerTeamId": team,
+             "ownerName": f"T{team}" if team else "", "pctStarted": 90, "slot": pos,
+             "matchups": [{"week": 1, "opp": "NO", "home": True, "fdr": 3}]},
+    ))
+    return p
+
+
+def _league(monkeypatch: pytest.MonkeyPatch, week: int, finished: bool = False) -> views.League:
+    left = 0 if finished else max(0, 18 - week)
+    mine = [_player("star", 20, left, 1), _player("solid", 13, left, 1), _player("third", 11, left, 1)]
+    theirs = [_player("scrub", 6, left, 2), _player("starter", 14, left, 2), _player("same", 13.4, left, 2)]
+    lg = views.League(
+        players=[*mine, *theirs], my_team_id=1, my_roster=mine, week=week,
+        slots={"RB": 2}, seeding_rule="H2H_RECORD", reg_weeks=15, playoff_weeks=[16, 17], playoff_teams=4,
+        matchups=[SimpleNamespace(round=17, home_entry="1", away_entry="2", home_name="", away_name="",
+                                  home_points=None, away_points=None, winner="HOME" if finished else None,
+                                  finished=finished)],  # type: ignore[list-item]
+        entries=[],
+    )
+    monkeypatch.setattr(views, "load", lambda _s: lg)
+    return lg
+
+
+@pytest.mark.parametrize("week", [8, 15, 16, 17])
+def test_a_star_for_a_bench_player_is_a_bad_trade(monkeypatch: pytest.MonkeyPatch, week: int) -> None:
+    _league(monkeypatch, week)
+    ev = views.evaluate_trade(None, ["star"], ["scrub"])  # type: ignore[arg-type]
+    assert "pass" in ev.verdict and "lose" in ev.verdict
+
+
+@pytest.mark.parametrize("week", [8, 16, 17])
+def test_the_same_trade_reads_the_same_all_season(monkeypatch: pytest.MonkeyPatch, week: int) -> None:
+    _league(monkeypatch, week)
+    good = views.evaluate_trade(None, ["third"], ["starter"])  # type: ignore[arg-type]
+    even = views.evaluate_trade(None, ["solid"], ["same"])  # type: ignore[arg-type]
+    assert good.verdict.startswith("Better for you")  # +3 a week, and the rival loses 3
+    assert not even.verdict.startswith(("Better", "Clear", "Long-term", "You lose"))
+
+
+def test_season_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not _league(monkeypatch, 17).season_over
+    assert _league(monkeypatch, 18).season_over
+    assert _league(monkeypatch, 17, finished=True).season_over
+    ev = views.evaluate_trade(None, ["star"], ["scrub"])  # type: ignore[arg-type]
+    assert ev.verdict.startswith("The season is over")
+    assert views.trade_lab(None, None).ideas == []  # type: ignore[arg-type]
+    page = views.overview(None)  # type: ignore[arg-type]
+    assert page.season_over and page.checklist == []
+    alerts: list[Any] = []
+    card = home._nfl(None, alerts)  # type: ignore[arg-type]
+    assert card.season_over and card.top_claim is None and alerts == []

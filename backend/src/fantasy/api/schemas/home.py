@@ -74,6 +74,7 @@ class NflLiveHome(Schema):
 
 class NflHome(Schema):
     active: bool
+    season_over: bool
     week: int | None
     my_proj: int
     opp_name: str | None

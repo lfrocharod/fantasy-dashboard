@@ -172,13 +172,16 @@ def _nfl(session: Session, alerts: list[S.Alert]) -> S.NflHome:
     )
     worst = min((NA.adj_ros(s.player) for s in lineup.starters if s.player), default=0.0) if lineup else 0.0
     claim = None
-    if free and NA.adj_ros(free[0]) - worst > 12:
+    if free and NA.adj_ros(free[0]) - worst > NA.ros_cut(12, lg.weeks_left):
         claim = S.Claim(name=free[0].name, gain=js_round(NA.adj_ros(free[0]) - worst))
     out = S.NflHome(
-        active=bool(roster), week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
+        active=bool(roster), season_over=lg.season_over,
+        week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
         opp_name=opp.name if opp else None, opp_proj=opp_proj, win_pct=win_pct,
         lineup_issues=issues, top_claim=claim, live=live,
     )
+    if lg.season_over:
+        return out  # nothing left to act on
     if out.active and issues:
         alerts.append(S.Alert(
             league="NFL", tone="bad", href="/nfl",

@@ -100,7 +100,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           title="NFL"
           active={nfl.active}
           rows={[
-            ["Week", nfl.week ? String(nfl.week) : "–"],
+            ["Week", nfl.active && nfl.seasonOver ? "season over" : nfl.week ? String(nfl.week) : "–"],
             nfl.live
               ? [
                   nfl.live.final ? "Final" : "Live",

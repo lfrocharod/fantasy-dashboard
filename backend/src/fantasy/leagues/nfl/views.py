@@ -19,6 +19,7 @@ from fantasy.core.store import get_setting
 from fantasy.football.jsmath import js_round, js_to_fixed
 from fantasy.leagues.nfl import analysis as A
 from fantasy.leagues.nfl.players import OUT_STATUS, NflPlayer
+from fantasy.leagues.nfl.season import weeks_to_play
 
 POS_SORT = ("QB", "RB", "WR", "TE", "K", "DST")
 
@@ -48,6 +49,23 @@ class League:
     playoff_teams: int
     matchups: list[M.Matchup]
     entries: list[M.LeagueEntry]
+
+    @property
+    def last_week(self) -> int:
+        """The league's final."""
+        return max(self.playoff_weeks or [self.reg_weeks])
+
+    @property
+    def weeks_left(self) -> int:
+        """Weeks still to play, this one included; 0 once the season is over."""
+        return len(weeks_to_play(
+            self.week, self.last_week,
+            [m.finished for m in self.matchups if m.round == self.last_week],
+        ))
+
+    @property
+    def season_over(self) -> bool:
+        return self.weeks_left == 0
 
     def teams(self) -> list[A.NflManager]:
         return A.group_teams(self.players, self.my_team_id)
@@ -169,12 +187,14 @@ def overview(session: Session) -> S.NflOverview:
                   text=f"{len(byes)} projected starter(s) on BYE — fill the slot"
                   if byes else "No starters on bye this week"),
     ]
+    if lg.season_over:
+        checklist = []  # nothing left to set
     ordered = sorted(
         roster,
         key=lambda p: (POS_SORT.index(p.pos) if p.pos in POS_SORT else 9, -A.week_points(p, 0)),
     )
     return S.NflOverview(
-        week=lg.week, has_roster=bool(roster), my_proj=mine.total,
+        week=lg.week, season_over=lg.season_over, has_roster=bool(roster), my_proj=mine.total,
         opp_name=opp.name if opp else None, opp_proj=theirs.total if theirs else None,
         win_pct=win_pct if theirs else None, mode=mode, live=live, checklist=checklist,
         roster=[S.RosterRow(player=out(p), starting=p.ext_id in opt_ids) for p in ordered],
@@ -251,9 +271,6 @@ def players_page(session: Session, horizon: str, position: str) -> S.NflPlayersR
         fill = best_at("RB" if s.slot == "FLEX" else s.player.pos, True)
         holes.append(S.Hole(gap=out(s.player), reason=reason, fill=out(fill) if fill else None))
 
-    def weeks_left(i: int) -> int:
-        return max(3, 15 - (lg.week + i))
-
     stream = []
     for pos in ("DST", "K", "QB", "TE"):
         options = []
@@ -262,7 +279,7 @@ def players_page(session: Session, horizon: str, position: str) -> S.NflPlayersR
                 S.StreamWeek(
                     opp=p.matchups[i].opp if i < len(p.matchups) else "",
                     fdr=p.matchups[i].fdr if i < len(p.matchups) else 0,
-                    proj=A.week_points(p, i, weeks_left(i)),
+                    proj=A.week_points(p, i, lg.weeks_left),
                 )
                 for i in range(3)
             ]
@@ -366,7 +383,7 @@ def standings_page(session: Session, seeding: str | None) -> S.NflStandingsRespo
     ]
     odds = (
         A.sim_playoffs(teams, standings, schedule, lg.slots, lg.week, lg.reg_weeks,
-                       lg.playoff_teams, lg.my_team_id, rule)
+                       lg.playoff_teams, lg.my_team_id, rule, ros_weeks=lg.weeks_left)
         if teams and schedule else []
     )
     by_team = {o.team_id: o for o in odds}
@@ -448,7 +465,7 @@ def trade_lab(session: Session, rival_id: int | None) -> S.NflTradeLab:
         def thin(k: str) -> bool:
             slot_n = max(0, lg.slots.get(k, 1))
             ranked = my_by_pos.get(k, [])
-            return (ranked[slot_n].ros_proj if slot_n < len(ranked) else 0.0) < 100
+            return (ranked[slot_n].ros_proj if slot_n < len(ranked) else 0.0) < A.ros_cut(100, lg.weeks_left)
 
         need = {k for k in ("RB", "WR", "TE", "QB") if thin(k)}
         cands = sorted(
@@ -458,7 +475,7 @@ def trade_lab(session: Session, rival_id: int | None) -> S.NflTradeLab:
         )[:8]
         surplus = [S.SurplusRow(player=out(p), fills_need=p.pos in need, tag=A.opp_tag(p))
                    for p in cands]
-    ideas = A.nfl_trade_ideas(me, rivals, lg.slots) if me else []
+    ideas = A.nfl_trade_ideas(me, rivals, lg.slots, lg.weeks_left) if me else []
     return S.NflTradeLab(
         me=_manager_out(me) if me else None,
         rivals=[_manager_out(t) for t in rivals],
@@ -494,21 +511,27 @@ def evaluate_trade(session: Session, give_ids: Sequence[str], get_ids: Sequence[
         if A.opp_tag(p) == "buy-low":
             warns.append(f"you're giving up {p.name}, who is {js_to_fixed(p.fp_oe, 1)}/g UNDER expected — a "
                          "bounce-back candidate")
+    def cut(points: float) -> float:
+        return A.ros_cut(points, lg.weeks_left)
+
     by_pos = me.by_pos if me else {}
     need = [k for k in ("RB", "WR", "TE")
-            if (by_pos.get(k, [])[2].ros_proj if len(by_pos.get(k, [])) > 2 else 0.0) < 90]
+            if (by_pos.get(k, [])[2].ros_proj if len(by_pos.get(k, [])) > 2 else 0.0) < cut(90)]
     helps = any(p.pos in need for p in get)
-    if me_ros > 12 and them_ros < -20:
+    if me_ros > cut(12) and them_ros < cut(-20):
         warns.append("Lopsided in your favour on raw projection — the rival probably won't accept as-is.")
-    if me_ros > 15 and me_week > 1:
+    if lg.season_over:
+        verdict = "The season is over — nothing left to trade for."
+    elif me_ros > cut(15) and me_week > 1:
         verdict = ("Clear win — better now and for the season, and a fair ask."
-                   if them_ros > -15 else
+                   if them_ros > cut(-15) else
                    "Better for you, but skewed on raw value — sweeten it or expect a no.")
-    elif me_ros > 15:
+    elif me_ros > cut(15):
         verdict = "Long-term win; roughly flat this week."
-    elif me_ros < -15:
-        verdict = "You lose season value — pass unless you're desperate for a Week win."
-    elif helps and abs(me_ros) < 15:
+    elif me_ros < cut(-15):
+        verdict = ("You lose season value — pass unless you're desperate for a Week win."
+                   if me_week > 0 else "You lose now and for the rest of the season — pass.")
+    elif helps:
         verdict = "Even on value but fills a roster hole — worth proposing."
     else:
         verdict = "Marginal — roughly even."
