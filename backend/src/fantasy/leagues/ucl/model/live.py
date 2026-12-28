@@ -26,7 +26,9 @@ Pure function of plain dataclasses; unit-tested in tests/test_live.py.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fantasy import MODEL_VERSION
 from fantasy.leagues.ucl.types import Fixture, Player, Projection, SquadPick, Team, TeamSheet
@@ -448,6 +450,14 @@ def _norm_squad(raw) -> tuple[list[int], int | None, set[int]]:
     return ids, cap, starters
 
 
+def one_squad_for_all(squads: Iterable[Any]) -> bool:
+    """Whether two or more rivals all carry the same fifteen: until December
+    2026 each one was stored with our own squad, so those rows say nothing
+    about them."""
+    teams = [frozenset(ids) for ids in (_norm_squad(raw)[0] for raw in squads) if ids]
+    return len(teams) > 1 and len(set(teams)) == 1
+
+
 def _squad_extras(raw) -> tuple[dict[int, int], dict[int, float], bool]:
     """(bench order, UEFA's points per player where it has them, changed in
     play) from a saved squad; empty for older rows that don't carry them."""
@@ -482,7 +492,7 @@ def build_live_rivals(
     proj = {pr.player_id: pr for pr in projections}
     pmap = {p.uefa_player_id: p for p in players}
     with_sq = [e for e in standings if _norm_squad(getattr(e, "squad", None))[0]]
-    if not with_sq:
+    if not with_sq or one_squad_for_all(e.squad for e in with_sq if e.entry_id != my_entry_id):
         return None
 
     def val(pid: int) -> float:

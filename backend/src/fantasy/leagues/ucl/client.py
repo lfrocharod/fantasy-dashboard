@@ -168,6 +168,15 @@ class UefaClient:
             f"Gameplay/user/{guid}/team?matchdayId={matchday}&phaseId={phase}"
         )
 
+    def get_rival_team(self, guid: str, rival_guid: str, matchday: int, phase: int = 1) -> Any:
+        """Another manager's team, asked for the way UEFA's own site does. The
+        plain `/team` call answers with the signed-in user's squad whatever id
+        its path holds."""
+        return self._api(
+            f"Gameplay/user/{guid}/opponent-team?matchdayId={matchday}&phaseId={phase}"
+            f"&opponentguid={rival_guid}"
+        )
+
     def get_private_leagues(self, guid: str) -> Any:
         return self._api(f"Leagues/user/{guid}/private")
 
