@@ -21,7 +21,9 @@ from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core.store import get_document, get_setting
 from fantasy.football.jsmath import js_round, round1
+from fantasy.leagues.draft.types import FPL_ROSTER
 from fantasy.leagues.fpl import analysis as A
+from fantasy.leagues.fpl import club_lineups as L
 from fantasy.leagues.fpl.players import FplPlayer
 
 POS_ORDER = ("GKP", "DEF", "MID", "FWD")
@@ -374,15 +376,41 @@ def fixtures_page(session: Session) -> S.FplFixturesResponse:
 
 def teams_page(session: Session) -> S.FplTeamsResponse:
     b = load_board(session)
-    return S.FplTeamsResponse(clubs=[
-        S.ClubDossier(
+    clubs = []
+    for d in A.club_dossiers(b.players):
+        lineup = L.predict([p for p in b.players if p.team == d.team])
+        clubs.append(S.ClubDossier(
             team=d.team, fixtures=[S.ClubCell.model_validate(c) for c in d.fixtures],
-            avg_fdr=d.avg_fdr, probable_xi=outs(d.probable_xi), bench=outs(d.bench),
+            avg_fdr=d.avg_fdr,
+            shapes=[S.Shape(name=name, chance=chance) for name, chance in lineup.shapes],
+            probable_xi=outs(lineup.xi), others=outs(lineup.others),
             set_pieces={k: outs(v) for k, v in d.set_pieces.items()},
             doubts=outs(d.doubts), key_players=outs(d.key_players),
-        )
-        for d in A.club_dossiers(b.players)
-    ])
+        ))
+    return S.FplTeamsResponse(my_ids=[p.ext_id for p in b.my_squad], clubs=clubs)
+
+
+# ---- start chances --------------------------------------------------------------------------
+
+MOVED = 0.1  # a smaller change in start chance isn't listed
+LIKELY = 0.85
+
+
+def starts_page(session: Session) -> S.FplStartsResponse:
+    b = load_board(session)
+    moved = [(p.p_start - p.start_was, p) for p in b.players if p.start_was is not None]
+    up = sorted((m for m in moved if m[0] >= MOVED - 1e-9), key=lambda m: (-m[0], -m[1].proj))
+    down = sorted((m for m in moved if m[0] <= -MOVED + 1e-9), key=lambda m: (m[0], -m[1].ros))
+    free = [p for p in b.players if p.available and p.p_start >= LIKELY]
+    order = list(FPL_ROSTER)
+    return S.FplStartsResponse(
+        gw=b.league.current_round if b.league else None,
+        compared=bool(moved),
+        squad=outs(sorted(b.my_squad, key=lambda p: (order.index(p.pos), -p.p_start))),
+        risers=outs([p for _, p in up[:12]]),
+        fallers=outs([p for _, p in down[:12]]),
+        free=outs(sorted(free, key=lambda p: -p.proj)[:12]),
+    )
 
 
 # ---- optimizer ------------------------------------------------------------------------------

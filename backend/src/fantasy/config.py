@@ -43,6 +43,8 @@ class Docs:
     FPL_LIVE = "fpl.live"
     # FPL Draft waivers: who picks when, and until when claims count.
     FPL_WAIVERS = "fpl.waivers"
+    # FPL start chances, {gameweek: {player: chance}}, this season's.
+    FPL_STARTS = "fpl.starts"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.
     NBA_LEAGUE = "nba.league"
     # Season totals as the current matchup began, to grade its predictions with.

@@ -66,6 +66,8 @@ class FplPlayer(Schema):
     gws: list[GwCell]
     return_note: str = ""  # "back around 2 Jan", or what we assume without a date
     return_assumed: bool = False
+    start_why: str = ""  # the main reason for his start chance
+    start_was: float | None = None  # his chance for the gameweek before
     ml: float | None = None  # the learned model's next-GW expected points
     # derived
     opp_tag: str = ""  # "value" | "output-led" | ""
@@ -181,12 +183,18 @@ class ClubFix(Schema):
     avg_fdr: float
 
 
+class Shape(Schema):
+    name: str  # "4-5-1", by FPL's positions
+    chance: float
+
+
 class ClubDossier(Schema):
     team: str
     fixtures: list[ClubCell]
     avg_fdr: float
+    shapes: list[Shape]  # likeliest first; the lineup is drawn in the first
     probable_xi: list[FplPlayer]
-    bench: list[FplPlayer]
+    others: list[FplPlayer]  # might start instead, or a regular who is missing
     set_pieces: dict[str, list[FplPlayer]]
     doubts: list[FplPlayer]
     key_players: list[FplPlayer]
@@ -197,7 +205,17 @@ class FplFixturesResponse(Schema):
     clubs: list[ClubFix]
 
 
+class FplStartsResponse(Schema):
+    gw: int | None = None
+    compared: bool  # last gameweek's chances were kept, so changes can be shown
+    squad: list[FplPlayer]
+    risers: list[FplPlayer]
+    fallers: list[FplPlayer]
+    free: list[FplPlayer]  # free agents likely to start, best projection first
+
+
 class FplTeamsResponse(Schema):
+    my_ids: list[str]
     clubs: list[ClubDossier]
 
 

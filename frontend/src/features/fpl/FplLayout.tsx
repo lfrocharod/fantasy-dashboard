@@ -4,6 +4,7 @@ import { LeagueTabs } from "@/shared/Layout";
 const TABS: [string, string][] = [
   ["", "Overview"],
   ["players", "Players & FA"],
+  ["starts", "Start chances"],
   ["teams", "Team watch"],
   ["fixtures", "Fixture ticker"],
   ["optimizer", "Optimizer"],

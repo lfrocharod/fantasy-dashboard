@@ -22,7 +22,7 @@ PAGES = [
     "/api/ucl/overview", "/api/ucl/players", "/api/ucl/players?position=MID&maxPrice=8",
     "/api/ucl/teams", "/api/ucl/fixtures", "/api/ucl/optimizer", "/api/ucl/rivals",
     "/api/ucl/league",
-    "/api/fpl/board", "/api/fpl/overview", "/api/fpl/teams", "/api/fpl/fixtures",
+    "/api/fpl/board", "/api/fpl/overview", "/api/fpl/teams", "/api/fpl/starts", "/api/fpl/fixtures",
     "/api/fpl/optimizer?horizon=short", "/api/fpl/optimizer?horizon=medium",
     "/api/fpl/optimizer?horizon=season", "/api/fpl/rivals", "/api/fpl/standings",
     "/api/fpl/trade?horizon=medium",

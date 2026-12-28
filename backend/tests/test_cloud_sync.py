@@ -291,7 +291,7 @@ def test_the_board_uses_what_the_model_stored_on_the_home_machine(
 
     def build(*_: Any, learned: dict[int, dict[str, float]], **__: Any) -> list[DraftRow]:
         given.update(learned)
-        return [DraftRow("fpl", "7", "P", primary_pos="MID", proj_points=5.0, raw={"own_next": 4.0})]
+        return [DraftRow("fpl", "7", "P", primary_pos="MID", proj_points=5.0, raw={"own_next": 4.0, "p_start": 0.9})]
 
     events = {"current": 1, "next": 2, "data": [{"id": 1, "finished": True}, {"id": 2, "finished": False}]}
     monkeypatch.setattr(board, "bootstrap", lambda: {"events": events})
