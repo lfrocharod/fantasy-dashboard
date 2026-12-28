@@ -45,6 +45,8 @@ class Docs:
     FPL_LIVE = "fpl.live"
     # FPL Draft waivers: who picks when, and until when claims count.
     FPL_WAIVERS = "fpl.waivers"
+    # When a page last asked FPL who owns whom, between two syncs.
+    FPL_SQUADS_READ = "fpl.squads_read"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.
     NBA_LEAGUE = "nba.league"
     # Season totals as the current matchup began, to grade its predictions with.

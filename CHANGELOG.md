@@ -8,6 +8,14 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ### Added
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
+- **FPL:** opening an FPL page or Home asks FPL who owns whom, so a player you
+  have just added or dropped counts at once, without a login and without waiting
+  for the next sync. The page opens with next gameweek's lineup and says who is
+  new; the gameweek that's over has moved to the bottom.
+- **FPL:** the recommended lineup counts automatic substitutions. Someone who may
+  not play can start if the first man on the bench would come on for him and he
+  is worth more when he does play, and the page says so. The Optimizer shows
+  that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on

@@ -71,6 +71,7 @@ def _ucl(session: Session, now: datetime) -> list[Line]:
 def _fpl(session: Session, now: datetime) -> list[Line]:
     from fantasy.leagues.fpl import analysis as A
     from fantasy.leagues.fpl import views
+    from fantasy.leagues.fpl.lineup import best_lineup
 
     b = views.load_board(session)
     squad, times = b.my_squad, get_document(session, Docs.FPL_WAIVERS)
@@ -89,7 +90,8 @@ def _fpl(session: Session, now: datetime) -> list[Line]:
                  f"FPL free agents until {clock(until, now)}: add")
                 + f" {first} (+{round1(swaps[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
     if now < locks < now + AHEAD:
-        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(A.best_xi(squad).bench)}"))
+        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(best_lineup(squad).bench)}, "
+                          "in that order"))
     return lines
 
 

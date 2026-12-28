@@ -7,14 +7,17 @@ the one you're still picking needs a login, so the app doesn't have it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Set
+from typing import Any
+
 import httpx
 
 _BASE = "https://draft.premierleague.com/api"
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0 Safari/537.36"
 
 
-def _client() -> httpx.Client:
-    return httpx.Client(headers={"User-Agent": _UA}, timeout=30, follow_redirects=True)
+def _client(timeout: float = 30) -> httpx.Client:
+    return httpx.Client(headers={"User-Agent": _UA}, timeout=timeout, follow_redirects=True)
 
 
 def _get(c: httpx.Client, path: str) -> dict:
@@ -47,6 +50,16 @@ def parse_ownership(det: dict, es: list[dict]) -> tuple[dict[int, int], dict[int
     claims_ran = (det.get("league") or {}).get("transaction_mode") == "free-agency"
     locked = {row["element"] for row in es if claims_ran and row.get("status") == "l" and not row.get("owner")}
     return owned, names, locked
+
+
+def whose(element: int, owned: Mapping[int, int], names: Mapping[int, str], locked: Set[int]) -> dict[str, Any]:
+    """What a player's row says about who has him, and whether you can add him."""
+    owner = owned.get(element)
+    return {
+        "owner": str(owner) if owner else "",
+        "owner_name": names.get(owner, "") if owner else "locked" if element in locked else "",
+        "available": not owner and element not in locked,
+    }
 
 
 def parse_standings(det: dict) -> list[dict]:

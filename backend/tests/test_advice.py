@@ -11,6 +11,7 @@ from typing import Any
 import psycopg
 import pytest
 from alembic import command
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fantasy import advice as X
@@ -26,6 +27,22 @@ def test_a_captain_counts_twice_and_a_blank_counts_nothing() -> None:
     points = {"a": 5.0, "b": 2.0}
     assert X.Lineup(["a", "b", "gone"], "a").points(points) == 12
     assert X._gain(X.Lineup(["a"]), X.Lineup(["b"]), points) == 3
+
+
+def test_fpl_lineups_are_compared_with_their_automatic_subs() -> None:
+    pos = {"g": "GKP", **{f"d{i}": "DEF" for i in range(4)}, **{f"m{i}": "MID" for i in range(4)},
+           **{f"f{i}": "FWD" for i in range(3)}}
+    safe = [*(p for p in pos if p != "m3")]  # eleven who are sure to play, and m3 on the bench
+    risky = [p for p in pos if p != "f2"]
+    points = dict.fromkeys(pos, 2.0) | {"m3": 1.9, "f2": 3.0}
+    advice, choice = X.Lineup(risky, bench=["f2"], pos=pos), X.Lineup(safe, bench=["m3"], pos=pos)
+    assert X._gain(advice, choice, points) == -1.1  # by the starters alone
+    plays = dict.fromkeys(pos, 1.0) | {"m3": 0.5}
+    assert X._gain(advice, choice, points, plays) == 0.4  # f2 comes on when m3 doesn't play
+    assert X._gain(advice, choice, points | {"m3": 0}, plays | {"m3": 0}) == 0  # and he didn't
+    old = X.Lineup.load({"start": safe, "captain": None})  # saved before the bench was
+    assert X._gain(advice, old, points, plays) == -1.1 and "bench" not in old.json()
+    assert X.Lineup.load(advice.json()).bench == ["f2"]
 
 
 def test_a_season_is_named_after_the_year_it_starts() -> None:
@@ -109,6 +126,56 @@ def test_a_round_is_settled_once_on_real_points(session: Session) -> None:
     session.commit()
     session.refresh(row)
     assert row.advice["start"] == ["a", "b"] and X.settle(session, "fpl", 2026, NOW) == 0
+
+    # FPL never showed the lineup you had: nothing to compare, and nothing breaks
+    X.save(session, "fpl", 2026, X.Decision(21, X.Lineup(["a"]), None, {"a": 5}))
+    session.add(M.ModelPrediction(sport="fpl", round=21, ext_id="a", model="fpl_ep", predicted=1, actual=2))
+    session.commit()
+    assert X.settle(session, "fpl", 2026, NOW) == 0
+    session.execute(text("update advice_log set choice = 'null'::jsonb where round = 21"))  # as it was once saved
+    assert X.settle(session, "fpl", 2026, NOW) == 0
+
+
+@pytest.mark.db
+def test_an_fpl_gameweek_from_the_advice_to_the_minutes_played(session: Session) -> None:
+    """MID4 is hurt: 3.8 points if he plays, half the time. FWD2 is good for 3."""
+    who = [(f"{pos}{i}", pos) for pos, n in (("GKP", 2), ("DEF", 5), ("MID", 5), ("FWD", 3)) for i in range(n)]
+    low = {"GKP1", "DEF4", "MID3"}
+    for name, pos in who:
+        pts = {"MID4": 1.9, "FWD2": 3.0}.get(name, 1.0 if name in low else 4.0)
+        session.add(M.DraftPlayer(sport="fpl", ext_id=name, name=name, primary_pos=pos, proj_points=pts, raw={
+            "owner": "7", "p_start": 0.5 if name == "MID4" else 1.0, "fit_start": 1.0,
+            "gws": [{"gw": 20, "opp": "CHE (H)", "home": True, "fdr": 3, "xpts": pts}]}))
+    session.add(M.Setting(key="draft.fpl.entry_id", value="7"))
+    league = session.get_one(M.League, "fpl")
+    league.current_round = 20
+    session.commit()
+    assert X.record("fpl", NOW) == "advice: 1 saved, 0 settled"
+    row = session.get_one(M.AdviceLog, KEY)
+    assert session.scalar(text("select choice is null from advice_log"))  # yours comes after the deadline
+    assert "MID4" in row.advice["start"] and row.advice["bench"][0] == "FWD2" and row.advice["plays"]["MID4"] == 0.5
+
+    # the deadline has passed: you started FWD2 and had MID4 on the bench
+    mine = [n for n, _ in who if n not in {"MID4", *low}]
+    order = [*mine, "GKP1", "MID4", "DEF4", "MID3"]
+    session.add_all([M.LineupSlot(sport="fpl", ext_id=n, position=i, starter=n in mine, source="event/20")
+                     for i, n in enumerate(order, start=1)])
+    league.current_round = 21
+    session.commit()
+    X.record("fpl", NOW + timedelta(days=1))
+    session.refresh(row)
+    assert row.choice["bench"] == ["GKP1", "MID4", "DEF4", "MID3"] and row.predicted_gain == 0.4
+
+    # MID4 plays and gets booked, which is nothing for him and nobody on for him
+    for n, _ in who:
+        session.add(M.ModelPrediction(sport="fpl", round=20, ext_id=n, model="fpl_ep", predicted=1,
+                                      actual=0 if n == "MID4" else 2))
+    session.add(M.Document(key="fpl.live", payload={
+        "gw": 20, "state": "finished", "elements": {n: [0 if n == "MID4" else 2, 90, 1] for n, _ in who}}))
+    session.commit()
+    X.record("fpl", NOW + timedelta(days=5))
+    session.refresh(row)
+    assert row.settled_at is not None and row.actual_gain == -2
 
 
 @pytest.mark.db

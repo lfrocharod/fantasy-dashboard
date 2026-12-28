@@ -136,8 +136,8 @@ def test_fpl_waivers_then_free_agents_and_the_lineup(monkeypatch: pytest.MonkeyP
     assert said(4) == ["FPL waivers close at 5:00 tomorrow: claim Striker for F2 (+2 next gameweek), "
                        "then Next for F0"]
     assert said(5) == ["FPL free agents until 12:00 tomorrow: add Striker for F2 (+2 next gameweek), then Next for F0",
-                       "FPL lineup locks at 12:00 tomorrow: bench D3, D4, F2, GK1"]
-    assert said(6)[1:] == ["FPL lineup locks at 12:00: bench D3, D4, F2, GK1"]
+                       "FPL lineup locks at 12:00 tomorrow: bench D3, D4, F2, GK1, in that order"]
+    assert said(6)[1:] == ["FPL lineup locks at 12:00: bench D3, D4, F2, GK1, in that order"]
     assert said(7) == []
 
 

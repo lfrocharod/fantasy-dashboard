@@ -729,6 +729,17 @@ class DB:
             delete_args=(sport,),
         )
 
+    def fpl_owners(self) -> dict[str, tuple[str, str, bool]]:
+        """{player: (owner, owner's name, can be added)} as last stored, or
+        nothing if nobody was owned then either."""
+        with self.conn() as c:
+            rows = c.execute(
+                """select ext_id, coalesce(raw->>'owner', ''), coalesce(raw->>'owner_name', ''),
+                          coalesce(raw->>'available', 'true') <> 'false'
+                   from draft_players where sport='fpl'""",
+            ).fetchall()
+        return {str(i): (o, n, a) for i, o, n, a in rows} if any(r[1] for r in rows) else {}
+
     def replace_draft_picks(self, sport: str, picks: list[dict], source: str = "espn") -> None:
         self._many(
             """insert into draft_picks

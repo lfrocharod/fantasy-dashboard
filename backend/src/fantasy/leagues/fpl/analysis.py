@@ -328,6 +328,18 @@ def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], li
     return [first, *sorted(rest.values(), key=lambda c: -c.worth)][:limit]
 
 
+def with_pickups(squad: Sequence[FplPlayer], claims: Sequence[Claim]) -> list[FplPlayer]:
+    """Your squad after these swaps, without the ones that no longer add anything
+    once the others are in."""
+    after = list(squad)
+    for c in claims:
+        swapped = [p for p in after if p is not c.out] + [c.in_]
+        if (not c.backup and len(swapped) == len(after)
+                and xi_value(swapped, "short") - xi_value(after, "short") > PICKUP_BAR):
+            after = swapped
+    return after
+
+
 LONG_TERM_NEWS = re.compile(
     r"unknown return|out for the season|long[- ]term|acl|achilles|surgery", re.I
 )

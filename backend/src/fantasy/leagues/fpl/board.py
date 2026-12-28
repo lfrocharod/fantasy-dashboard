@@ -32,6 +32,7 @@ import httpx
 from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
+from fantasy.leagues.fpl.league import whose
 
 _DRAFT = "https://draft.premierleague.com/api"
 _CLASSIC = "https://fantasy.premierleague.com/api"
@@ -776,7 +777,6 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             and _num(el.get("chance_of_playing_next_round")) < 75
         )
         gone = AV.absence(el, today)
-        owner = ownership.get(el["id"], 0)
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),
             name=el.get("web_name") or f"{el.get('first_name','')} {el.get('second_name','')}".strip(),
@@ -786,9 +786,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             provider_rank=el.get("draft_rank"),
             injury_status=el.get("status", "a"),
             outlook=el.get("news") or "",
-            owner=str(owner) if owner else "",
-            owner_name=owner_names.get(owner, "") if owner else "locked" if el["id"] in locked else "",
-            available=not owner and el["id"] not in locked,
+            **whose(el["id"], ownership, owner_names, locked),
             set_piece=el["duties"],
             next_opp=gws[0]["opp"] if gws else "",
             next_fdr=int(gws[0]["fdr"]) if gws else 0,
