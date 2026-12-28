@@ -15,16 +15,17 @@ gets unlimited transfers anyway (1, 9 and 11):
     played on matchday 8 is gone by matchday 9, where Limitless would have done
     more.
 
-Both are measured against the team your free transfers get you to. We can't
-read which chips you still hold, so the output is advisory — the UI reminds you
-to confirm.
+Both are measured against the team your free transfers get you to. UEFA's feed
+doesn't say which chips you still hold: `chips_played` works it out.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 from fantasy.leagues.ucl.model.optimizer import (
+    BUDGET,
     FREE_TRANSFERS,
     MAX_PER_CLUB,
     UNLIMITED,
@@ -37,6 +38,28 @@ from fantasy.leagues.ucl.model.optimizer import free_transfers as new_transfers
 # transfers get you anyway.
 LIMITLESS_MIN_GAIN = 6.0
 WILDCARD_MIN_GAIN = 6.0
+
+
+def chips_played(squads: Mapping[int, Collection[int]]) -> dict[str, int]:
+    """The chips you've used and the matchday of each, seen in the squad saved
+    for each matchday. Far more changes than free transfers means a chip: paid
+    for, each would cost 4 points. After Limitless the squad goes back to the
+    one before; after a Wildcard it stays."""
+    played: dict[str, int] = {}
+    for md in sorted(squads):
+        before = set(squads.get(md - 2 if played.get("limitless") == md - 1 else md - 1, ()))
+        now = set(squads[md])
+        if md in UNLIMITED or not before or len(now - before) < new_transfers(md) + 5:
+            continue
+        after = set(squads.get(md + 1, ())) if md + 1 not in UNLIMITED else set()
+        if after:
+            chip = "limitless" if len(after - before) < len(after - now) else "wildcard"
+        elif played:  # nothing to compare it with yet, but you had one chip left
+            chip = "wildcard" if "limitless" in played else "limitless"
+        else:
+            continue
+        played.setdefault(chip, md)
+    return played
 
 
 def _xi_plus_cap(squad, score=lambda p: p.xpts) -> float:
@@ -78,7 +101,7 @@ def _lasts(md: int, mds: list[int]) -> list[int]:
 
 
 def _wildcard_gain(
-    run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list], ft: int,
+    run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list], ft: int, budget: float,
 ) -> float:
     """What a new squad kept for `run` adds over spending the free transfers.
     Those are counted as if each matchday's were spent on that matchday alone,
@@ -88,7 +111,7 @@ def _wildcard_gain(
         replace(p, horizon_xpts=sum(points[md].get(p.player_id, 0.0) for md in run))
         for p in pool_by_md[run[0]]
     ]
-    new = build_squad(pool)
+    new = build_squad(pool, budget=budget)
     if len(new) < 15:
         return 0.0
     gain = 0.0
@@ -100,7 +123,7 @@ def _wildcard_gain(
 
 
 def _md_row(run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list],
-            ft: int = FREE_TRANSFERS) -> dict:
+            ft: int = FREE_TRANSFERS, budget: float = BUDGET) -> dict:
     """The chips' worth on the first matchday of `run`, the matchdays a new
     squad would last. The pools include your own players."""
     md = run[0]
@@ -118,7 +141,7 @@ def _md_row(run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, 
     return {"matchday": md, "currentXiXpts": round(base, 2),
             "freeTransferXiXpts": round(base_ft, 2),
             "limitless": round(max(0.0, limitless), 2),
-            "wildcard": _wildcard_gain(run, squad_by_md, pool_by_md, ft)}
+            "wildcard": _wildcard_gain(run, squad_by_md, pool_by_md, ft, budget)}
 
 
 def evaluate_chips(
@@ -127,21 +150,24 @@ def evaluate_chips(
     *,
     start_md: int,
     free_transfers: int = FREE_TRANSFERS,  # left for `start_md`; later ones get a new lot
-    used: dict[str, object] | None = None,
+    used: Mapping[str, int] | None = None,  # see `chips_played`
+    budget: float = BUDGET,  # what your squad is worth today, plus the bank
 ) -> dict:
-    used = used or {}
+    used = dict(used or {})
+    if {"limitless", "wildcard"} <= used.keys():
+        return {"perMatchday": [], "recommend": {}, "used": used, "note": ""}
     mds = sorted(md for md in squad_by_md
                  if md >= start_md and md not in UNLIMITED and len(squad_by_md[md]) >= 15)
     # Limitless / Wildcard both keep your owned players available in the pool.
     pools = {md: pool_by_md.get(md, []) + squad_by_md[md] for md in mds}
     rows = [
         _md_row(_lasts(md, mds), squad_by_md, pools,
-                free_transfers if md == start_md else new_transfers(md))
+                free_transfers if md == start_md else new_transfers(md), budget)
         for md in mds
     ]
 
     limitless = None
-    if rows and not _is_used(used, "limitless"):
+    if rows and "limitless" not in used:
         top = max(rows, key=lambda r: r["limitless"])
         if top["limitless"] >= LIMITLESS_MIN_GAIN:
             limitless = {"matchday": top["matchday"], "gain": top["limitless"],
@@ -152,7 +178,7 @@ def evaluate_chips(
     # a Wildcard on Limitless's matchday would be wasted: only one can shape the team
     wildcard = None
     open_rows = [r for r in rows if not limitless or r["matchday"] != limitless["matchday"]]
-    if open_rows and not _is_used(used, "wildcard"):
+    if open_rows and "wildcard" not in used:
         top = max(open_rows, key=lambda r: r["wildcard"])
         if top["wildcard"] >= WILDCARD_MIN_GAIN:
             md = top["matchday"]
@@ -172,8 +198,3 @@ def evaluate_chips(
                 "everyone. Later rounds aren't in these numbers until their draw — confirm which "
                 "chips you still hold in the UEFA app.",
     }
-
-
-def _is_used(used: dict, key: str) -> bool:
-    v = used.get(key)
-    return v is not None and v is not False

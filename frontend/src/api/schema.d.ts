@@ -1018,6 +1018,13 @@ export interface components {
             recommend: {
                 [key: string]: components["schemas"]["ChipRecommendation"] | null;
             };
+            /**
+             * Used
+             * @default {}
+             */
+            used: {
+                [key: string]: number;
+            };
         };
         /** ChipMatchday */
         ChipMatchday: {
