@@ -44,8 +44,6 @@ class Player:
     club_matches: int = 0
     # set-piece duty best-guess: "", "PK", "PK,CK", "FK", "CK" …
     set_piece: str = ""
-    fbref_id: str | None = None
-    understat_id: str | None = None
     # --- live matchday state -------------------------------------------------
     # Only meaningful once the player's fixture is live or finished; harmless
     # zeros the rest of the time. `live_points` is UEFA's `curGDPts` (points
@@ -80,8 +78,6 @@ class Fixture:
     status: str = "upcoming"
     home_goals: int | None = None
     away_goals: int | None = None
-    home_xg_est: float = 0.0
-    away_xg_est: float = 0.0
     # live only: minute the match is at (0 for not-started / full-time). In-memory
     # during a live ingest pass; not persisted.
     live_minute: int = 0
@@ -157,9 +153,6 @@ class PlayerForm:
     season_xa90: float = 0.0
     start_prob: float = 0.0
     hot_score: float = 0.0
-    avg_rating: float = 0.0
-    matches_14d: int = 0
-    comps: str = ""
 
 
 @dataclass(slots=True)

@@ -6,7 +6,7 @@ from fantasy.leagues.ucl.sources.blend import Signal, compose
 def test_agreeing_sources_high_confidence_low_disagreement():
     c = compose([
         Signal("uefa_feed", 0.90, 0.6),
-        Signal("sofascore_form", 0.88, 0.7),
+        Signal("recent_form", 0.88, 0.7),
         Signal("fpl_bootstrap", 0.92, 0.5),
     ])
     assert c is not None

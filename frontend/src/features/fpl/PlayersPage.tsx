@@ -131,7 +131,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
           ["xGC90", "expected goals conceded per 90 while on the pitch — defensive solidity for GK/DEF/MID value; lower is better. Hidden for forwards."],
           ["value / output-led", "underlying numbers better than (value) or worse than (output-led) the points so far"],
           ["P / F / C", "first-choice penalties / free-kicks / corners"],
-          ["FA", "free agent in your league; a name = the manager who has them"],
+          ["FA", "free agent in your league; a name = the manager who has them; locked = just dropped, so nobody can add him until the next claims run"],
         ]}
       />
     </>

@@ -14,9 +14,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from fantasy import cli, daily, scheduled
+from fantasy import cli, daily, scheduled, season
 from fantasy.core import joblog, notify
 from fantasy.core.db import DB
+from fantasy.leagues.fpl import news
 from fantasy.leagues.ucl import reach
 
 CONFIG: dict[str, Any] = json.loads((Path(__file__).parents[2] / "vercel.json").read_text())
@@ -182,6 +183,16 @@ def test_a_league_left_alone_has_no_time_of_its_own(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(scheduled, "report", lambda failed, spent, *_: seen.append((failed, list(spent))) or "times: ")
     scheduled.run()
     assert seen == [([], ["nfl"])]
+
+
+def test_team_news_is_timed_and_stops_with_the_season(monkeypatch: pytest.MonkeyPatch, synced: list[Any]) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(news, "run", lambda: "team news: nothing due")
+    monkeypatch.setattr(scheduled, "report", lambda _failed, spent, *_: seen.append(list(spent)) or "times")
+    for phase in ("active", "wrapup", "paused"):
+        monkeypatch.setattr(season, "current", lambda phase=phase: dict.fromkeys(season.LEAGUES, phase))
+        scheduled.run()
+    assert ["news" in s for s in seen] == [True, False, False]
 
 
 def test_its_log_names_no_address_and_no_league(

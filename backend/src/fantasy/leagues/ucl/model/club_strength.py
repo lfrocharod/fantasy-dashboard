@@ -57,20 +57,6 @@ CLUB_PRIORS: dict[int, tuple[float, float]] = {
 
 _DEFAULT = (0.85, 1.10)  # unknown club -> slightly below average
 
-# UEFA team id -> Sofascore team id. Hardcoded because Sofascore's fuzzy search
-# resolves short UEFA names ("Atleti", "Man Utd", "Porto") to the wrong club,
-# a youth side, or a national team (which carries every star's career history
-# and blanked a dozen premiums in the projections).
-SS_TEAM_ID: dict[int, int] = {
-    7889: 44, 50037: 2672, 50043: 2888, 50051: 2829, 50062: 2952, 50064: 3002,
-    50067: 3061, 50080: 2817, 50107: 2677, 50124: 2836, 50129: 3250, 50136: 2714,
-    50137: 2702, 50138: 2697, 50149: 3001, 52265: 2816, 52277: 1648, 52280: 42,
-    52319: 1164, 52498: 2216, 52682: 35, 52683: 40, 52692: 3052, 52707: 3313,
-    52747: 1644, 52749: 2959, 52758: 2673, 52797: 2404, 52919: 17, 59333: 656,
-    63405: 2058, 70691: 2819, 75797: 1643, 79946: 2704, 2603790: 36360, 2609356: 267828,
-}
-
-
 def prior_for(team_id: int) -> tuple[float, float]:
     return CLUB_PRIORS.get(team_id, _DEFAULT)
 

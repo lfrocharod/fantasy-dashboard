@@ -304,7 +304,6 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.13" },
     { name = "bcrypt", specifier = ">=4.2" },
     { name = "cryptography", specifier = ">=43" },
-    { name = "curl-cffi", marker = "extra == 'jobs'", specifier = ">=0.7" },
     { name = "fantasy", extras = ["model"], marker = "extra == 'ml'" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },

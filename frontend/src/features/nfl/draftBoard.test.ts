@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillRoster, matchesPos, myPickNumbers, rosterNeeds, sortBoard, type BoardPlayer } from "./draftBoard";
+import { draftSeason, fillRoster, matchesPos, myPickNumbers, rosterNeeds, sortBoard, type BoardPlayer } from "./draftBoard";
 
 const player = (extId: string, primaryPos: string, over: Partial<BoardPlayer> = {}): BoardPlayer => ({
   extId, name: extId, team: "KC", positions: primaryPos, primaryPos, projPoints: 100, adp: 50,
@@ -46,5 +46,14 @@ describe("roster fill", () => {
     expect(at("FLEX")).toEqual(["r3"]);
     expect(at("BE")).toEqual(["q2"]);
     expect(rosterNeeds(filled)).toEqual({ WR: 2 });
+  });
+});
+
+describe("draft season", () => {
+  it("runs from mid-July until the season has begun", () => {
+    const on = (d: string) => draftSeason(new Date(`${d}T12:00:00`));
+    expect([on("2027-07-14"), on("2027-07-15"), on("2027-08-28"), on("2027-09-15"), on("2027-09-16"), on("2026-12-28")]).toEqual(
+      [false, true, true, true, false, false],
+    );
   });
 });

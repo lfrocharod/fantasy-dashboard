@@ -22,7 +22,7 @@
       "function": "fastapi"
     },
     "fpl-model": {
-      "schedule": "35 4 * * *",
+      "schedule": "35 21 * * *",
       "timezone": "America/Mexico_City",
       "service": "model",
       "function": "fastapi"

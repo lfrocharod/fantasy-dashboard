@@ -72,6 +72,7 @@ def _ucl(session: Session, now: datetime) -> list[Line]:
 def _fpl(session: Session, now: datetime) -> list[Line]:
     from fantasy.leagues.fpl import analysis as A
     from fantasy.leagues.fpl import views
+    from fantasy.leagues.fpl.lineup import best_lineup
 
     b = views.load_board(session)
     squad, times = b.my_squad, get_document(session, Docs.FPL_WAIVERS)
@@ -79,16 +80,19 @@ def _fpl(session: Session, now: datetime) -> list[Line]:
         return []
     closes, locks = (datetime.fromisoformat(times[k]) for k in ("waivers_at", "deadline"))
     lines = []
-    if now < closes < now + AHEAD:
+    claiming = now < closes  # after that, whoever is free can be added until the lineup locks
+    if now < (until := closes if claiming else locks) < now + AHEAD:
         mine = {p.ext_id for p in squad}
-        claims = A.waiver_plan(squad, [p for p in b.players if p.available and p.ext_id not in mine])
-        if claims:
-            first, *more = [f"{c.in_.name} for {c.out.name}" for c in claims[:3]]
+        swaps = A.waiver_plan(squad, [p for p in b.players if p.available and p.ext_id not in mine])
+        if swaps := [c for c in swaps if claiming or not c.backup][:3]:
+            first, *more = [f"{c.in_.name} for {c.out.name}" for c in swaps]
             lines.append(Line(
-                f"FPL waivers close at {clock(closes, now)}: claim {first} "
-                f"(+{round1(claims[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
+                (f"FPL waivers close at {clock(until, now)}: claim" if claiming else
+                 f"FPL free agents until {clock(until, now)}: add")
+                + f" {first} (+{round1(swaps[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
     if now < locks < now + AHEAD:
-        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(A.best_xi(squad).bench)}"))
+        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(best_lineup(squad).bench)}, "
+                          "in that order"))
     return lines
 
 

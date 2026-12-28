@@ -52,6 +52,7 @@ def run() -> str:
         logging.getLogger(name).setLevel(logging.WARNING)
 
     from fantasy import cli, daily, season
+    from fantasy.leagues.fpl import news
 
     began = time.monotonic()
     failed: list[str] = []
@@ -67,6 +68,12 @@ def run() -> str:
         if not getattr(args, "skipped", False):
             spent[lg] = (time.monotonic() - wall, time.process_time() - cpu)
     print(f"[fantasy] {daily.send()}", flush=True)
+    if phases["fpl"] == "active":
+        wall, cpu = time.monotonic(), time.process_time()
+        found = news.run()
+        print(f"[fantasy] {found}", flush=True)
+        if found != news.OFF:
+            spent["news"] = (time.monotonic() - wall, time.process_time() - cpu)
     said = report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE), phases)
     print(f"[fantasy] {said}", flush=True)
     print(f"[fantasy] {check_in(failed, phases, told='not saved' not in said)}", flush=True)
@@ -136,7 +143,7 @@ def report(
     `sync.times` is {day: {league: [syncs, seconds, processor seconds]}} ("model" is
     the daily FPL model, "nba check" the game evening's), with the
     whole run under "run": that one also has starting up and the runs that found
-    nothing to do.
+    nothing to do. Collecting FPL team news counts under "news".
 
     A league misses an update when its sync failed or its data is over FRESH hours
     old. After two in a row the phone is told once, from 8:00 (a miss is often put

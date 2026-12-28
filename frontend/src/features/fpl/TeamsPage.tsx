@@ -1,39 +1,84 @@
 import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
-import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
-import { duties, News, startPct } from "./common";
+import { EmptyState, Fold, QueryView } from "@/shared/ui";
+import { News } from "./common";
+import { BandKey, Pitch, Reason, shapesText } from "./ClubLineup";
 
 export default function FplTeamsPage() {
   const q = $api.useQuery("get", "/api/fpl/teams");
   return (
     <div className="space-y-5">
       <h1 className="text-xl font-semibold">Team watch</h1>
-      <QueryView query={q}>{(d) => <Clubs clubs={d.clubs} />}</QueryView>
+      <QueryView query={q}>{(d) => <Clubs clubs={d.clubs} mine={new Set(d.myIds)} />}</QueryView>
     </div>
+  );
+}
+
+function GwChip({ c }: { c: Api["ClubDossier"]["fixtures"][number] }) {
+  return (
+    <span className="rounded px-2 py-1 text-xs" style={{ background: c.fdr ? FDR_BG[c.fdr] : undefined }}>
+      GW{c.gw} {c.home == null ? "" : c.home ? "v" : "@"} {c.opp}
+    </span>
   );
 }
 
 const names = (ps: Api["FplPlayer"][] | undefined) => (ps ?? []).map((p) => p.name).join(", ");
 
-function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
+function Clubs({ clubs, mine }: { clubs: Api["ClubDossier"][]; mine: Set<string> }) {
   if (clubs.length === 0) return <EmptyState title="No clubs yet" hint="Waiting for the first FPL sync." />;
   return (
-    <>
+    <div className="space-y-2">
       <p className="text-sm text-[var(--muted)]">
-        One card per Premier League club, easiest fixture run first: the probable XI (by modelled start-probability),
-        set-piece takers, injury doubts, and the highest-value players. Read it to make your own calls.
+        Tap a club to open its card. Easiest fixture run first: the likely lineup with each player's chance
+        of starting, who else might, set-piece takers and injury doubts.
       </p>
       {clubs.map((d) => (
-        <Section key={d.team} title={d.team} right={<span className="text-xs text-[var(--muted)]">avg FDR {fmt(d.avgFdr, 1)}</span>}>
-          <div className="card space-y-3 p-3">
+        <Fold
+          key={d.team}
+          title={d.team}
+          right={
+            <>
+              <span className="text-xs text-[var(--muted)]">avg FDR {fmt(d.avgFdr, 1)}</span>
+              {d.fixtures[0] && <GwChip c={d.fixtures[0]} />}
+            </>
+          }
+        >
+          <>
             <div className="flex flex-wrap gap-1">
               {d.fixtures.map((c) => (
-                <span key={c.gw} className="rounded px-2 py-1 text-xs" style={{ background: c.fdr ? FDR_BG[c.fdr] : undefined }}>
-                  GW{c.gw} {c.home == null ? "" : c.home ? "v" : "@"} {c.opp}
-                </span>
+                <GwChip key={c.gw} c={c} />
               ))}
             </div>
+            {d.probableXi.length > 0 && (
+              <>
+                <div className="text-center text-sm">
+                  <span className="font-semibold">{shapesText(d.shapes)}</span>
+                </div>
+                <Pitch xi={d.probableXi} mine={mine} />
+                <BandKey />
+              </>
+            )}
+            {d.others.length > 0 && (
+              <div>
+                <div className="text-xs font-semibold text-[var(--muted)]">NOTABLE OTHERS</div>
+                <ul className="divide-y divide-[var(--border)]">
+                  {d.others.map((p) => (
+                    <Reason key={p.extId} p={p} mine={mine.has(p.extId)} />
+                  ))}
+                </ul>
+              </div>
+            )}
+            {d.probableXi.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer select-none text-xs font-semibold">Why each starter</summary>
+                <ul className="divide-y divide-[var(--border)]">
+                  {d.probableXi.map((p) => (
+                    <Reason key={p.extId} p={p} mine={mine.has(p.extId)} />
+                  ))}
+                </ul>
+              </details>
+            )}
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <div className="text-xs font-semibold text-[var(--muted)]">SET PIECES</div>
@@ -56,51 +101,14 @@ function Clubs({ clubs }: { clubs: Api["ClubDossier"][] }) {
                 )}
               </div>
             </div>
-            <div className="table-wrap">
-              <table className="dtable">
-                <thead>
-                  <tr>
-                    <th>Pos</th>
-                    <th>Probable XI</th>
-                    <th className="num">Start%</th>
-                    <th className="num">ROS/GW</th>
-                    <th className="num hide-sm">Form</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.probableXi.map((p) => (
-                    <tr key={p.extId}>
-                      <td>
-                        <PosBadge position={p.pos} small />
-                      </td>
-                      <td className="font-medium">
-                        {p.name}
-                        {p.setPiece && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">{duties(p.setPiece)}</span>}
-                      </td>
-                      <td className="num">{startPct(p.pStart)}</td>
-                      <td className="num font-semibold">{fmt(p.rosPpg)}</td>
-                      <td className="num hide-sm">{fmt(p.form)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {d.bench.length > 0 && (
-              <div className="text-xs text-[var(--muted)]">
-                <span className="font-semibold text-[var(--text)]">Also in the pool: </span>
-                {d.bench.map((p) => `${p.name} (${p.pos}${p.pStart ? `, ${Math.round(p.pStart * 100)}%` : ""})`).join(", ")}
-              </div>
-            )}
-          </div>
-        </Section>
+          </>
+        </Fold>
       ))}
-      <Legend
-        items={[
-          ["Start%", "modelled chance of starting the next match"],
-          ["ROS/GW", "projected draft points per gameweek, rest of season"],
-          ["PK / FK / CK", "first in line for penalties, free kicks and corners, going by FPL's own list"],
-        ]}
-      />
-    </>
+      <p className="text-xs text-[var(--muted)]">
+        Shapes come from who started the last five gameweeks, counted by FPL's positions, so a wing-back is a defender
+        and most wingers are midfielders. A name on white is in your squad. PK, FK and CK mark the first in line for
+        penalties, free kicks and corners, going by FPL's own list.
+      </p>
+    </div>
   );
 }

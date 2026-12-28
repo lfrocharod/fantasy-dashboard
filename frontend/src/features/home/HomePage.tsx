@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
+import { useSquads } from "@/features/fpl/useSquads";
 import { fmt, lastName, relTime, timeUntil } from "@/shared/format";
 import { EmptyState, Pill, QueryView, Section } from "@/shared/ui";
 
 export default function HomePage() {
+  useSquads(); // someone you've just added on FPL counts here too
   const q = $api.useQuery("get", "/api/home");
   return (
     <div className="space-y-6">
@@ -90,12 +92,13 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           over={over.get("FPL")}
           rows={[
             ["Gameweek", fpl.gw ? String(fpl.gw) : "–"],
-            fpl.live
-              ? [
+            ...(fpl.live
+              ? [[
                   fpl.live.state === "finished" ? `GW${fpl.live.gw} final` : "Live GW pts",
                   `${fmt(fpl.live.secured, 0)} (${fpl.live.played}/${fpl.live.starters} played)`,
-                ]
-              : ["Best XI proj", String(fpl.xiProj)],
+                ] as [string, string]]
+              : []),
+            ["Best XI proj", String(fpl.xiProj)],
             ["League rank", fpl.rank ? `#${fpl.rank}` : "–"],
             ["Injured in squad", fpl.injured ? String(fpl.injured) : "none"],
             ["Top waiver", claimText(fpl.topClaim)],

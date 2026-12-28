@@ -28,6 +28,13 @@ Variables**, for **Production** only:
    one when the FPL predictions are over two days old, and one when either works
    again.
 
+4. Optional, to collect FPL team news: `TAVILY_API_KEY`, marked sensitive, from a
+   free account at tavily.com with "Pay as you go" off. The first 17 or so runs
+   look up one played gameweek each (20 searches); after that it's two looks per
+   gameweek, about 200 of the 1,000 free searches a month. It stops at 800.
+   Tavily's terms license it for "internal business purposes" and don't mention
+   personal use. Sites whose terms rule out automated reading are left out.
+
 They count from the next production deployment: **Deployments** → the newest one →
 **Redeploy**. The site's database access is already there.
 
@@ -78,7 +85,8 @@ sync alone, up to 21 more requests on a weekday and 36 on a weekend day.
 
 ## The FPL model
 
-`fpl-model` runs once a day, before the first sync, and predicts the six gameweeks
+`fpl-model` runs once a day at about 21:35, early enough for a deadline at five the
+next morning; the 22:05 sync uses its numbers. It predicts the six gameweeks
 ahead with the learned model. pandas and scikit-learn are too big for the hourly
 sync, so it's a service of its own with its own package list (`model/`). Vercel
 installs what doesn't fit in the function when it starts.
