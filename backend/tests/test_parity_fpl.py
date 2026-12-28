@@ -98,27 +98,17 @@ def test_group_by_manager() -> None:
     assert got == GOLD["managers"]
 
 
-def _gain_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{**r, "gain": approx(r["gain"])} for r in rows]
-
-
 def test_per_manager_lineups_waivers_and_trades() -> None:
     by_entry = {m.entry_id: m for m in MANAGERS}
     for want in GOLD["perManager"]:
         me = by_entry[want["entryId"]]
         others = [m for m in MANAGERS if m.entry_id != me.entry_id]
         owners = {m.entry_id: (m.name, {p.ext_id for p in m.players}) for m in others}
-        mine = {p.ext_id for p in me.players}
-        fa = [p for p in PLAYERS if p.available and p.ext_id not in mine]
         xi = A.best_xi(me.players)
         assert (ids(xi.xi), ids(xi.bench), xi.formation) == (
             want["xi"], want["bench"], want["formation"]
         )
         assert [A.xi_value(me.players, h) for h in H] == approx(want["xiValue"])
-        for h, w in zip(H, want["weakSpots"], strict=True):
-            got = [{"out": u.out.ext_id, "in": u.in_.ext_id, "gain": u.gain}
-                   for u in A.weak_spots(xi.xi, fa, h)]
-            assert got == _gain_rows(w)
         for h, w in zip(H, want["tradeIdeas"], strict=True):
             got = [
                 {"rival": t.rival_name, "give": ids(t.give), "get": ids(t.get),

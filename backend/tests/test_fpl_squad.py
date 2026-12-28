@@ -45,24 +45,45 @@ def _overview(monkeypatch: pytest.MonkeyPatch, *, dropped: str = "", added: str 
 
 
 def test_a_new_pickup_is_in_the_squad(monkeypatch: pytest.MonkeyPatch) -> None:
-    page = _overview(monkeypatch, dropped="MID0", added="New")
-    names = {r.player.name for r in page.squad}
+    lineup = _overview(monkeypatch, dropped="MID0", added="New").lineup
+    names = {r.player.name for r in lineup.rows}
     assert "New" in names and "MID0" not in names and "Rival" not in names and len(names) == 15
-    assert sum(r.starting for r in page.squad) == 11
+    assert sum(r.starting for r in lineup.rows) == 11
+    assert (lineup.since_gw, lineup.gone, [r.player.name for r in lineup.rows if r.new]) == (17, ["MID0"], ["New"])
+    same = _overview(monkeypatch).lineup
+    assert same.gone == [] and not any(r.new for r in same.rows)
 
 
 def test_the_recommendation_ignores_last_gameweeks_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
     page = _overview(monkeypatch, star="FWD2")  # benched in GW17
-    xi = [r for r in page.squad if r.starting]
+    lineup = page.lineup
+    xi = [r for r in lineup.rows if r.starting]
     assert "FWD2" in {r.player.name for r in xi} and len(xi) == 11
-    assert page.next_gw_proj == 4 * 10 + 9 and page.formation.count("-") == 2
-    assert page.squad[:11] == xi and page.squad[-1].player.pos == "GKP"  # then the bench, in order
+    assert lineup.points > 4 * 10 + 9 and lineup.formation.count("-") == 2  # the starters, and who comes on for them
+    assert lineup.rows[:11] == xi and lineup.rows[-1].player.pos == "GKP"  # then the bench, in order
     words = " ".join(c.text for c in page.checklist).lower()
     assert "gw17" not in words and "login" not in words and "token" not in words
 
 
 def test_the_lineup_stands_in_without_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert len(_overview(monkeypatch, ownership=False).squad) == 15
+    assert len(_overview(monkeypatch, ownership=False).lineup.rows) == 15
+
+
+def test_a_doubtful_starter_with_cover_is_no_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    doubt, safe = _player("Doubt", "MID", "7", 1.9), _player("Safe", "FWD", "7", 3)
+    doubt.p_start, doubt.fit_start = 0.5, 1  # hurt: 3.8 points if he plays
+    squad = [*(_player(f"{pos}{i}", pos, "7", 4 if i < {"GKP": 1, "DEF": 4, "MID": 4, "FWD": 2}[pos] else 1)
+               for pos, n in {"GKP": 2, "DEF": 5, "MID": 4, "FWD": 2}.items() for i in range(n)), doubt, safe]
+    for p in squad:
+        if p is not doubt:
+            p.p_start = p.fit_start = 1
+        p.gws[0].xpts -= p.name == "MID3"  # 3 points: level with Safe on the field
+    best = views.recommend(squad)
+    assert best is not None and doubt in best.xi and safe in best.bench
+    first = views._checklist(best, 18)[0]
+    assert first.ok and "covers Doubt" in first.text
+    doubt.p_start = doubt.fit_start = 0.5  # now he'd come on for a few minutes, and nobody would replace him
+    assert doubt not in views.recommend(squad).xi  # type: ignore[union-attr]
 
 
 def test_the_final_table_counts_the_eleven_who_play(monkeypatch: pytest.MonkeyPatch) -> None:

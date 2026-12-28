@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -122,26 +121,6 @@ def run(args: argparse.Namespace) -> int:
             _log(f"parsed {len(players)} players, {len(fixtures)} fixtures, "
                  f"{len(teams)} teams; matchday {matchday}")
 
-            # Hand-edited set-piece overrides win over the computed guess.
-            sp_over = db.load_set_piece_overrides() if not args.dry_run else {}
-            if sp_over:
-                by_id = {p.uefa_player_id: p for p in players}
-                for pid, o in sp_over.items():
-                    p = by_id.get(pid)
-                    if not p:
-                        continue
-                    tags = []
-                    if o.get("pen_rank") == 1:
-                        tags.append("PK")
-                    elif o.get("pen_rank") == 2:
-                        tags.append("PK2")
-                    if o.get("fk_rank") == 1:
-                        tags.append("FK")
-                    if o.get("ck_rank") == 1:
-                        tags.append("CK")
-                    p.set_piece = ",".join(tags)
-                _log(f"applied {len(sp_over)} set-piece overrides")
-
             if not args.dry_run:
                 db.upsert_teams(list(teams.values()))
                 db.upsert_players(players)
@@ -181,18 +160,6 @@ def run(args: argparse.Namespace) -> int:
                     stats = _sources(db, env, players, teams, args.dry_run)
                 except Exception as e:  # noqa: BLE001
                     notes.append(f"xG source failed: {e}")
-                    _log(notes[-1])
-                try:
-                    # Sofascore per-league season xG — covers EVERY CL player,
-                    # not just the big-5 that Understat sees. Overwrites the
-                    # `combined` player_stats rows _sources wrote. Opt-in: it
-                    # refuses this app's requests (2026-10).
-                    if _sofascore_on(env):
-                        ss_stats = _season_xg_source(db, env, players, teams, args.dry_run)
-                        if ss_stats:
-                            stats = {**stats, **ss_stats}
-                except Exception as e:  # noqa: BLE001
-                    notes.append(f"season xG source failed: {e}")
                     _log(notes[-1])
                 try:
                     form_by_id = _form_source(db, env, players, teams, args.dry_run)
@@ -899,47 +866,11 @@ def _sources(db, env: Env, players, teams, dry):
     understat_leagues = [lg for lg in leagues if lg.split("-")[0] in ("ENG", "ESP", "GER", "ITA", "FRA")]
     understat_rows = fetch_understat_rows(understat_leagues, env.fbref_season)
     team_names = {tid: t.name for tid, t in teams.items()}
-    report = build_stats(players, team_names, [], understat_rows, _overrides(db))
+    report = build_stats(players, team_names, [], understat_rows)
     _log(f"xG (Understat season): matched {len(report.matched)}/{len(players)}")
     if not dry and report.matched:
         db.upsert_player_stats(list(report.matched.values()))
     return report.matched
-
-
-def _season_xg_source(db, env: Env, players, teams, dry):
-    """Sofascore per-league season xG/xA — every CL player, all leagues (not
-    just big-5). Writes `player_stats` scope='combined', overwriting Understat
-    rows where both have a player. Best-effort. Also records name-match coverage
-    (`ingest.xg_coverage`) so a missed star is visible on the Settings page."""
-
-    from fantasy.leagues.ucl.sources.season_xg import fetch_season_xg
-
-    team_names = {tid: t.name for tid, t in teams.items()}
-    stats, cov = fetch_season_xg(
-        players, team_names, min_price=env.recent_form_min_price,
-        overrides=_overrides(db), log=_log,
-    )
-    if not dry:
-        if stats:
-            db.upsert_player_stats(list(stats.values()))
-        if cov.total:
-            db.put_document(Docs.UCL_XG_COVERAGE, cov.as_dict())
-    return stats
-
-
-def _overrides(db) -> dict[int, tuple[str, str]]:
-    out: dict[int, tuple[str, str]] = {}
-    try:
-        with db.conn() as c:
-            rows = c.execute(
-                "select uefa_player_id, note from player_id_overrides where note like '%|%'"
-            ).fetchall()
-    except Exception:  # noqa: BLE001
-        return out
-    for pid, note in rows:
-        name, _, tm = str(note).partition("|")
-        out[int(pid)] = (name.strip(), tm.strip())
-    return out
 
 
 def _fdr(opp, is_home: bool) -> int:
@@ -1062,83 +993,33 @@ def _build_projections(players, teams, fixtures, stats, matchday, params, form_b
     return out
 
 
-def _sofascore_on(env: Env) -> bool:
-    """Sofascore is opt-in (RECENT_FORM_SOURCE=sofascore|both): since 2026-10
-    it refuses this app's requests, and a full run spent ~13 minutes on them."""
-    return (env.recent_form_source or "").lower() in ("sofascore", "both")
-
-
 def _form_source(db, env: Env, players, teams, dry):
-    """Recent form: each player's last N matches.
-
-      1. Understat — domestic match logs (minutes / xG / xA / goals / role) for
-         the big-five leagues. The default (RECENT_FORM_SOURCE=understat).
-      2. Sofascore — last-N across all competitions, for every CL club, with
-         a circuit breaker. Opt-in (RECENT_FORM_SOURCE=sofascore|both); its
-         rows win per player because they carry the cup and CL games
-         Understat can't see.
-      3. Whatever is already stored in `player_form` (merged downstream) so a
-         time-boxed run only ever *adds* coverage.
-
-    Any source failing just means less fresh data, never a failed run.
-    """
+    """Recent form: each player's last matches in the big-five leagues, from
+    Understat, added to what's already stored in `player_form`. A failing source
+    just means older data, never a failed run."""
     from fantasy.leagues.ucl.mapping.form_match import build_player_form
+    from fantasy.leagues.ucl.sources.understat_form import fetch_form_rows
 
     team_names = {tid: t.name for tid, t in teams.items()}
     n = env.recent_form_lookback
     leagues = [x.strip() for x in env.source_leagues.split(",") if x.strip()]
-    src = (env.recent_form_source or "understat").lower()
     try:
         overrides = json.loads(db.get_settings(["ucl.role_overrides"]).get("ucl.role_overrides") or "{}")
     except (ValueError, TypeError):
         overrides = {}
 
-    us_rows: list = []
-    ss_rows: list = []
-
-    # ---- 1. Understat (big-5 domestic) — the default ----------------------
-    if src in ("both", "understat", "understat_only"):
-        try:
-            from fantasy.leagues.ucl.sources.understat_form import fetch_form_rows as fetch_us
-
-            _log(f"form: Understat (big-five leagues), last {n}, season {env.fbref_season}")
-            us_rows = fetch_us(leagues, env.fbref_season, last_n=n)
-            _log(f"  Understat: {len(us_rows)} player logs")
-        except Exception as e:  # noqa: BLE001
-            _log(f"  Understat unavailable ({type(e).__name__}: {e})")
-
-    # ---- 2. Sofascore — last-N-overall, EVERY CL club (opt-in) -----------
-    if _sofascore_on(env):
-        try:
-            from fantasy.leagues.ucl.sources.recent_form import fetch_form_rows as fetch_ss
-
-            budget = float(os.environ.get("SOFA_FORM_BUDGET_S", "2200") or 2200)
-            dly = float(os.environ.get("SOFA_FORM_DELAY_S", "1.2") or 1.2)
-            n_clubs = len({p.team_id for p in players if p.price >= env.recent_form_min_price})
-            _log(f"form: Sofascore last-{n}-overall — all {n_clubs} CL clubs, "
-                 f"{budget:.0f}s budget, {dly:.1f}s pacing (incremental: cached "
-                 f"fixtures are free, so coverage builds run-over-run)")
-            ss_rows = fetch_ss(
-                players, team_names, last_n=n, min_price=env.recent_form_min_price,
-                time_budget_s=budget, only_uids=None, delay=dly,
-                log=lambda m: _log(m),
-            )
-            _log(f"  Sofascore: {len(ss_rows)} player logs")
-        except Exception as e:  # noqa: BLE001
-            _log(f"  Sofascore unavailable ({type(e).__name__}) — falling back to "
-                 f"Understat + stored form")
-
-    # Sofascore's all-comps window supersedes Understat's domestic-only one:
-    # both feeds are passed to the matcher, which prefers the Sofascore row per
-    # player (it carries the cup + CL games Understat can't see).
-    all_rows = ss_rows + us_rows
-
-    if not all_rows:
+    rows: list = []
+    try:
+        _log(f"form: Understat (big-five leagues), last {n}, season {env.fbref_season}")
+        rows = fetch_form_rows(leagues, env.fbref_season, last_n=n)
+        _log(f"  Understat: {len(rows)} player logs")
+    except Exception as e:  # noqa: BLE001
+        _log(f"  Understat unavailable ({type(e).__name__}: {e})")
+    if not rows:
         _log("  no fresh form rows; projections use stored form + UEFA-minutes prior")
         return db.load_player_form() if not dry else {}
 
-    form, unmatched = build_player_form(players, team_names, all_rows, overrides)
-    form_by_pid = {f.player_id: f for f in form}
+    form, unmatched = build_player_form(players, team_names, rows, overrides)
     xfer = [f for f in form if not f.team_ok]
     _log(f"  fresh form: matched {len(form)}/{len(players)} this run "
          f"({len(unmatched)} unmatched); {len(xfer)} transferred/role-mismatch")
@@ -1147,33 +1028,9 @@ def _form_source(db, env: Env, players, teams, dry):
         _log(f"  MISMATCH  {p.name if p else f.player_id}: {f.role_note}")
     if not dry and form:
         db.replace_player_form(form)
-
-    # `player_form` is an upsert store, so a time-boxed run only refreshes a
-    # slice — merge this run's rows over everything accumulated so projections
-    # see full history. BUT: for a club we genuinely just re-scraped from
-    # Sofascore (senior, all-comps), a *stored* row for a player who did NOT
-    # match a fresh senior sample is almost always a stale academy/reserve
-    # artifact from an older Understat pull (Rivas, Gerard Martín, N. Brown…).
-    # Evict those so they can't outrank real first-teamers in the predicted XI.
-    pmap = {p.uefa_player_id: p for p in players}
-    scraped_teams = {
-        pmap[pid].team_id for pid, f in form_by_pid.items()
-        if pid in pmap and f.source == "sofascore" and f.recent_matches > 0
-    }
     merged = db.load_player_form() if not dry else {}
-    stale = [
-        pid for pid, f in merged.items()
-        if pid not in form_by_pid
-        and pid in pmap and pmap[pid].team_id in scraped_teams
-        and (f.source != "sofascore" or f.recent_matches <= 2)
-    ]
-    for pid in stale:
-        merged.pop(pid, None)
-    if stale and not dry:
-        db.delete_player_form(stale)
-    merged.update(form_by_pid)
-    _log(f"  form coverage after merge with stored: {len(merged)}/{len(players)} "
-         f"({len(scraped_teams)} clubs re-scraped, {len(stale)} stale rows evicted)")
+    merged.update({f.player_id: f for f in form})
+    _log(f"  form coverage after merge with stored: {len(merged)}/{len(players)}")
     return merged
 
 

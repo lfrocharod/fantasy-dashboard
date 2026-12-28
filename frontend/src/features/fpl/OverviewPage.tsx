@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { DraftSetup } from "@/features/draft/DraftSetup";
-import { FDR_BG, FDR_TEXT } from "@/shared/fdr";
-import { fmt } from "@/shared/format";
+import { FDR_BG } from "@/shared/fdr";
+import { dateTime, fmt } from "@/shared/format";
 import { Checklist, Legend, PosBadge, QueryView, StatCard, SubHeading } from "@/shared/ui";
-import { clamp5, Flags, GwTd, startPct } from "./common";
+import { clamp5, GwTd } from "./common";
+import { Lineup } from "./Lineup";
 
 export default function FplOverviewPage() {
   const q = $api.useQuery("get", "/api/fpl/overview", {}, {
@@ -41,81 +42,56 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
       </p>
     );
   }
-  const bench = o.squad.filter((r) => !r.starting && r.player.pos !== "GKP").map((r) => r.player);
+  const lineup = o.lineup;
+  // once a gameweek is over, the next one comes first
+  const over = o.live?.state === "finished" ? o.live : null;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Next GW" value={`GW${o.nextGw || "?"}`} />
-        <StatCard label="Recommended XI" value={fmt(o.nextGwProj, 0)} sub={o.formation ? `projected points, ${o.formation}` : undefined} />
+        <StatCard label="Next GW" value={`GW${o.nextGw || "?"}`} sub={lineup?.deadline ? `locks ${dateTime(lineup.deadline)}` : undefined} />
+        <StatCard label="Recommended XI" value={fmt(lineup?.points, 0)} sub={lineup ? `points with automatic subs, ${lineup.formation}` : undefined} />
         <StatCard label="Squad ROS / GW" value={fmt(o.rosPerGw, 1)} />
         <StatCard label="League rank" value={o.myRank ?? "–"} sub={o.leagueSize ? `of ${o.leagueSize}` : undefined} />
       </div>
 
-      {o.live && <FplLive live={o.live} />}
+      {o.live && !over && <FplLive live={o.live} />}
+
+      {lineup && (
+        <section className="space-y-2">
+          <SubHeading>
+            Recommended XI for GW{o.nextGw || "?"} ({lineup.formation})
+          </SubHeading>
+          <p className="text-xs text-[var(--muted)]">
+            The best XI and bench order from the 15 players you have on FPL now. FPL doesn&apos;t show the lineup
+            you&apos;ve set until the deadline, so check that it matches.
+          </p>
+          <Lineup lineup={lineup} />
+        </section>
+      )}
 
       <section className="space-y-2">
         <SubHeading>Pre-deadline checklist</SubHeading>
         <Checklist items={o.checklist} />
       </section>
 
-      <section className="space-y-2">
-        <SubHeading>
-          Recommended XI for GW{o.nextGw || "?"}{o.formation && ` (${o.formation})`}
-        </SubHeading>
-        <p className="text-xs text-[var(--muted)]">
-          The app&apos;s pick from your 15, not what you&apos;ve set on FPL. Once the matches start, the XI you really
-          played shows at the top of this page.
-        </p>
-        <div className="card table-wrap">
-          <table className="dtable dtable-tight">
-            <thead>
-              <tr>
-                <th>Pos</th>
-                <th>Player</th>
-                <th className="hide-sm">Team</th>
-                <th>Opp<span className="hide-sm"> (GW{o.nextGw || "?"})</span></th>
-                <th className="num">Start%</th>
-                <th className="num">Next</th>
-                <th className="num">ROS</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {o.squad.map(({ player: p, starting }) => {
-                const g = p.gws[0];
-                return (
-                  <tr key={p.extId} style={starting ? undefined : { opacity: 0.55 }}>
-                    <td>
-                      <PosBadge position={p.pos} small />
-                    </td>
-                    <td className="font-medium">
-                      {p.name}
-                      <Flags p={p} />
-                    </td>
-                    <td className="hide-sm text-[var(--muted)]">{p.team}</td>
-                    <td className="font-medium" style={{ color: g?.opp ? (FDR_TEXT[g.fdr] ?? "var(--muted)") : "var(--muted)" }}
-                      title={g?.opp ? `${p.pos} difficulty ${g.fdr}/5${g.fdrAtt ? ` — goals/assists ${g.fdrAtt}/5, clean sheet ${g.fdrDef}/5` : ""}` : "no fixture"}>
-                      {g?.opp || "–"}
-                    </td>
-                    <td className="num">{startPct(p.pStart)}</td>
-                    <td className="num font-semibold">{fmt(p.proj)}</td>
-                    <td className="num">{fmt(p.ros, 0)}</td>
-                    <td className="text-[10px] text-[var(--muted)]">{starting ? "XI" : p.pos === "GKP" ? "bench" : `bench ${bench.indexOf(p) + 1}`}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       {o.fixtureRun && <FixtureRun run={o.fixtureRun} />}
+
+      {over && (
+        <details className="card">
+          <summary className="cursor-pointer select-none px-3 py-2.5 text-sm font-semibold">
+            GW{over.gw}, your final score: {fmt(over.secured, 0)} points
+          </summary>
+          <div className="border-t border-[var(--border)] p-3">
+            <FplLive live={over} />
+          </div>
+        </details>
+      )}
 
       {o.modelCheck.length > 0 && <ModelCheck rows={o.modelCheck} />}
 
       <Legend
         items={[
-          ["XI / bench", "the best legal XI by projected points, then the bench in the order to put it in"],
+          ["XI / bench", "the lineup that projects the most points once FPL's automatic substitutions are counted, then the bench in the order to put it in"],
           ["Opp colour", "position-aware fixture difficulty (green easy … red hard): forwards weigh the opponent's defensive solidity, keepers their attacking threat, defenders mostly clean-sheet risk plus some set-piece upside, midfielders mostly attacking"],
           ["Start%", "modelled chance of starting the next match"],
           ["Next / ROS", "projected draft points next GW / rest of season"],

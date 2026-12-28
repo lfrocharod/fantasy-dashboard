@@ -33,11 +33,11 @@ afterEach(() => {
   server.asked = [];
 });
 
-const open = (base: string) =>
+const open = (base: string, note?: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <LeagueTabs base={base} tabs={[["", "Overview"]]} />
+        <LeagueTabs base={base} tabs={[["", "Overview"]]} note={note} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -45,6 +45,11 @@ const open = (base: string) =>
 test("a league's pages say when its data landed", async () => {
   open("/fpl");
   expect((await screen.findByText(/Data updated/)).textContent).toBe("Data updated 2h ago");
+});
+
+test("a page can add a note of its own", async () => {
+  open("/ucl", "squads read just now");
+  expect((await screen.findByText(/Data updated/)).textContent).toMatch(/2h ago · squads read just now · Recent form/);
 });
 
 test("old data comes with a warning", async () => {

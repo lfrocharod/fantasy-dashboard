@@ -43,7 +43,7 @@ ME_UCL = "00000000-0000-4000-8000-000000000001"  # the sample feeds' "You"
 
 LEAGUE_TABLES = (
     "projections", "player_scores", "player_stats", "player_form", "my_squad",
-    "league_standings", "live_snapshots", "set_piece_roles", "player_id_overrides", "players",
+    "league_standings", "live_snapshots", "players",
     "fixtures", "teams", "draft_picks", "draft_players", "my_lineup", "matchups",
     "league_entries", "leagues", "documents", "ingest_runs", "settings",
 )

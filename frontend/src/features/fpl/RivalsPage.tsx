@@ -95,48 +95,6 @@ function Rivals({ d }: { d: Api["FplRivalsResponse"] }) {
         </section>
       )}
 
-      {d.effectiveOwnership.length > 0 && (
-        <section className="space-y-2">
-          <SubHeading>Effective ownership — in your league only</SubHeading>
-          <p className="text-sm text-[var(--muted)]">
-            What matters is how many of the {d.leagueSize} managers you're racing own each player. Low % + high ROS = a
-            real advantage if you can get them; high % = neutral.
-          </p>
-          <div className="card table-wrap">
-            <table className="dtable">
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  <th>Team</th>
-                  <th className="num">Owned</th>
-                  <th className="num">ROS</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.effectiveOwnership.map((e) => (
-                  <tr key={e.player.extId} style={e.mine ? { background: "rgba(31,111,235,0.08)" } : undefined}>
-                    <td className="font-medium">{e.player.name}</td>
-                    <td className="text-[var(--muted)]">{e.player.team}</td>
-                    <td className="num font-semibold" style={{ color: e.pct >= 60 ? "var(--muted)" : e.pct <= 34 ? "var(--good)" : undefined }}>
-                      {e.pct}%
-                    </td>
-                    <td className="num">{fmt(e.player.ros, 0)}</td>
-                    <td className="text-xs">
-                      {e.mine ? (
-                        <span className="text-[var(--accent)]">you</span>
-                      ) : e.player.available ? (
-                        <span className="text-[var(--good)]">free agent</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
       <section className="space-y-2">
         <SubHeading>Manager rosters</SubHeading>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -151,7 +109,6 @@ function Rivals({ d }: { d: Api["FplRivalsResponse"] }) {
           ["Proj GW", "their best legal XI's projected points next gameweek"],
           ["vs you", "their projection minus yours — red means they out-project you"],
           ["Their edge", "players they own that you don't — where they can gain on you"],
-          ["Owned", "share of your league that holds this player"],
           ["value", `projected draft points — ${metric === "medium" ? "next 6 GW" : "rest of season"}`],
           ["⚑", "one booking from a suspension"],
         ]}

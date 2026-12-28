@@ -90,8 +90,6 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
                     <th>Home</th>
                     <th>Away</th>
                     <th className="num">Score</th>
-                    <th className="num hide-sm">xG (H)</th>
-                    <th className="num hide-sm">xG (A)</th>
                     <th className="hide-sm">Status</th>
                   </tr>
                 </thead>
@@ -104,8 +102,6 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
                         <td>{f.homeTeam}</td>
                         <td>{f.awayTeam}</td>
                         <td className="num font-semibold tabular-nums">{played ? `${f.homeGoals ?? 0}–${f.awayGoals ?? 0}` : "–"}</td>
-                        <td className="num hide-sm">{fmt(f.homeXg)}</td>
-                        <td className="num hide-sm">{fmt(f.awayXg)}</td>
                         <td className="hide-sm">{f.status}</td>
                       </tr>
                     );
