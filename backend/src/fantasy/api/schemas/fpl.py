@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
@@ -209,6 +210,22 @@ class Upgrade(Schema):
     out_value: float  # the dropped player's value over the window
 
 
+class WaiverClaim(Schema):
+    in_: FplPlayer = Field(alias="in")
+    out: FplPlayer
+    gain: float
+    backup: bool  # only counts if the first claim fails: it drops the same player
+
+
+class WaiverPlan(Schema):
+    gw: int | None = None
+    closes_at: datetime | None = None  # claims are settled in waiver order then
+    deadline: datetime | None = None  # after that, first come first served until here
+    place: int | None = None  # yours in the order, 1 = first
+    managers: int = 0
+    claims: list[WaiverClaim]
+
+
 class FplOptimizerResponse(Schema):
     horizon: Horizon
     gws: list[int]
@@ -217,6 +234,7 @@ class FplOptimizerResponse(Schema):
     best_xi_horizon: float
     targets: dict[str, list[FplPlayer]]  # top free agents by 6-GW total: ALL / GKP / DEF / MID / FWD
     upgrades: list[Upgrade]
+    waivers: WaiverPlan
     stash: list[FplPlayer]
 
 

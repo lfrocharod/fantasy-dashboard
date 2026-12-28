@@ -5,6 +5,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 ## [Unreleased]
 
+### Added
+- **FPL:** a waiver plan: your claims in the order to enter them, who to drop
+  for each, your place in the waiver order and when claims close.
+
 ### Changed
 - **FPL:** no login. The overview recommends an XI for the next gameweek, and
   shows the one you really fielded once it's public. It no longer compares the
