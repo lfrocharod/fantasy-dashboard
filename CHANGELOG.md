@@ -42,7 +42,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **UCL:** the Rivals page follows each rival's own team. Every rival had been
   saved with your squad, captain and points, because UEFA answers that request
   with the signed-in manager's team. They are now asked for the way UEFA's site
-  does, and the squads saved before are ignored.
+  does, and the squads saved before are ignored. UEFA shows nobody's new team
+  until a matchday's deadline, so until then the page works from the teams your
+  rivals played last.
 - **FPL:** while a gameweek is being played, a player whose match is still to
   come no longer counts as left out of it. That cut a regular's start chance
   from 94% to 77%, and his projections by 15%, until his club played. The live
@@ -77,11 +79,18 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   the player's points so far, and the learned model looks six gameweeks ahead.
   In a test on gameweeks 7 to 14 the first waiver claim brought 2.4 points a
   gameweek instead of 1.1.
+- **FPL:** waivers are ranked by what a claim adds to your best eleven next
+  gameweek, on the Optimizer, on Home and in the phone message. They went by six
+  gameweeks. A fit top-20 draft pick can now be the one to drop, when the
+  newcomer has scored more points a game.
 - **UCL:** a player's points come from his price, his position and the
   opponent. His own few matches say little that his price doesn't. Clean sheets
   follow this season's goals.
 - You stay signed in for 30 days after your last visit, not after signing in.
 - Vercel builds only `main`. Preview links on pull requests are gone.
+- GitHub tries to sync three times an hour, because it drops some scheduled runs.
+  The home machine also syncs FPL, NFL or NBA when its data is more than two
+  hours old.
 
 ## [2.1.5] — 2026-10-15
 
