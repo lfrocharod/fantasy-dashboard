@@ -7,7 +7,7 @@ import { Flags, startPct, type Player } from "./common";
 const POS = ["ALL", "GKP", "DEF", "MID", "FWD"] as const;
 type Pos = (typeof POS)[number];
 const SORTS = {
-  horizon: "next 6 GW", proj: "next GW", ml: "next GW (ML)", vbd: "value over replacement", csProb: "clean-sheet %",
+  proj: "next GW", horizon: "next 6 GW", ml: "next GW (ML)", vbd: "value over replacement", csProb: "clean-sheet %",
   form: "form", totalPoints: "total points", xgi90: "xGI/90", ict90: "ICT/90", thr90: "Threat/90",
   cre90: "Creativity/90",
 } as const;
@@ -25,7 +25,7 @@ export default function FplPlayersPage() {
 
 function Players({ d }: { d: Api["BoardResponse"] }) {
   const [pos, setPos] = useState<Pos>("ALL");
-  const [sort, setSort] = useState<Sort>("horizon");
+  const [sort, setSort] = useState<Sort>("proj");
   const [search, setSearch] = useState("");
   const [availableOnly, setAvailableOnly] = useState(true);
   const mine = useMemo(() => new Set(d.myIds), [d.myIds]);
