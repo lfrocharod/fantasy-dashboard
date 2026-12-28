@@ -28,7 +28,7 @@ PAGES = [
     "/api/nfl/overview", "/api/nfl/players", "/api/nfl/players?horizon=week&position=WR",
     "/api/nfl/teams", "/api/nfl/fixtures", "/api/nfl/optimizer", "/api/nfl/rivals",
     "/api/nfl/standings", "/api/nfl/standings?seeding=TOTAL_POINTS_SCORED", "/api/nfl/trade",
-    "/api/draft/board?sport=nfl",
+    "/api/draft/board?sport=nfl", "/api/freshness",
     "/api/nba/overview", "/api/nba/lineup", "/api/nba/players",
     "/api/nba/players?sort=ros&position=C&show=all", "/api/nba/players?sort=trend",
     "/api/nba/schedule", "/api/nba/standings", "/api/nba/rivals", "/api/nba/trade",

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { $api, fetchClient } from "@/api/client";
+import { relTime } from "./format";
 import { Loading } from "./ui";
 
 const LINKS = [
@@ -84,26 +85,43 @@ export function Layout() {
   );
 }
 
-/** Tabs inside a league (Overview, Players & FA, Team watch, …). */
+/** When this league's data last landed. The demo's is frozen on purpose, so it says nothing there. */
+function DataAge({ league }: { league: string }) {
+  const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
+  const ages = $api.useQuery("get", "/api/freshness");
+  const age = ages.data?.find((f) => f.league === league);
+  if (session.data?.demo !== false || !age?.updatedAt) return null;
+  return (
+    <p className="mt-2 text-xs text-[var(--muted)]" style={age.stale ? { color: "var(--warn)" } : undefined}>
+      Data updated {relTime(age.updatedAt)}
+      {age.stale && " ⚠ The sync may be off or a login expired, so check before you act on this."}
+    </p>
+  );
+}
+
+/** Tabs inside a league (Overview, Players & FA, Team watch, …), and how old its data is. */
 export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string][] }) {
   return (
-    <nav className="flex flex-wrap gap-1 border-b border-[var(--border)]" aria-label="sections">
-      {tabs.map(([path, label]) => (
-        <NavLink
-          key={path}
-          to={path ? `${base}/${path}` : base}
-          end={!path}
-          className={({ isActive }) =>
-            `-mb-px border-b-2 px-3 py-2 text-sm ${
-              isActive
-                ? "border-[var(--accent)] font-medium text-[var(--accent)]"
-                : "border-transparent text-[var(--muted)]"
-            }`
-          }
-        >
-          {label}
-        </NavLink>
-      ))}
-    </nav>
+    <div>
+      <nav className="flex flex-wrap gap-1 border-b border-[var(--border)]" aria-label="sections">
+        {tabs.map(([path, label]) => (
+          <NavLink
+            key={path}
+            to={path ? `${base}/${path}` : base}
+            end={!path}
+            className={({ isActive }) =>
+              `-mb-px border-b-2 px-3 py-2 text-sm ${
+                isActive
+                  ? "border-[var(--accent)] font-medium text-[var(--accent)]"
+                  : "border-transparent text-[var(--muted)]"
+              }`
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      <DataAge league={base.slice(1).toUpperCase()} />
+    </div>
   );
 }

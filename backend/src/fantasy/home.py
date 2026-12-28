@@ -265,6 +265,11 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     return out
 
 
+def data_age(session: Session) -> list[S.Freshness]:
+    """When each league's data last landed, for that league's own pages."""
+    return _freshness(session, [], dict.fromkeys(("UCL", "FPL", "NFL", "NBA"), True))
+
+
 def summary(session: Session) -> S.HomeSummary:
     alerts: list[S.Alert] = []
     ucl = _ucl(session, alerts)
