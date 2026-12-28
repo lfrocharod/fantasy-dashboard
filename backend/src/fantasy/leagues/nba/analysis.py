@@ -320,7 +320,7 @@ class SeasonLineups:
 class TradeEval:
     my_ros: float  # change in your best lineups' points to the season's end, roster moves included
     my_week: float  # change in this matchup's projection
-    their_ros: float  # their change, valued on ESPN's projections
+    their_ros: float  # their change, as they'd see it (their_value)
     my_playoff_games: int  # change in your players' games in the fantasy playoffs
     roster_moves: list[str]
     warnings: list[str]
@@ -333,9 +333,19 @@ TRADE_FILLS = 12
 TRADE_TRIES = 12
 
 
-def their_value(p: NbaPlayer, days: Iterable[int], games: Games) -> float:
-    """How the league tends to value a player: ESPN's projection, not form."""
-    return (p.fppg_proj or p.fppg) * p.durability * games_in(p, days, games)
+# games into a season after which managers judge a player on it
+KNOWN_AFTER = 10
+
+
+def their_value(p: NbaPlayer, days: Iterable[int], games: Games, asked: bool = False) -> float:
+    """How another manager sees a player: his average this season once he's played
+    a while, ESPN's preseason projection until then. Few sell a slow starter
+    cheaply, so one you ask for (`asked`) counts at his projection if that's
+    higher. How often he sits out is left out: it isn't on his page."""
+    view = p.fppg_proj or p.fppg
+    if p.gp_now >= KNOWN_AFTER:
+        view = max(p.fppg_now, p.fppg_proj) if asked else p.fppg_now
+    return view * games_in(p, days, games)
 
 
 def evaluate_trade(
@@ -374,8 +384,8 @@ def evaluate_trade(
 
     week = (plan_days(after, week_days, games, slots).total
             - plan_days(roster, week_days, games, slots).total) if week_days else 0.0
-    theirs = (sum(their_value(p, ros_days, games) for p in give)
-              - sum(their_value(p, ros_days, games) for p in get))
+    price = sum(their_value(p, ros_days, games, asked=True) for p in get)
+    theirs = sum(their_value(p, ros_days, games) for p in give) - price
     po_games = (sum(games_in(p, playoff_days, games) for p in get)
                 - sum(games_in(p, playoff_days, games) for p in give))
 
@@ -392,7 +402,7 @@ def evaluate_trade(
                             "selling low")
     weeks_left = max(1.0, len(ros_days) / 7)
     per_week = gain / weeks_left
-    if per_week >= 15 and theirs >= -0.04 * max(1.0, sum(their_value(p, ros_days, games) for p in get)):
+    if per_week >= 15 and theirs >= -0.04 * max(1.0, price):
         verdict = "Clear win, and it looks fair on paper — propose it."
     elif per_week >= 15:
         verdict = "A win for you, but lopsided on their numbers — expect a counter."
@@ -421,9 +431,8 @@ def trade_ideas(
 ) -> list[TradeIdea]:
     """One-for-one swaps that add points to your lineups for the rest of the
     season (not just to your roster: see SeasonLineups) while looking
-    even (or better) for them on ESPN's projections — the gap between this
-    season's form plus the schedule, and the preseason numbers most managers
-    trade on. Your two best players stay off the table."""
+    even (or better) for them on the averages they see (their_value). Your two
+    best players stay off the table."""
     def ros(p: NbaPlayer) -> float:
         return ros_value(p, ros_days, games)
 
@@ -438,8 +447,9 @@ def trade_ideas(
             for t in theirs:
                 if t.injury in OUT_STATUS:
                     continue
-                their_gain = their_value(g, ros_days, games) - their_value(t, ros_days, games)
-                if their_gain >= -0.02 * their_value(t, ros_days, games):
+                price = their_value(t, ros_days, games, asked=True)
+                their_gain = their_value(g, ros_days, games) - price
+                if their_gain >= -0.02 * price:
                     swaps.append((ros(t) - ros(g), their_gain, g, t))
         swaps.sort(key=lambda x: (-x[0], x[3].ext_id, x[2].ext_id))
         ideas = []

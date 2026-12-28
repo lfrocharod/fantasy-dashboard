@@ -325,6 +325,26 @@ def test_a_trade_counts_only_the_games_your_lineup_starts() -> None:
     assert A.trade_ideas([*mine, player("4", 60, ["C"])], {2: [second]}, days, games, ["C", "PG"]) == []
 
 
+def test_trade_ideas_go_by_what_the_other_manager_sees() -> None:
+    """Ten games in, he looks at this season's averages. Someone you hope to get
+    cheaply after a slow start still counts at his preseason number."""
+    games, days = every_day(1, 2, days=range(1, 71)), list(range(1, 71))
+    slumping, theirs = player("1", 24, ["PG"]), player("9", 32, ["PG"], team=2)
+    slumping.fppg_proj, theirs.fppg_proj = 32, 30
+    mine = [player("7", 50, ["C"], pos="C"), player("8", 45, ["C"], pos="C"), slumping]
+
+    def ideas(played: int) -> list[tuple[str, str]]:
+        for p, now in ((slumping, 24.0), (theirs, 33.0)):
+            p.gp_now, p.fppg_now = played, now
+        return [(i.give.ext_id, i.get.ext_id) for i in A.trade_ideas(mine, {2: [theirs]}, days, games, ["PG", "C"])]
+
+    assert ideas(3) == [("1", "9")]  # too early to tell: preseason numbers, 32 for 30
+    assert ideas(30) == []  # nobody gives 33 a game for 24
+    theirs.fppg_now, theirs.fppg_proj = 24.0, 38.0
+    assert A.their_value(theirs, days, games) == 24 * 70
+    assert A.their_value(theirs, days, games, asked=True) == 38 * 70
+
+
 def test_an_uneven_trade_drops_and_adds_by_lineup() -> None:
     games = every_day(1, 2, days=range(1, 71))
     days = list(range(1, 71))
