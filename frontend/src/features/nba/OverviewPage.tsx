@@ -121,7 +121,7 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
               ["FP/g", "fantasy points per game in your league's scoring — ESPN's projection early on, your player's own average as games pile up"],
               ["Games left", "his NBA team's games from today to the end of this matchup"],
               ["Starts / −n", "games the daily optimizer starts him / games he'd sit because your slots are full"],
-              ["Proj", "expected points over the days left if he started every game — injury tags count less the further ahead"],
+              ["Proj", "expected points over the days left if he started every game he plays: injury tags count less the further ahead, and anyone may sit out one game in ten"],
               ["ROS", "rest-of-season points: per-game rate × games left × the share he's expected to play"],
               ["next game", "start / bench is the best lineup for the next game day; no game = his team is off"],
             ]}

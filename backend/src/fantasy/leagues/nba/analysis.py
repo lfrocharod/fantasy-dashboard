@@ -26,8 +26,13 @@ Games = Mapping[int, Mapping[int, tuple[int, bool]]]
 # share of a player's average (NBA box scores, points scoring).
 GAME_CV = 0.38
 # Spread a per-game model can't see over a week: minutes swings, a surprise
-# rest day, a blowout. Scales the weekly standard deviation.
-WEEK_NOISE = 1.15
+# rest day, a blowout. Scales the weekly standard deviation. Set so that win
+# chances come true: over matchups 4 to 10 of 2026-27, teams of real players
+# given 75%, 85% and 93% won 75%, 84% and 93% of the time.
+WEEK_NOISE = 1.5
+# Share of his team's games a player who looks healthy goes on to play, in the
+# same matchups. Without it every projected score is a tenth too high.
+TURNS_OUT = 0.9
 
 # Slots in ESPN's order: specific ones first, so a player goes to his own
 # position before a flexible slot and the lineup reads naturally.
@@ -58,6 +63,12 @@ def availability(p: NbaPlayer, ahead: int = 0) -> float:
     if miss <= 0:
         return 1.0
     return 1 - miss * RECOVERY.get(p.injury, 0.8) ** max(0, ahead)
+
+
+def play_chance(p: NbaPlayer, ahead: int = 0) -> float:
+    """`availability` for planning a matchup. Today's tag settles today; on any
+    later day a player without one can still sit out."""
+    return availability(p, ahead) * (TURNS_OUT if ahead > 0 else 1.0)
 
 
 def game_value(p: NbaPlayer, ahead: int = 0) -> float:
@@ -181,7 +192,7 @@ class WeekPlan:
 
 def _valuer(ahead: int) -> Callable[[NbaPlayer], float]:
     def value(p: NbaPlayer) -> float:
-        return game_value(p, ahead)
+        return p.fppg * play_chance(p, ahead)
 
     return value
 
@@ -191,7 +202,7 @@ def plan_days(
     today: int | None = None, first_slots: Sequence[str] | None = None,
 ) -> WeekPlan:
     """The best lineup for each day. Players on IR can't start; an injury tag
-    weighs less the further ahead the day is. `first_slots` are the slots still
+    weighs less the further ahead the day is, and nobody is certain to play. `first_slots` are the slots still
     open on the first day, when some are held by players whose game has begun."""
     start = days[0] if today is None and days else (today or 0)
     out = []

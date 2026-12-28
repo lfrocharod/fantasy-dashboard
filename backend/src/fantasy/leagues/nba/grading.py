@@ -51,7 +51,7 @@ def predict(players: Sequence[NbaPlayer], days: Sequence[int], games: A.Games) -
     the chance he's fit for it."""
     out: dict[str, dict[str, float]] = {"app": {}, "espn": {}}
     for p in players:
-        played = sum(A.availability(p, d - days[0]) for d in days if A.plays(p, d, games))
+        played = sum(A.play_chance(p, d - days[0]) for d in days if A.plays(p, d, games))
         if not played or not p.fppg or not p.fppg_proj:
             continue  # both models on the same players, or neither
         out["app"][p.ext_id] = round(p.fppg * played, 1)
