@@ -645,7 +645,7 @@ def trade_lab(session: Session, rival_id: int | None) -> S.NbaTradeLab:
     others = [t for t in sorted(lg.team_names) if t != lg.my_team_id]
     rival = rival_id if rival_id in others else (others[0] if others else None)
     ideas = A.trade_ideas(lg.my_roster, {t: lg.roster_of(t) for t in others}, lg.ros_days,
-                          lg.games) if lg.my_roster else []
+                          lg.unplayed(), lg.slots) if lg.my_roster else []
     return S.NbaTradeLab(
         me=_team(lg, lg.my_team_id) if lg.my_team_id is not None else None,
         rivals=[_team(lg, t) for t in others],
@@ -663,7 +663,7 @@ def evaluate_trade(session: Session, give_ids: Sequence[str], get_ids: Sequence[
     give = [by_id[x] for x in give_ids if x in by_id]
     get = [by_id[x] for x in get_ids if x in by_id]
     ev = A.evaluate_trade(lg.my_roster, give, get, _free(lg), lg.days_left, lg.ros_days,
-                          lg.playoff_days, lg.games, lg.slots)
+                          lg.playoff_days, lg.unplayed(), lg.slots)
     return S.NbaTradeEvaluation(
         my_ros=round(ev.my_ros), my_week=round(ev.my_week, 1), their_ros=round(ev.their_ros),
         my_playoff_games=ev.my_playoff_games, roster_moves=ev.roster_moves,

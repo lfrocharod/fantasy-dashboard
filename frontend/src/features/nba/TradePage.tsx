@@ -94,8 +94,8 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
             </table>
           </div>
           <p className="text-xs text-[var(--muted)]">
-            One-for-one swaps that add rest-of-season points for you (this season's form, and the games each team has
-            left) while looking even or better for them on ESPN's preseason projections — the numbers most managers trade
+            One-for-one swaps that add points to your best lineup, day by day, for the rest of the season (this season's
+            form, and the games each team has left) while looking even or better for them on ESPN's preseason projections — the numbers most managers trade
             on. Your two best players are never offered.
           </p>
         </section>
@@ -150,7 +150,7 @@ function Lab({ lab, setRival }: { lab: Api["NbaTradeLab"]; setRival: (id: number
 
       <Legend
         items={[
-          ["rest of season", "change in your total points to come: per-game rates × each player's remaining games × the share they're expected to play, plus the roster spot an uneven trade frees or costs"],
+          ["rest of season", "change in the points your best lineup scores each day to the end of the season: a game someone would spend on your bench adds nothing. Includes the roster spot an uneven trade frees or costs"],
           ["this matchup", "change in this matchup's lineup-aware projection"],
           ["playoff games", "change in your players' NBA games during the fantasy playoffs"],
           ["them, on projections", "how the rival would see it on ESPN's projections — negative means a harder sell"],

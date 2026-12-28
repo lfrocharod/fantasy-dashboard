@@ -268,6 +268,40 @@ def test_trade_moves_and_verdict() -> None:
     assert "propose" in ev.verdict or "counter" in ev.verdict
 
 
+def test_a_trade_counts_only_the_games_your_lineup_starts() -> None:
+    """A second centre behind a better one, with no other slot to fill, adds
+    nothing, however good his season; the guard you'd give up is missed."""
+    games = every_day(1, 2, days=range(1, 71))
+    days = list(range(1, 71))
+    centre, guard = player("1", 50, ["C"], pos="C"), player("2", 20, ["PG"])
+    bench = player("3", 5, ["PG"])
+    second = player("9", 45, ["C"], team=2, pos="C")
+    for p in (centre, guard, bench, second):
+        p.slots = [p.pos]
+    mine = [centre, guard, bench]
+    ev = A.evaluate_trade(mine, [guard], [second], [], [1], days, [], games, ["C", "PG"])
+    assert ev.my_ros < 0 and "pass" in ev.verdict  # his total alone would say +1,500
+    assert A.trade_ideas([*mine, player("4", 60, ["C"])], {2: [second]}, days, games, ["C", "PG"]) == []
+
+
+def test_an_uneven_trade_drops_and_adds_by_lineup() -> None:
+    games = every_day(1, 2, days=range(1, 71))
+    days = list(range(1, 71))
+    star, guard, spare = player("1", 40, ["C"], pos="C"), player("2", 12, ["PG"]), player("3", 15, ["C"], pos="C")
+    a, b = player("8", 30, ["SG"], team=2), player("9", 28, ["SF"], team=2)
+    hurt = player("4", 1, ["C"], pos="C", slot="IR", injury="OUT")
+    for p in (star, guard, spare, a, b, hurt):
+        p.slots = [p.pos]
+    slots = ["C", "PG", "SG", "SF"]
+    two = A.evaluate_trade([star, guard, spare, hurt], [star], [a, b], [], [1], days, [], games, slots)
+    # the only point guard is worth less a game than the spare centre, but
+    # with the star gone both start, so the lesser of the two goes; never IR
+    assert two.roster_moves == ["drop P2 to make room"]
+    one = A.evaluate_trade([star, a, b], [a, b], [guard], [player("7", 14, ["SG"]), player("6", 20, ["C"], pos="C")],
+                           [1], days, [], games, ["C", "PG", "SG"])
+    assert one.roster_moves == ["add P7 with the open spot"]  # the better centre would sit
+
+
 def test_sim_playoffs_shares_add_up() -> None:
     standings = [A.Standing(t, 0, 0, 0, 0.0) for t in range(1, 7)]
     remaining = [(1, 1, 2), (1, 3, 4), (1, 5, 6), (2, 1, 3), (2, 2, 5), (2, 4, 6)]
