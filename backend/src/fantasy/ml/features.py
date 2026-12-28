@@ -177,3 +177,15 @@ def build(fx: pd.DataFrame) -> pd.DataFrame:
     # population a manager actually chooses between, used for evaluation
     df["regular"] = (_roll(df, played.astype(float), 3) > 0).fillna(False)
     return df.reset_index(drop=True)
+
+
+FIXTURE = ("gw", "n_fix", "home", "opp_att", "opp_def")  # what differs between gameweeks still to play
+
+
+def ahead(upcoming: pd.DataFrame) -> pd.DataFrame:
+    """One season's rows for gameweeks still to play, ready to predict: every
+    player as he is before the first of them, meeting each week's opponent."""
+    rows = upcoming.sort_values(["code", "gw"])
+    now = rows.drop_duplicates("code").set_index("code")
+    form = [f for f in FEATURES if f not in FIXTURE]
+    return rows.assign(**{f: rows["code"].map(now[f]) for f in form})

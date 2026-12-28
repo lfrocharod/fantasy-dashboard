@@ -514,7 +514,7 @@ class ModelPrediction(Base):
     sport: Mapped[str] = mapped_column(Text, primary_key=True)
     round: Mapped[int] = mapped_column(Integer, primary_key=True)
     ext_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    model: Mapped[str] = mapped_column(Text, primary_key=True)  # ml | structural | fpl_ep
+    model: Mapped[str] = mapped_column(Text, primary_key=True)  # shown | ml | structural | fpl_ep
     predicted: Mapped[float] = mapped_column(REAL, nullable=False)
     actual: Mapped[float | None] = mapped_column(REAL)  # filled in once the round is played
     made_at: Mapped[datetime] = _updated_at()

@@ -287,18 +287,20 @@ function ModelCheck({ rows }: { rows: Api["ModelCheckRow"][] }) {
             <tr>
               <th>GW</th>
               <th className="num">Players</th>
+              <th className="num" title="the number on these pages: both models and his points per gameweek this season">xPts</th>
               <th className="num" title="gradient-boosted trees on public FPL history">ML</th>
-              <th className="num" title="the minutes × fixture model behind xPts">Structural</th>
+              <th className="num" title="the app's own model: minutes × fixture">Own</th>
               <th className="num" title="FPL's own expected points (ep_next)">FPL</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
-              const best = Math.min(...[r.ml, r.structural, r.fplEp].filter((v): v is number => v != null));
+              const best = Math.min(...[r.shown, r.ml, r.structural, r.fplEp].filter((v): v is number => v != null));
               return (
                 <tr key={r.round}>
                   <td>GW{r.round}</td>
                   <td className="num text-[var(--muted)]">{r.n}</td>
+                  {cell(r.shown, best)}
                   {cell(r.ml, best)}
                   {cell(r.structural, best)}
                   {cell(r.fplEp, best)}

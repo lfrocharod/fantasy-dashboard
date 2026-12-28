@@ -85,6 +85,40 @@ def test_the_home_machine_keeps_the_model_when_fpl_syncs_elsewhere(monkeypatch: 
     assert cli.main(["sync", "all"]) == 0 and ran == ["fpl", "nfl", "nba"]
 
 
+@pytest.mark.db
+def test_the_board_uses_what_the_model_stored_on_the_home_machine(
+    migrated_db: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fantasy.core.db import DB
+    from fantasy.leagues.draft import sync
+    from fantasy.leagues.draft.types import DraftRow
+    from fantasy.leagues.fpl import board, league
+
+    given: dict[int, dict[str, float]] = {}
+
+    def build(*_: Any, learned: dict[int, dict[str, float]], **__: Any) -> list[DraftRow]:
+        given.update(learned)
+        return [DraftRow("fpl", "7", "P", primary_pos="MID", proj_points=5.0, raw={"own_next": 4.0})]
+
+    events = {"current": 1, "next": 2, "data": [{"id": 1, "finished": True}, {"id": 2, "finished": False}]}
+    monkeypatch.setattr(board, "bootstrap", lambda: {"events": events})
+    monkeypatch.setattr(board, "build", build)
+    monkeypatch.setattr(league, "_get", lambda *_: {"elements": {"7": {"stats": {"total_points": 9}}}})
+    monkeypatch.setattr(sync, "_fpl_model", lambda *_: None)  # a cloud runner has no trained model
+    db = DB(migrated_db)
+    try:
+        for gw in (1, 2, 3):
+            db.put_predictions("fpl", gw, "ml", {"7": 6.0})
+        sync.build_board(db, "fpl", {})
+        assert given == {2: {"7": 6.0}, 3: {"7": 6.0}}
+        # the board's own number and the one shown, to be graded like the model's
+        assert db.predictions("fpl", "structural", 1) == {2: {"7": 4.0}}
+        assert db.predictions("fpl", "shown", 1) == {2: {"7": 5.0}}
+        assert db.ungraded_rounds("fpl", 4) == [2, 3]  # gameweek 1 is over
+    finally:
+        db.close()
+
+
 # ---- the database login --------------------------------------------------------------------
 
 

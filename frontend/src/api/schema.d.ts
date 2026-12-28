@@ -2277,6 +2277,8 @@ export interface components {
             n: number;
             /** Round */
             round: number;
+            /** Shown */
+            shown: number | null;
             /** Structural */
             structural: number | null;
         };

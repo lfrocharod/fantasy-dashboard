@@ -4156,6 +4156,17 @@
             "title": "Round",
             "type": "integer"
           },
+          "shown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown"
+          },
           "structural": {
             "anyOf": [
               {
@@ -4171,6 +4182,7 @@
         "required": [
           "round",
           "n",
+          "shown",
           "ml",
           "structural",
           "fplEp"

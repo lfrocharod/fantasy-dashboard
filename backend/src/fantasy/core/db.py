@@ -599,6 +599,19 @@ class DB:
                 [(sport, round_, ext, model, float(v)) for ext, v in values.items()],
             )
 
+    def predictions(self, sport: str, model: str, since: int) -> dict[int, dict[str, float]]:
+        """{round: {ext_id: predicted}} for the rounds from `since` on."""
+        with self.conn() as c:
+            rows = c.execute(
+                """select round, ext_id, predicted from model_predictions
+                   where sport=%s and model=%s and round >= %s""",
+                (sport, model, since),
+            ).fetchall()
+        out: dict[int, dict[str, float]] = {}
+        for rnd, ext, points in rows:
+            out.setdefault(int(rnd), {})[str(ext)] = float(points)
+        return out
+
     def ungraded_rounds(self, sport: str, before: int) -> list[int]:
         with self.conn() as c:
             rows = c.execute(

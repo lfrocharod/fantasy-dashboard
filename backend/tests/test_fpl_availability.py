@@ -111,7 +111,9 @@ def test_injured_scores_nothing_until_the_date_then_eases_back():
     fit = _xpts(_board(FIT, _el(2, 2))["2"])
 
     def share(news: str, added: str, minutes: dict[int, int]) -> list[float]:
-        hurt = _board(FIT, _out(news, added=added, starts=14, minutes=1260), minutes={2: minutes})["2"]
+        points = 100 - 6 * len(minutes)  # none in the matches he missed
+        hurt = _board(FIT, _out(news, added=added, starts=14, minutes=1260, total_points=points),
+                      minutes={2: minutes})["2"]
         return [h / f for h, f in zip(_xpts(hurt), fit, strict=True)]
 
     # out since gameweek 16, so four matches missed by the time he's back

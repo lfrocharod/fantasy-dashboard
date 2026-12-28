@@ -368,7 +368,10 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
-        next_gw = data.get("events", {}).get("next") or data.get("events", {}).get("current") or 1
+        next_gw = _next_gw(data)
+        # the learned model first, where it can run: the board uses the numbers
+        # it stored, whichever machine that was on
+        _fpl_model(db, data, next_gw)
         roster = json.loads(cfg["roster"]) if cfg.get("roster") else dict(FPL_ROSTER)
         teams = int(cfg.get("teams") or 8)
         league_id = cfg.get("league_id")
@@ -378,15 +381,15 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
             overrides = {}
         _log(f"building fpl board · GW{next_gw} · {teams} teams · {'league linked' if league_id else 'no league set'}"
              + (f" · {len(overrides)} role overrides" if overrides else ""))
-        rows = build(next_gw, roster, teams, league_id, role_overrides=overrides)
+        rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
+                     learned=db.predictions("fpl", "ml", next_gw))
         db.replace_draft_players(sport, rows)
-        db.upsert_league("fpl", current_round=int(next_gw))
-        # the board's own projections for the gameweek, kept per gameweek: once
-        # it's under way the live panel values a starter still to play with
-        # them (the ML step below writes them too, but only where it can run)
-        db.put_predictions("fpl", int(next_gw), "structural",
-                           {r.ext_id: round(float(r.proj_points or 0), 2) for r in rows})
-        _fpl_model(db, data, int(next_gw), {r.ext_id: float(r.proj_points or 0) for r in rows})
+        db.upsert_league("fpl", current_round=next_gw)
+        # kept per gameweek, to be graded: the board's own model, and the number
+        # shown, which the live panel uses for a starter still to play
+        db.put_predictions("fpl", next_gw, "structural", {r.ext_id: r.raw["own_next"] for r in rows})
+        db.put_predictions("fpl", next_gw, "shown", {r.ext_id: r.proj_points for r in rows})
+        _grade_fpl(db, data, next_gw)
         owned = sum(1 for r in rows if not r.available)
         _log(f"wrote {len(rows)} players · {owned} owned in league · "
              f"{len(rows) - owned} free agents")
@@ -395,28 +398,45 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
     _log(f"{sport} adapter not implemented yet")
 
 
-def _fpl_model(db: DB, data: dict, next_gw: int, structural: dict[str, float]) -> None:
+def _next_gw(data: dict) -> int:
+    events = data.get("events", {})
+    return int(events.get("next") or events.get("current") or 1)
+
+
+def _fpl_model(db: DB, data: dict, next_gw: int) -> None:
     try:
         from fantasy.ml import serve
     except ImportError:  # the ml extra isn't installed here
         return
-    serve.run(db, data, next_gw, structural, say=lambda m: _log(f"ml: {m}"))
+    serve.run(db, data, next_gw, say=lambda m: _log(f"ml: {m}"))
 
 
 def predict_fpl(db: DB) -> None:
-    """Only the learned model's part of the FPL sync, on the board already
-    stored: the trained model is on the home machine even when the board is
-    synced elsewhere."""
+    """Only the learned model's part of the FPL sync: the trained model is on
+    the home machine even when the board is synced elsewhere. That board picks
+    its numbers up on its next sync."""
     from fantasy.leagues.fpl.board import bootstrap
 
     data = bootstrap()
-    next_gw = int(data.get("events", {}).get("next") or data.get("events", {}).get("current") or 1)
-    if (db.get_league("fpl") or {}).get("current_round") != next_gw:
-        _log("ml: the stored board is for another gameweek — waiting for its next sync")
-        return
-    with db.conn() as c:
-        rows = c.execute("select ext_id, proj_points from draft_players where sport='fpl'").fetchall()
-    _fpl_model(db, data, next_gw, {str(ext): float(pts or 0) for ext, pts in rows})
+    _fpl_model(db, data, _next_gw(data))
+
+
+def _grade_fpl(db: DB, data: dict, next_gw: int) -> None:
+    """Fill in what everyone scored in the gameweeks that are over."""
+    from fantasy.leagues.fpl.league import _client, _get
+
+    over = {int(e["id"]) for e in data.get("events", {}).get("data") or [] if e.get("finished")}
+    for gw in over.intersection(db.ungraded_rounds("fpl", next_gw)):
+        try:
+            with _client() as c:
+                els = _get(c, f"event/{gw}/live").get("elements") or {}
+        except Exception as e:  # noqa: BLE001 - the next sync tries again
+            _log(f"fpl: gameweek {gw} not graded: {reason(e)}")
+            continue
+        items = els.items() if isinstance(els, dict) else ((e.get("id"), e) for e in els)
+        n = db.grade_predictions("fpl", gw, {
+            str(k): float(((v or {}).get("stats") or {}).get("total_points") or 0) for k, v in items})
+        _log(f"graded GW{gw}: {n} predictions")
 
 
 def _store_nfl_league(db: DB, meta: dict, rows: list, my_team_id: str | None) -> None:

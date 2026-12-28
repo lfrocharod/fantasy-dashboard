@@ -1,5 +1,8 @@
 """FPL Draft board + multi-gameweek rotation planner.
 
+A player's number is a mix of three: this file's own model, the learned model
+(`fantasy.ml`) and what he has scored per gameweek this season (`_mix`).
+
 All data from the official APIs (no scraping):
   * draft.premierleague.com/api/bootstrap-static — players, draft scoring,
     set-piece order, injury news, season xG/xA, DEFCON counts, FPL's own
@@ -20,7 +23,8 @@ setting ({"<id or web_name>": 0.0-1.0}).
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 
 import httpx
@@ -533,30 +537,60 @@ def _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games=6):
     model, cs, cmp = _gw_projection(el, pos, sc, own_code, oc, ish, ps, pa)
     anchor = _anchor(el, pos, ppg, frm, oc, ish, ps, games, own_code)
     x = wm * model + (1 - wm) * anchor if anchor > 0 else model
-    # carry the model's spread onto the blended point (same absolute band)
-    cmp = {
-        **cmp,
-        "lo": round(max(0.0, x - (model - cmp.get("lo", model))), 2),
-        "hi": round(x + (cmp.get("hi", model) - model), 2),
-    }
-    return round(x, 2), cs, cmp
+    return round(x, 2), cs, _moved(cmp, model, x)
+
+
+def _moved(cmp: dict, old: float, new: float) -> dict:
+    """The same spread, around another number."""
+    return {**cmp, "lo": round(max(0.0, new - (old - cmp.get("lo", old))), 2),
+            "hi": round(new + (cmp.get("hi", old) - old), 2)}
+
+
+def _per_match(told: Mapping[int, float], gws: Sequence[int], kind: Sequence[float]) -> list[float | None]:
+    """The learned model's numbers per gameweek, shared out over the matches in
+    `gws` by how kind each one is. After the gameweeks it covers, the level it
+    gave him stays."""
+    share: Counter[int] = Counter()
+    for gw, k in zip(gws, kind, strict=True):
+        share[gw] += k
+    told = {gw: x for gw, x in told.items() if gw in share}
+    if not told:
+        return [None] * len(gws)
+    level = sum(told.values()) / sum(share[gw] for gw in told)
+    return [k * (told[gw] / share[gw] if gw in told else level) for gw, k in zip(gws, kind, strict=True)]
+
+
+def _mix(own: float, season: float, learned: float | None, games: int) -> float:
+    """A fit player's points in one match, from three views of him: this file's
+    number, his points per gameweek this season and the learned model's number,
+    if it has one.
+
+    The weights did best on gameweeks 7-14 of 2026-27, and for the learned model
+    against the season also on 2022-23 to 2025-26. There, what his season says
+    keeps gaining weight until about ten gameweeks are played."""
+    w = min(1.0, games / 10.0)
+    if learned is None:
+        return (own + w * season) / (1.0 + w)
+    return (own + w * season + 2.0 * learned) / (3.0 + w)
 
 
 def build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | None,
-          horizon: int = HORIZON,
-          role_overrides: dict | None = None) -> list[DraftRow]:  # pragma: no cover - network
+          horizon: int = HORIZON, role_overrides: dict | None = None,
+          learned: Mapping[int, Mapping[str, float]] | None = None,
+          ) -> list[DraftRow]:  # pragma: no cover - network
     """Build the whole board. The season's results temporarily re-tune club
     strengths (`_BLENDED_STRENGTH`); that is cleared afterwards so a build has
-    no lasting side effects on anything else in the process."""
+    no lasting side effects on anything else in the process. `learned`: the
+    learned model's points, {gameweek: {player: points}}."""
     try:
-        return _build(next_gw, roster, teams, league_id, horizon, role_overrides)
+        return _build(next_gw, roster, teams, league_id, horizon, role_overrides, learned or {})
     finally:
         _BLENDED_STRENGTH.clear()
 
 
 def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | None,
-           horizon: int = HORIZON,
-           role_overrides: dict | None = None) -> list[DraftRow]:  # pragma: no cover - network
+           horizon: int, role_overrides: dict | None,
+           learned: Mapping[int, Mapping[str, float]]) -> list[DraftRow]:  # pragma: no cover - network
     role_overrides = role_overrides or {}
     with _client() as c:
         data = bootstrap(c)
@@ -646,18 +680,31 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         wm = _w_model(pos, mins_seen)
         chance = chances[el["id"]]
 
+        # each remaining match, and how kind it is to him next to the average one
+        run = [(gw, f["h"] == el["team"], club.get(f["a"] if f["h"] == el["team"] else f["h"], ""))
+               for gw, f in matches[el["team"]]]
+        kind = [_anchor_fix_mult(pos, oc, own_code, ish) for _, ish, oc in run]
+        kind = [k * len(kind) / sum(kind) for k in kind]
+        season = _num(el.get("total_points")) / seen
+        # the learned model can't tell an injury from being dropped: it has no
+        # say on someone who has just sat gameweeks out
+        told = {} if out_gws else {gw: x[ext] for gw, x in learned.items() if (ext := str(el["id"])) in x}
+        says = _per_match(told, [gw for gw, *_ in run], kind)
+
         # every remaining match: projected if he's fit, then times the chance he is
         by_gw: dict[int, list[tuple]] = {}
+        own_next = 0.0  # what this file's model alone says
         bump = 0.0  # for the next match
-        for i, (gw, f) in enumerate(matches[el["team"]]):
+        for i, (gw, ish, oc) in enumerate(run):
             bump_i = _depth_bump(el, siblings, lambda s, i=i: chances[s["id"]][i])
             if i == 0:
                 bump = bump_i
             ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, assume_fit=True)
-            ish = f["h"] == el["team"]
-            oc = club.get(f["a"] if ish else f["h"], "")
-            fit_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games)
-            by_gw.setdefault(gw, []).append((chance[i], fit_x, cs, c, oc, ish))
+            own_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games)
+            if gw == next_gw:
+                own_next += chance[i] * own_x
+            fit_x = round(_mix(own_x, season * kind[i], says[i], games), 2)
+            by_gw.setdefault(gw, []).append((chance[i], fit_x, cs, _moved(c, own_x, fit_x), oc, ish))
         fit_ps, _ = _p_start(el, seen, r_mins, bump, ovr, assume_fit=True)
         p_start = round(fit_ps * (chance[0] if chance else _avail(el, False)), 3)
         p_any = min(0.99, p_start + 0.13 * (1 - p_start)) if p_start > 0 else 0.0
@@ -747,7 +794,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             form=frm, minutes=int(mins_seen),
             raw={
                 "gws": gws, "horizon_xpts": horizon_x, "cs_prob": round(cs0, 3),
-                "components": comp,
+                "components": comp, "own_next": round(own_next, 2),
                 "fit_next": fit_next, "fit_horizon": fit_horizon, "unavailable": bool(unavailable),
                 "ros_xpts": ros_x, "ros_gws": ros_gws,
                 "ros_ppg": round(ros_x / ros_gws, 2) if ros_gws else 0.0,

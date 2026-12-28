@@ -52,7 +52,8 @@ locally._
   team has left.
 * **A learned FPL model** — gradient-boosted trees on seven seasons of public
   data, judged by a walk-forward backtest and graded live every gameweek next to
-  the structural model and FPL's own estimate (below).
+  the structural model and FPL's own estimate (below). It counts for half of
+  every FPL projection.
 
 ## Architecture
 
@@ -158,8 +159,11 @@ One finding worth the detour: the dataset's same-week FPL xP is snapshotted
 week — so benchmarking against it (or feeding it to the model) leaks the answer.
 The [full report](docs/ml/fpl-backtest.md) has the regression, per-season
 tables, calibration and feature importances. In production the model predicts
-every gameweek; predictions are stored and graded after the games, and the FPL
-overview shows its error next to the structural model's and FPL's.
+the next six gameweeks, each against its own opponent. Every projection on the
+FPL pages is a mix: half this model, the rest the structural model and the
+player's points per gameweek so far. Predictions are stored and graded after the
+games, and the FPL overview shows the error of the mix, of both models and of
+FPL's own estimate.
 
 ## Running it
 
