@@ -18,7 +18,8 @@ export default function LoginPage() {
     const { error: err, response } = await fetchClient.POST("/api/auth", { body: { password } });
     setBusy(false);
     if (response.ok) {
-      await qc.invalidateQueries();
+      // drop the cached "signed out" answer, or Layout sends you straight back here
+      qc.clear();
       const next = params.get("next");
       navigate(next && next.startsWith("/") ? next : "/", { replace: true });
     } else {

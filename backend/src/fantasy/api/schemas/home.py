@@ -46,6 +46,7 @@ class UclHome(Schema):
 class Claim(Schema):
     name: str
     gain: int
+    drop: str | None = None  # who to let go for him
 
 
 class FplLiveHome(Schema):
@@ -74,6 +75,7 @@ class NflLiveHome(Schema):
 
 class NflHome(Schema):
     active: bool
+    season_over: bool
     week: int | None
     my_proj: int
     opp_name: str | None

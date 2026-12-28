@@ -780,6 +780,17 @@
       },
       "Claim": {
         "properties": {
+          "drop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop"
+          },
           "gain": {
             "title": "Gain",
             "type": "integer"
@@ -791,7 +802,8 @@
         },
         "required": [
           "name",
-          "gain"
+          "gain",
+          "drop"
         ],
         "title": "Claim",
         "type": "object"
@@ -2103,6 +2115,16 @@
             "title": "Providerrank",
             "type": "integer"
           },
+          "returnAssumed": {
+            "default": false,
+            "title": "Returnassumed",
+            "type": "boolean"
+          },
+          "returnNote": {
+            "default": "",
+            "title": "Returnnote",
+            "type": "string"
+          },
           "ros": {
             "title": "Ros",
             "type": "number"
@@ -2203,6 +2225,8 @@
           "ppg",
           "totalPoints",
           "gws",
+          "returnNote",
+          "returnAssumed",
           "ml",
           "oppTag"
         ],
@@ -5789,6 +5813,10 @@
             ],
             "title": "Oppproj"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "topClaim": {
             "anyOf": [
               {
@@ -5824,6 +5852,7 @@
         },
         "required": [
           "active",
+          "seasonOver",
           "week",
           "myProj",
           "oppName",
@@ -6056,6 +6085,10 @@
             "title": "Roster",
             "type": "array"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "week": {
             "title": "Week",
             "type": "integer"
@@ -6074,6 +6107,7 @@
         },
         "required": [
           "week",
+          "seasonOver",
           "hasRoster",
           "myProj",
           "oppName",
@@ -10982,6 +11016,59 @@
         "summary": "Evaluate Trade",
         "tags": [
           "fpl"
+        ]
+      }
+    },
+    "/api/freshness": {
+      "get": {
+        "operationId": "home_freshness",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Freshness"
+                  },
+                  "title": "Response Home Freshness",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Freshness",
+        "tags": [
+          "home"
         ]
       }
     },

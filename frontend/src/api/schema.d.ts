@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Freshness */
+        get: operations["home_freshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1035,6 +1052,8 @@ export interface components {
         };
         /** Claim */
         Claim: {
+            /** Drop */
+            drop: string | null;
             /** Gain */
             gain: number;
             /** Name */
@@ -1470,6 +1489,16 @@ export interface components {
             proj: number;
             /** Providerrank */
             providerRank: number;
+            /**
+             * Returnassumed
+             * @default false
+             */
+            returnAssumed: boolean;
+            /**
+             * Returnnote
+             * @default
+             */
+            returnNote: string;
             /** Ros */
             ros: number;
             /** Rosppg */
@@ -2810,6 +2839,8 @@ export interface components {
             oppName: string | null;
             /** Oppproj */
             oppProj: number | null;
+            /** Seasonover */
+            seasonOver: boolean;
             topClaim: components["schemas"]["Claim"] | null;
             /** Week */
             week: number | null;
@@ -2892,6 +2923,8 @@ export interface components {
             oppProj: number | null;
             /** Roster */
             roster: components["schemas"]["RosterRow"][];
+            /** Seasonover */
+            seasonOver: boolean;
             /** Week */
             week: number;
             /** Winpct */
@@ -4627,6 +4660,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplTradeEvaluation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_freshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freshness"][];
                 };
             };
             /** @description Validation Error */

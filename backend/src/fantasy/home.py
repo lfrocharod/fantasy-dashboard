@@ -99,15 +99,9 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     xi = FA.best_xi(squad) if len(squad) >= 11 else None
     injured = sum(1 for p in squad if p.unavailable)
     mine = {p.ext_id for p in squad}
-    free = sorted(
-        (p for p in b.players if p.available and p.ext_id not in mine and not p.unavailable),
-        key=lambda p: -FA.value_for(p, "medium"),
-    )
-    worst = min((FA.value_for(p, "medium") for p in xi.xi), default=0.0) if xi else 0.0
-    top = free[0] if free else None
-    claim = None
-    if top and FA.value_for(top, "medium") - worst > 4:
-        claim = S.Claim(name=top.name, gain=js_round(FA.value_for(top, "medium") - worst))
+    free = [p for p in b.players if p.available and p.ext_id not in mine]
+    move = FA.best_pickup(squad, free) if xi else None
+    claim = S.Claim(name=move.in_.name, gain=js_round(move.gain), drop=move.out.name) if move else None
     live_doc = session.scalar(select(M.Document.payload).where(M.Document.key == "fpl.live"))
     lv = (fpl_views.live_view(live_doc, b, fpl_views.gw_projections(session, int(live_doc.get("gw") or 0)))
           if live_doc else None)
@@ -132,7 +126,8 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     if claim:
         alerts.append(S.Alert(
             league="FPL", tone="accent", href="/fpl",
-            text=f"Waiver upgrade available: {claim.name} projects +{claim.gain} over your weakest starter.",
+            text=f"Waiver upgrade: add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+            f"for your best XI over the next {len(b.gws)} gameweeks.",
         ))
     return out
 
@@ -166,19 +161,23 @@ def _nfl(session: Session, alerts: list[S.Alert]) -> S.NflHome:
     opp_proj = js_round(opp_lineup.total) if opp_lineup else None
     win_pct = nfl_views._win_pct(my_proj, opp_proj, score, roster, opp)
     mine = {p.ext_id for p in roster}
-    free = sorted(
-        (p for p in lg.players if p.available and p.ext_id not in mine and p.injury not in OUT_STATUS),
-        key=lambda p: -(p.vor * NA.opp_factor(p)),
-    )
-    worst = min((NA.adj_ros(s.player) for s in lineup.starters if s.player), default=0.0) if lineup else 0.0
-    claim = None
-    if free and NA.adj_ros(free[0]) - worst > 12:
-        claim = S.Claim(name=free[0].name, gain=js_round(NA.adj_ros(free[0]) - worst))
+    free = [p for p in lg.players if p.available and p.ext_id not in mine]
+    move = NA.best_pickup(roster, free, lg.slots, lg.weeks_left) if roster else None
+    claim = S.Claim(name=move.add.name, gain=js_round(move.gain), drop=move.drop.name) if move else None
     out = S.NflHome(
-        active=bool(roster), week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
+        active=bool(roster), season_over=lg.season_over,
+        week=lg.week if roster or lg.matchups else None, my_proj=my_proj,
         opp_name=opp.name if opp else None, opp_proj=opp_proj, win_pct=win_pct,
         lineup_issues=issues, top_claim=claim, live=live,
     )
+    if lg.season_over:
+        return out  # nothing left to act on
+    if claim:
+        alerts.append(S.Alert(
+            league="NFL", tone="accent", href="/nfl/players",
+            text=f"Waiver upgrade: add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+            "for your best lineup over the rest of the season.",
+        ))
     if out.active and issues:
         alerts.append(S.Alert(
             league="NFL", tone="bad", href="/nfl",
@@ -264,6 +263,11 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
                 text=f"{tag} data is {hours}h old — the home runner may be off or a login expired.",
             ))
     return out
+
+
+def data_age(session: Session) -> list[S.Freshness]:
+    """When each league's data last landed, for that league's own pages."""
+    return _freshness(session, [], dict.fromkeys(("UCL", "FPL", "NFL", "NBA"), True))
 
 
 def summary(session: Session) -> S.HomeSummary:

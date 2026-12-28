@@ -383,7 +383,7 @@ def seed_nfl(db: DB, rng: random.Random) -> None:
         injury = rng.choices(["ACTIVE", "QUESTIONABLE", "DOUBTFUL", "OUT", "IR"], [90, 6, 1, 2, 1])[0]
         week_proj = 0.0 if m0["opp"] in ("BYE", "") else round(
             rate * (1 + (3 - m0["fdr"]) * 0.05) * rng.uniform(0.92, 1.08), 1)
-        games_left = sum(1 for w in range(week, REG_WEEKS + 1) if w != bye)
+        games_left = sum(1 for w in range(week, PLAYOFF_WEEKS[-1] + 1) if w != bye)
         ros = round(rate * games_left * rng.uniform(0.95, 1.05), 1)
         snap_pct = 0.0 if pos in ("QB", "K", "DST") else round(
             min(0.98, 0.3 + 0.9 * p["wopr"] + 0.02 * p["touches"]), 2)

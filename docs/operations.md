@@ -33,6 +33,10 @@ journalctl --user -u 'fantasy-sync@*' -f          # follow the logs
 systemctl --user start fantasy-sync@fast          # run one now
 ```
 
+**Retries**: a run first waits up to 10 minutes for the database to be reachable,
+because a laptop that has just woken is often not online yet. A league that fails
+gets one more try a minute later.
+
 **Failures** push a phone notification when `NTFY_TOPIC` is set in
 `~/.config/fantasy-dashboard/env` (subscribe to the topic in the ntfy app). The
 home page also flags any league whose data is going stale.

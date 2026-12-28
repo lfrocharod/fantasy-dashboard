@@ -6,6 +6,7 @@ in git history); inputs come from tests/parity/generate_inputs.py."""
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,8 +26,12 @@ GOLD = json.loads((HERE / "goldens.json").read_text())["fpl"]
 def typescript_rules(monkeypatch: pytest.MonkeyPatch) -> None:
     """The goldens prove the port is faithful, so they run under the rule the
     TypeScript had: at least three midfielders. The app has since followed FPL
-    Draft's real minimum of two (see test_fpl_draft.py)."""
+    Draft's real minimum of two (see test_fpl_draft.py). It also took any
+    return date from October to January for a long lay-off; the app now reads
+    the date (see test_fpl_availability.py)."""
     monkeypatch.setitem(A.XI_MIN, "MID", 3)
+    monkeypatch.setattr(A, "LONG_TERM_NEWS", re.compile(
+        A.LONG_TERM_NEWS.pattern + r"|expected back .*(oct|nov|dec|jan)", re.I))
 
 
 H = ("short", "medium", "season")

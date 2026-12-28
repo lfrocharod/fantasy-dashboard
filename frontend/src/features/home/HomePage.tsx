@@ -92,7 +92,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
               : ["Best XI proj", String(fpl.xiProj)],
             ["League rank", fpl.rank ? `#${fpl.rank}` : "–"],
             ["Injured in squad", fpl.injured ? String(fpl.injured) : "none"],
-            ["Top waiver", fpl.topClaim ? `${fpl.topClaim.name} (+${fpl.topClaim.gain})` : "—"],
+            ["Top waiver", claimText(fpl.topClaim)],
           ]}
         />
         <LeagueCard
@@ -100,7 +100,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           title="NFL"
           active={nfl.active}
           rows={[
-            ["Week", nfl.week ? String(nfl.week) : "–"],
+            ["Week", nfl.active && nfl.seasonOver ? "season over" : nfl.week ? String(nfl.week) : "–"],
             nfl.live
               ? [
                   nfl.live.final ? "Final" : "Live",
@@ -109,7 +109,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
               : ["This week", nfl.oppName ? `${nfl.myProj} vs ${nfl.oppName} ${nfl.oppProj ?? ""}` : String(nfl.myProj)],
             ["Win prob", nfl.winPct != null ? `${nfl.winPct}%` : "–"],
             ["Lineup issues", nfl.lineupIssues ? String(nfl.lineupIssues) : "none"],
-            ["Top waiver", nfl.topClaim ? `${nfl.topClaim.name} (+${nfl.topClaim.gain})` : "—"],
+            ["Top waiver", claimText(nfl.topClaim)],
           ]}
         />
         <LeagueCard
@@ -159,6 +159,8 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
     </>
   );
 }
+
+const claimText = (c: Api["Claim"] | null) => (c ? `${c.name} for ${c.drop} (+${c.gain})` : "none worth it");
 
 function LeagueCard({
   to,
