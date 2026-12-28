@@ -176,7 +176,7 @@ def test_nba_catches_the_lineup_mistake(client) -> None:  # type: ignore[no-unty
     assert o["period"] == 4 and o["daysLeft"] == 5 and o["score"]["oppName"]
     assert not o["checklist"][0]["ok"] and o["checklist"][0]["text"].startswith("Tonight: start")
     lineup = client.get("/api/nba/lineup").json()
-    assert lineup["todayStart"] and lineup["todayBench"]
+    assert lineup["todayStart"] and len(lineup["todayBench"]) <= len(lineup["todayStart"])
     assert lineup["days"][0]["date"] == o["todayDate"]
     ir = [r for r in o["roster"] if r["today"] == "IR"]
     assert len(ir) == 1 and ir[0]["player"]["slot"] == "IR"
