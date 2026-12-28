@@ -2820,6 +2820,8 @@ export interface components {
             oppName: string | null;
             /** Oppproj */
             oppProj: number | null;
+            /** Seasonover */
+            seasonOver: boolean;
             topClaim: components["schemas"]["Claim"] | null;
             /** Week */
             week: number | null;
@@ -2902,6 +2904,8 @@ export interface components {
             oppProj: number | null;
             /** Roster */
             roster: components["schemas"]["RosterRow"][];
+            /** Seasonover */
+            seasonOver: boolean;
             /** Week */
             week: number;
             /** Winpct */

@@ -71,6 +71,7 @@ class RosterRow(Schema):
 
 class NflOverview(Schema):
     week: int
+    season_over: bool
     has_roster: bool
     my_proj: float
     opp_name: str | None

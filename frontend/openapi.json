@@ -5801,6 +5801,10 @@
             ],
             "title": "Oppproj"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "topClaim": {
             "anyOf": [
               {
@@ -5836,6 +5840,7 @@
         },
         "required": [
           "active",
+          "seasonOver",
           "week",
           "myProj",
           "oppName",
@@ -6068,6 +6073,10 @@
             "title": "Roster",
             "type": "array"
           },
+          "seasonOver": {
+            "title": "Seasonover",
+            "type": "boolean"
+          },
           "week": {
             "title": "Week",
             "type": "integer"
@@ -6086,6 +6095,7 @@
         },
         "required": [
           "week",
+          "seasonOver",
           "hasRoster",
           "myProj",
           "oppName",
