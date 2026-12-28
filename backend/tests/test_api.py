@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -117,6 +118,27 @@ def test_pages_need_a_session(client) -> None:  # type: ignore[no-untyped-def]
     assert client.get("/api/home").status_code == 200
     client.delete("/api/auth")
     assert client.get("/api/home").status_code == 401
+
+
+def test_a_visit_renews_the_session(client) -> None:  # type: ignore[no-untyped-def]
+    from fantasy.api import security
+
+    day = 86_400
+
+    def visit(age_days: float):  # type: ignore[no-untyped-def]
+        client.cookies.clear()
+        client.cookies.set(security.SESSION_COOKIE, security.create_session_token(time.time() - age_days * day))
+        return client.get("/api/session")
+
+    late = visit(29)
+    assert late.json()["authenticated"] is True
+    assert f"Max-Age={30 * day}" in late.headers["set-cookie"] and "HttpOnly" in late.headers["set-cookie"]
+    fresh = late.cookies[security.SESSION_COOKIE]
+    age = security.session_age(fresh)
+    assert age is not None and age < 60
+    assert "set-cookie" not in visit(0.5).headers  # once a day is enough
+    gone = visit(31)
+    assert gone.json()["authenticated"] is False and "set-cookie" not in gone.headers
 
 
 def test_login_is_throttled(client, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
