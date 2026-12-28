@@ -185,6 +185,20 @@ def test_nba_catches_the_lineup_mistake(client) -> None:  # type: ignore[no-unty
     assert (m["perDay"], m["gameDays"], m["limit"], m["used"], m["left"]) == (True, 7, 7, 2, 5)
 
 
+def test_nba_pickup_plan_adds_points_and_home_agrees(client) -> None:  # type: ignore[no-untyped-def]
+    _login(client)
+    o = client.get("/api/nba/overview").json()
+    plan, moves = o["plan"], o["moves"]
+    assert plan and 0 < len(plan["moves"]) <= (moves["left"] if moves["left"] is not None else 99)
+    assert plan["after"] - plan["before"] == pytest.approx(sum(m["gain"] for m in plan["moves"]), abs=0.5)
+    assert plan["winPct"] >= o["score"]["winPct"]
+    assert [m["date"] for m in plan["moves"]] == sorted(m["date"] for m in plan["moves"])
+    first = plan["moves"][0]
+    assert any(first["add"]["name"] in c["text"] for c in o["checklist"])
+    pickup = client.get("/api/home").json()["nba"]["pickup"]
+    assert (pickup and pickup["name"]) == (first["add"]["name"] if first["date"] == o["todayDate"] else None)
+
+
 def test_nba_trade_two_for_one_frees_a_spot(client) -> None:  # type: ignore[no-untyped-def]
     _login(client)
     lab = client.get("/api/nba/trade").json()

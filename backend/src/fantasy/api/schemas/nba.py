@@ -87,6 +87,21 @@ class NbaStream(Schema):
     ros_delta: float
 
 
+class NbaPickup(Schema):
+    date: str  # make it this day, before his team's game
+    add: NbaPlayer
+    drop: NbaPlayer
+    starts: list[str]  # the weekdays he'd be in your lineup
+    gain: float  # matchup points on top of the pickups chosen before it
+
+
+class NbaPickupPlan(Schema):
+    moves: list[NbaPickup]
+    before: float  # points your roster is projected for over the days left
+    after: float
+    win_pct: int | None  # with the plan
+
+
 class NbaMoves(Schema):
     limit: int | None  # pickups allowed this matchup (None = unlimited)
     per_day: bool  # the league's limit is per NBA game day, so the cap varies
@@ -110,6 +125,7 @@ class NbaOverview(Schema):
     checklist: list[CheckItem]
     roster: list[NbaRosterRow]
     streams: list[NbaStream]
+    plan: NbaPickupPlan | None
     moves: NbaMoves
     warnings: list[str]
 

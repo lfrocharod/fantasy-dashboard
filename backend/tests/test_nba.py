@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -295,6 +296,48 @@ def test_streams_fill_empty_days_and_respect_position_limits() -> None:
     capped = A.streams(roster, [fa[1]], days, games, ["PG", "SG", "C"],
                        lambda p: 0.0, limits={"C": 0})
     assert capped == []  # can't take a centre past the limit
+
+
+def week(*days: int) -> dict[int, tuple[int, bool]]:
+    return {d: (99, True) for d in days}
+
+
+def test_a_pickup_plan_uses_one_spot_twice() -> None:
+    games = {1: week(1, 3, 5, 7), 2: week(1, 3), 3: week(4, 6), 4: week(2)}
+    roster = [player("1", 30, ["PG"], team=1), player("2", 10, ["SG"], team=4)]
+    early, late = player("8", 20, ["SG"], team=2), player("9", 22, ["SG"], team=3)
+    days = list(range(1, 8))
+
+    def plan(n: int, **kw: Any) -> tuple[list[tuple[int, str, str]], float]:
+        picks, after = A.pickup_plan(roster, [early, late], days, games, ["PG", "SG"], lambda p: 0.0, n, **kw)
+        return [(p.day, p.add.ext_id, p.drop.ext_id) for p in picks], after.total
+
+    before = A.plan_days(roster, days, games, ["PG", "SG"]).total
+    picks, points = plan(7)
+    # player 2's only game is on day 2: both free agents play in his spot, one after the other
+    assert picks[-1][1:] == ("9", "8") and picks[0][1:] == ("8", "2") and picks[-1][0] == 4
+    assert points > before + 60
+    one, less = plan(1)
+    assert len(one) == 1 and before < less < points
+    assert plan(0) == ([], before)
+    # his game has begun: he can't be dropped until tomorrow
+    assert all(day > 1 for day, _, drop in plan(7, locked={"2"})[0] if drop == "2")
+
+
+def test_a_pickup_plan_keeps_players_worth_more_later() -> None:
+    games = {1: week(1), 2: week(1, 3, 5, 7)}
+    days = list(range(1, 8))
+    roster, free = [player("1", 30, ["PG"], team=1)], [player("9", 20, ["PG"], team=2)]
+    later = {"1": 920.0, "9": 850.0}
+
+    def moves(worth: dict[str, float]) -> int:
+        return len(A.pickup_plan(roster, free, days, games, ["PG"], lambda p: worth[p.ext_id], 7)[0])
+
+    assert moves(later) == 0  # 60 points better this week, 70 worse after it
+    assert moves({**later, "1": 860.0}) == 1
+    full = [*roster, player("2", 5, ["C"], pos="C")]
+    big = [player("8", 40, ["C"], team=2, pos="C")]
+    assert A.pickup_plan(full, big, days, games, ["PG", "C"], lambda p: 0.0, 7, {"C": 0})[0] == []
 
 
 def test_trade_moves_and_verdict() -> None:

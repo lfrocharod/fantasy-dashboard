@@ -98,7 +98,7 @@ class NbaHome(Schema):
     win_pct: int | None
     live: NflLiveHome | None
     tonight: int  # lineup changes to make for the next game day
-    top_stream: Claim | None
+    pickup: Claim | None  # the first of the matchup's pickup plan, if it's for today
 
 
 class Freshness(Schema):

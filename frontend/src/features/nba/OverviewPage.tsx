@@ -4,6 +4,7 @@ import { DraftSetup } from "@/features/draft/DraftSetup";
 import { fmt, signed } from "@/shared/format";
 import { Checklist, EmptyState, Legend, QueryView, StatCard, SubHeading } from "@/shared/ui";
 import { ESPN_SETUP_HINT, Who, dayLabel } from "./common";
+import { PickupPlan } from "./PickupPlan";
 import { Streams } from "./Streams";
 
 export default function NbaOverviewPage() {
@@ -60,6 +61,8 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
             </section>
           )}
 
+          {o.plan && <PickupPlan plan={o.plan} winPct={s?.winPct ?? null} />}
+
           <section className="space-y-2">
             <SubHeading>Your roster</SubHeading>
             <div className="card table-wrap">
@@ -102,7 +105,7 @@ function Overview({ o }: { o: Api["NbaOverview"] }) {
             </div>
           </section>
 
-          {o.streams.length > 0 && <Streams streams={o.streams} />}
+          {!o.plan && o.streams.length > 0 && <Streams streams={o.streams} />}
 
           <p className="text-xs text-[var(--muted)]">
             Pickups:{" "}

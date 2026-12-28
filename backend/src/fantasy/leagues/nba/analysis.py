@@ -12,7 +12,7 @@ first and keep each one an augmenting path can still seat.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -287,6 +287,127 @@ def streams(
             out.append(best)
     out.sort(key=lambda s: (-s.gain, s.add.ext_id))
     return out
+
+
+# a pickup that adds less isn't worth one of the few you have
+MIN_PICKUP_GAIN = 8.0
+
+
+@dataclass(slots=True)
+class Pickup:
+    day: int  # he's on your team from this day on
+    add: NbaPlayer
+    drop: NbaPlayer
+    gain: float  # matchup points on top of the pickups chosen before it
+
+
+def pickup_plan(
+    roster: Sequence[NbaPlayer], free_agents: Sequence[NbaPlayer], days: Sequence[int],
+    games: Games, slots: Sequence[str], ros: Callable[[NbaPlayer], float], n_moves: int,
+    limits: Mapping[str, int] | None = None, first_slots: Sequence[str] | None = None,
+    locked: Container[str] = (), n_adds: int = 30, n_drops: int = 5,
+) -> tuple[list[Pickup], WeekPlan]:
+    """All pickups of a matchup, each on the day it pays most, and the lineups
+    they lead to. `streams` tries one swap, made now. Here one spot can go
+    through several hands, each player leaving once his games are over. The
+    best next pickup joins the plan until `n_moves` are used or it adds too
+    little.
+
+    What a pickup costs after this matchup counts against it: the points for
+    the rest of the season that the spot's first player has over its last one.
+    They count in full down to what free agents always offer, and a tenth
+    below that, since you can get those back any day."""
+    free = [p for p in free_agents
+            if p.status != "WAIVERS" and p.play_prob > 0 and games_in(p, days, games) > 0]
+    worth = {p.ext_id: ros(p) for p in (*roster, *free)}
+    usual = sorted((worth[p.ext_id] for p in free), reverse=True)[:5]
+    level = sum(usual) / len(usual) if usual else 0.0
+    spare = {p.ext_id for p in sorted((p for p in roster if p.droppable and p.slot != "IR"),
+                                      key=lambda p: (keep_value(p), p.ext_id))[:n_drops]}
+    taken: set[str] = set()
+    first_in: dict[str, str] = {}  # who had the spot of each player picked up
+    kept: dict[tuple[int, frozenset[str]], float] = {}
+    out: list[Pickup] = []
+
+    def team_on(d: int, plan: Iterable[Pickup]) -> list[NbaPlayer]:
+        team = {p.ext_id: p for p in roster}
+        for p in sorted(plan, key=lambda p: p.day):
+            if p.day <= d:
+                del team[p.drop.ext_id]
+                team[p.add.ext_id] = p.add
+        return list(team.values())
+
+    def points(d: int, team: Sequence[NbaPlayer]) -> float:
+        key = d, frozenset(p.ext_id for p in team if p.slot != "IR" and plays(p, d, games))
+        if key not in kept:
+            kept[key] = plan_days(team, [d], games, slots, days[0], first_slots).total
+        return kept[key]
+
+    def allowed(team: Sequence[NbaPlayer], pos: str) -> bool:
+        cap = (limits or {}).get(pos)
+        return cap is None or sum(p.pos == pos for p in team) <= cap
+
+    def cost(first: str, last: str) -> float:
+        above = max(0.0, worth[first] - max(level, worth[last]))
+        return above + 0.1 * max(0.0, min(level, worth[first]) - worth[last])
+
+    def best_pickup() -> tuple[float, Pickup] | None:
+        best: tuple[float, Pickup] | None = None
+        teams = {d: team_on(d, out) for d in days}
+        for day in days:
+            for drop in teams[day]:
+                if drop.ext_id not in spare or (day == days[0] and drop.ext_id in locked):
+                    continue
+                # his days, up to a pickup planned for his spot later
+                his = [d for d in days if d >= day and drop in teams[d]]
+                others = {d: [p for p in teams[d] if p is not drop] for d in his}
+                now = sum(points(d, teams[d]) for d in his)
+                first = first_in.get(drop.ext_id, drop.ext_id)
+                adds = sorted((p for p in free if p.ext_id not in taken and games_in(p, his, games) > 0),
+                              key=lambda p: (-p.fppg * games_in(p, his, games), p.ext_id))[:n_adds]
+                for a in adds:
+                    if not all(allowed([*others[d], a], a.pos) for d in his):
+                        continue
+                    gain = net = sum(points(d, [*others[d], a]) for d in his) - now
+                    if his[-1] == days[-1]:  # he'd be the one to keep the spot
+                        net += cost(first, drop.ext_id) - cost(first, a.ext_id)
+                    if best is None or net > best[0]:
+                        best = net, Pickup(day, a, drop, gain)
+        return best
+
+    def move(p: Pickup) -> None:
+        """To the day it pays most, now that others share its spot."""
+        lo = max((q.day for q in out if q.add is p.drop), default=days[0] - 1)
+        hi = min((q.day for q in out if q.drop is p.add), default=days[-1] + 1)
+        start = p.day, sum(points(d, team_on(d, out)) for d in days)
+        best = start
+        for day in days:
+            if not lo < day < hi or (day == days[0] and p.drop.ext_id in locked):
+                continue
+            p.day = day
+            teams = [team_on(d, out) for d in days]
+            total = sum(points(d, t) for d, t in zip(days, teams, strict=True))
+            if total > best[1] + 1e-9 and all(allowed(t, p.add.pos) for t in teams):
+                best = day, total
+        p.day = best[0]
+        p.gain += best[1] - start[1]
+
+    while len(out) < n_moves:
+        best = best_pickup()
+        if best is None or best[0] < MIN_PICKUP_GAIN:
+            break
+        new = best[1]
+        for p in out:
+            if p.drop is new.drop:  # planned for later: by then the new player has the spot
+                p.drop = new.add
+        out.append(new)
+        taken.add(new.add.ext_id)
+        spare.add(new.add.ext_id)
+        first_in[new.add.ext_id] = first_in.get(new.drop.ext_id, new.drop.ext_id)
+        for p in out:
+            move(p)
+    out.sort(key=lambda p: p.day)
+    return out, WeekPlan([plan_days(team_on(d, out), [d], games, slots, days[0], first_slots).days[0] for d in days])
 
 
 # ---- trades -------------------------------------------------------------------------------
