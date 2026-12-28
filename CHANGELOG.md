@@ -15,6 +15,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   serve several players in turn.
 - **FPL:** the learned model is trained and used on GitHub once a day, so FPL no
   longer needs the home machine.
+- One phone message a day, only when there's something to do: FPL and Champions
+  League deadlines, NBA pickups and lineups. An NBA starter ruled out later in
+  the day is told once.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.
