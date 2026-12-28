@@ -768,10 +768,14 @@ def _private_live(db, client: UefaClient, guid, matchday, league_id, league_code
                 entries, problem = _league_table(client, league_id, matchday)
         if entries:
             _log(f"mini-league: {len(entries)} entries")
+            saved = {e.entry_id: e.squad for e in db.load_league_standings(league_id, matchday)}
+            for e in entries:
+                e.squad = saved.get(e.entry_id) or []
             _enrich_rival_squads(client, entries, matchday, my_guid=guid, mine=picks, notes=notes)
             db.upsert_league_standings(league_id, entries)
             if settled_md:
                 db.update_league_points(league_id, settled_md, entries)
+                _fill_last_squads(db, client, league_id, settled_md, my_guid=guid, notes=notes)
         elif problem:
             notes.append(f"mini-league table: {problem}")
             _log(notes[-1])
@@ -810,6 +814,11 @@ def _league_table(client: UefaClient, league_id: str, matchday: int) -> tuple[li
     return fetch.parse_league_standings(rows, matchday), ""
 
 
+# UEFA shows nobody's team until the matchday's deadline: this many empty answers
+# with no team among them, and the rest aren't asked for
+HIDDEN_AFTER = 3
+
+
 def _rival_squad(picks) -> list[dict]:
     """A rival's squad as stored: starter / captain / bench order, so the
     projection uses their actual XI and captain, plus UEFA's own points per
@@ -829,35 +838,55 @@ def _team_key(picks) -> tuple[frozenset[int], int | None]:
 
 def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, mine, notes) -> None:
     """Pull each mini-league rival's saved squad so the rival-tracking page can
-    project their score. Best-effort per entry: when a request fails, the squad
-    from an earlier sync stays. `mine` is our own squad: a rival never gets a
-    copy of it, which is what UEFA sends when it ignores whose team was asked for."""
+    project their score. Best-effort per entry: when a request fails or finds no
+    team, the squad from an earlier sync stays. `mine` is our own squad: a rival
+    never gets a copy of it, which is what UEFA sends when it ignores whose team
+    was asked for."""
     from fantasy.leagues.ucl.model.live import one_squad_for_all
 
-    ok = copies = 0
+    ok = copies = hidden = 0
     own = _team_key(mine) if mine else None
     rivals = [e for e in entries if e.entry_id and e.entry_id != my_guid]
     if one_squad_for_all(e.squad for e in rivals):
         for e in rivals:
             e.squad = []
     for e in rivals:
+        if hidden == HIDDEN_AFTER and not ok:
+            break
         try:
             picks, _bank = fetch.parse_my_team(
                 client.get_rival_team(my_guid, e.entry_id, matchday), matchday)
         except (UefaAuthError, KeyError, ValueError) as ex:
             _log(f"  a rival's squad failed: {reason(ex)}")
             continue
-        if picks and _team_key(picks) == own:
+        if not picks:
+            hidden += 1
+        elif _team_key(picks) == own:
             copies += 1
             e.squad = []
-            continue
-        e.squad = _rival_squad(picks)
-        if e.squad:
+        else:
+            e.squad = _rival_squad(picks)
             ok += 1
-    _log(f"  rival squads: {ok}/{max(0, len(entries) - 1)} fetched"
+    if hidden and not ok:
+        _log(f"  rival squads: UEFA isn't showing matchday {matchday} teams yet")
+        return
+    _log(f"  rival squads: {ok}/{len(rivals)} fetched"
          + (f", {copies} refused as copies of ours" if copies else ""))
-    if ok == 0 and len(entries) > 1:
-        notes.append("rival squads unavailable (pre-MD1 or endpoint blocked)")
+    if rivals and not ok:
+        notes.append("rival squads unavailable: UEFA gave none of them")
+
+
+def _fill_last_squads(db, client: UefaClient, league_id, matchday, *, my_guid, notes) -> None:
+    """Rivals' squads for the last matchday played, when we don't have them: the
+    rival-tracking page works from those until UEFA shows the new ones."""
+    from fantasy.leagues.ucl.model.live import one_squad_for_all
+
+    rows = db.load_league_standings(league_id, matchday)
+    squads = [e.squad for e in rows if e.entry_id != my_guid and e.squad]
+    if not rows or (squads and not one_squad_for_all(squads)):
+        return
+    _enrich_rival_squads(client, rows, matchday, my_guid=my_guid, mine=db.load_my_squad(matchday), notes=notes)
+    db.upsert_league_standings(league_id, rows)
 
 
 def _sources(db, env: Env, players, teams, dry):
