@@ -107,7 +107,7 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
             rows={4}
             value={modelParams}
             onChange={(e) => setModelParams(e.target.value)}
-            placeholder='{"form_weight": 0.3, "horizon": 2}'
+            placeholder='{"home_adv": 1.12, "horizon": 2}'
           />
         </Field>
         <div className="flex items-center gap-3">

@@ -179,24 +179,6 @@ def parse_players(feed: Any, played: Mapping[int, int] | None = None) -> tuple[l
         net = t_in - t_out
         momentum = round(math.tanh(net / 8000.0), 3)
         pos = _SKILL_TO_POS.get(_i(_pick(r, "skill")), "MID")
-        # `uefa_form` carries a reference *points-per-90*. UEFA's `avgPlayerPts`
-        # is points-per-*appearance* off a tiny (often pre-season) sample, so it
-        # runs hot — shrink every estimate toward the price-based prior and cap
-        # it, or cheap defenders with one good cameo dominate the projections.
-        cur_avg = _f(_pick(r, "avgPlayerPts", "pForm"))
-        prior = _price_prior(price, pos)
-        if last_mins >= 360 and last_pts > 0:
-            raw = last_pts / (last_mins / 90.0)
-            ppg = 0.70 * raw + 0.30 * prior
-        elif last_mins >= 90 and last_pts > 0:
-            raw = last_pts / (last_mins / 90.0)
-            ppg = 0.45 * raw + 0.55 * prior
-        elif cur_avg > 0:
-            ppg = 0.35 * cur_avg + 0.65 * prior
-        else:
-            ppg = prior
-        ppg = min(ppg, prior * 1.8 + 1.0)
-
         # Penalty-taker signal from last season: missing a penalty is near-proof
         # you were on them; scored pens (`pS`) too where the feed carries it.
         pens_missed = _f(_pick(r, "pM", "penaltyMiss"))
@@ -221,7 +203,7 @@ def parse_players(feed: Any, played: Mapping[int, int] | None = None) -> tuple[l
                 position=pos,
                 price=price,
                 uefa_total_points=last_pts,
-                uefa_form=round(ppg, 2),
+                uefa_form=_f(_pick(r, "avgPlayerPts", "pForm")),  # points per match, for display
                 selected_pct=_f(_pick(r, "selPer", "selectedBy")),
                 price_momentum=momentum,
                 status_code=status_code,
@@ -292,15 +274,6 @@ def _mark_penalty_takers(players: list[Player], pen_signal: dict[int, tuple[floa
             top.set_piece = "PK"
             if len(ranked) > 1 and pen_signal.get(ranked[1].uefa_player_id, (0.0, 0))[0] > 0:
                 ranked[1].set_piece = "PK2"
-
-
-def _price_prior(price: float, pos: Position) -> float:
-    """Rough expected UCL-fantasy points per 90 for a player with no recent
-    sample, from their price (€4m floor, €13m ceiling)."""
-    base = max(0.0, price - 4.0)
-    slope = {"GK": 0.35, "DEF": 0.45, "MID": 0.60, "FWD": 0.65}[pos]
-    floor = {"GK": 2.6, "DEF": 2.4, "MID": 2.2, "FWD": 2.0}[pos]
-    return floor + base * slope
 
 
 @dataclass(slots=True)

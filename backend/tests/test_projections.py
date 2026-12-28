@@ -1,6 +1,16 @@
+from dataclasses import replace
+
+import pytest
+
 from fantasy.leagues.ucl.model.params import ModelParams
-from fantasy.leagues.ucl.model.projections import compose_start, fitness, project_player
-from fantasy.leagues.ucl.types import Player, PlayerStat, Team
+from fantasy.leagues.ucl.model.projections import (
+    _percentile,
+    compose_start,
+    fitness,
+    project_player,
+)
+from fantasy.leagues.ucl.model.team_strength import goals_a_match
+from fantasy.leagues.ucl.types import Fixture, Player, PlayerStat, Team
 
 PARAMS = ModelParams()
 
@@ -57,10 +67,7 @@ def test_a_player_who_is_out_wont_start():
 
 
 def _start(share=0.0, matches=0, stat=None, **status):
-    p = _player("MID")
-    p.minutes_prior, p.club_matches = share, matches
-    for k, v in status.items():
-        setattr(p, k, v)
+    p = replace(_player("MID"), minutes_prior=share, club_matches=matches, **status)
     return compose_start(p, stat, None)[0]
 
 
@@ -96,6 +103,35 @@ def test_defender_gets_clean_sheet_value_vs_weak_opponent():
     weak_def = project_player(_player("DEF"), _stat(npxg90=0.1, xag90=0.1), WEAK, STRONG, False, 5, PARAMS)
     assert strong_def.components["clean_sheet"] > weak_def.components["clean_sheet"]
     assert strong_def.xpts > weak_def.xpts
+
+
+def test_the_price_says_what_an_attacker_scores():
+    def points(pos, **kw):
+        return project_player(replace(_player(pos), **kw), None, STRONG, WEAK, True, 5, PARAMS, start_chance=0.9).xpts
+
+    assert points("FWD", price=11.0) > points("FWD", price=7.0) + 2
+    assert points("DEF", price=6.5) == points("DEF", price=4.5)  # a defender's doesn't
+    # a hot or a cold start to the season is chance: it adds nothing to the price
+    assert points("MID", uefa_form=12.0) == points("MID", uefa_form=0.0)
+
+
+def test_floor_and_ceiling_hold_seven_in_ten_scores():
+    fair = {points: 0.1 for points in range(10)}
+    assert (_percentile(fair, 0.15), _percentile(fair, 0.85)) == pytest.approx((1.0, 8.0))
+    nailed = project_player(_player("FWD"), None, STRONG, WEAK, True, 5, PARAMS, start_chance=0.95)
+    doubt = project_player(_player("FWD"), None, STRONG, WEAK, True, 5, PARAMS, start_chance=0.3)
+    assert doubt.xpts_low == 0 < 1.5 < nailed.xpts_low < nailed.xpts < nailed.xpts_high
+    assert doubt.xpts_high > doubt.xpts
+
+
+def test_goals_a_match_follow_the_season():
+    def result(home, away, status="finished"):
+        return Fixture(uefa_match_id=1, matchday=1, home_team_id=1, away_team_id=2, home_goals=home,
+                       away_goals=away, status=status)
+
+    assert goals_a_match([], 1.65) == 1.65
+    assert goals_a_match([result(None, None, "upcoming")], 1.65) == 1.65
+    assert goals_a_match([result(3, 1)] * 18, 1.6) == pytest.approx(1.8)  # one matchday counts half
 
 
 def test_easier_opponent_raises_attacking_output():

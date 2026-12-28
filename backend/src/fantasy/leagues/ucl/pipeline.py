@@ -249,6 +249,7 @@ def run(args: argparse.Namespace) -> int:
                 db.upsert_teams(list(teams.values()))
 
             # ---- 5. projections — every remaining league-phase matchday -----
+            params.league_avg_goals = team_strength.goals_a_match(fixtures, params.league_avg_goals)
             horizon = max(1, int(params.horizon))
             last_league_md = 8  # UCL league phase; knockouts (9+) projected once seeded
             if getattr(args, "live", False):

@@ -20,7 +20,7 @@ def _chances(confirmed: dict[int, str] | None = None, out: int = 0) -> dict[int,
     players = [Player(uefa_player_id=i, name=f"P{i}", team_id=1, position=pos, price=5.0 + i % 3,  # type: ignore[arg-type]
                       minutes_prior=0.6, status_code=2 if i <= out else 0)
                for i, pos in enumerate(SQUAD, start=1)]
-    built = _build_projections(players, TEAMS, [FIXTURE], {}, 7, ModelParams(sim_n=200), None, confirmed)
+    built = _build_projections(players, TEAMS, [FIXTURE], {}, 7, ModelParams(), None, confirmed)
     return {p.player_id: p.p_start for p in built}
 
 
@@ -56,7 +56,7 @@ def test_a_suspension_covers_the_next_match_only() -> None:
 
     def chance(md: int, status: str) -> float:
         p.status_detail = status
-        return _build_projections([p], TEAMS, fixtures, {}, md, ModelParams(sim_n=200),
+        return _build_projections([p], TEAMS, fixtures, {}, md, ModelParams(),
                                   now=kickoff - timedelta(days=1))[0].p_start
 
     assert chance(7, "suspended") == 0 and chance(8, "suspended") > 0.9
