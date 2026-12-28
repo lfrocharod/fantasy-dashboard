@@ -574,7 +574,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Session Info */
+        /**
+         * Session Info
+         * @description Every visit asks this first, so it is also where the session is renewed:
+         *     it ends 30 days after the last visit, not after the password was typed.
+         */
         get: operations["auth_session_info"];
         put?: never;
         post?: never;

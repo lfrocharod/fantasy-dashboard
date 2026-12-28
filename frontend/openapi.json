@@ -12200,6 +12200,7 @@
     },
     "/api/session": {
       "get": {
+        "description": "Every visit asks this first, so it is also where the session is renewed:\nit ends 30 days after the last visit, not after the password was typed.",
         "operationId": "auth_session_info",
         "responses": {
           "200": {
