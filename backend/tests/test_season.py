@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,6 +16,7 @@ from fantasy import cli, daily, home, scheduled, season
 from fantasy.core import models as M
 from fantasy.core import notify
 from fantasy.core.database import session_factory
+from fantasy.core.db import DB
 from fantasy.core.store import get_document, get_setting, set_setting
 
 pytestmark = pytest.mark.db
@@ -183,7 +185,7 @@ def test_it_asks_once_a_week_and_tells_once(all_over: Session, monkeypatch: pyte
     assert phases == {"ucl": "paused", "fpl": "next", "nfl": "paused", "nba": "paused"}  # not renewed: it waits
 
 
-def test_a_new_season_starts_clean_and_keeps_the_old_one(all_over: Session) -> None:
+def test_a_new_season_starts_clean_and_keeps_the_old_one(all_over: Session, migrated_db: str) -> None:
     db, now = all_over, at(2027, 9, 1)
     for sport in ("nfl", "fpl"):
         db.add(M.ModelPrediction(sport=sport, round=1, ext_id="7", model="shown", predicted=5, actual=6))
@@ -201,6 +203,12 @@ def test_a_new_season_starts_clean_and_keeps_the_old_one(all_over: Session) -> N
     assert season.start(db, "nfl", now=now) == 2027
     count = lambda model: db.scalar(select(func.count()).select_from(model).where(model.sport == "nfl"))  # noqa: E731
     assert [count(m) for m in (M.DraftPlayer, M.ModelPrediction, M.Matchup, M.League)] == [0, 0, 0, 0]
+    raw = DB(migrated_db)  # it has no data yet, and the next sync must not take it for a league nobody uses
+    try:
+        args = argparse.Namespace(min_age=0.5)
+        assert not cli._filled_in(raw, "nfl", args, held=True) and cli._filled_in(raw, "nba", args, held=True)
+    finally:
+        raw.close()
     assert get_setting(db, "draft.nfl.year") == "2027" and get_setting(db, "draft.nfl.league_id") == "12"
     kept = get_document(db, "archive.nfl.2026.model_predictions")
     assert [(r["ext_id"], r["actual"]) for r in kept] == [("7", 6)]

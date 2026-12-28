@@ -66,11 +66,21 @@ def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool
     """For a sync that only runs when the data is older than `min_age` hours: is
     another one still at it, or did it just finish?"""
     min_age = getattr(args, "min_age", None)
-    if min_age is None or (held and db.board_ages().get(sport, 0.0) > min_age):
+    if min_age is None:
+        return False
+    age = db.board_ages().get(sport)
+    if held and (_just_started(db, sport) if age is None else age > min_age):
         return False
     args.skipped = True
     _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
     return True
+
+
+def _just_started(db: DB, sport: str) -> bool:
+    """No data, as a league nobody uses has none, but because its new season was started in Settings."""
+    from fantasy import season
+
+    return bool(((db.get_document(season.KEY) or {}).get(sport) or {}).get("started"))
 
 
 def _overdue(leagues: list[str], late: list[str]) -> int:

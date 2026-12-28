@@ -12,7 +12,7 @@ so a missing, postponed or undecided last match keeps a league active. The
 calendar only holds back an end that comes too early in the year.
 
 Kept in `documents` under `seasons`: {league: {"season": the year it started,
-"over": day, "asked": day, "next": day, "told": day}}.
+"started": the day it was started in Settings, "over": day, "asked": day, "next": day, "told": day}}.
 """
 
 from __future__ import annotations
@@ -307,7 +307,7 @@ def start(session: Session, sport: str, league_id: str = "", entry_id: str = "",
     if sport == "fpl":
         set_setting(session, "draft.fpl.league_id", league_id.strip())
         set_setting(session, "draft.fpl.entry_id", entry_id.strip())
-    doc[sport] = {"season": season + 1}
+    doc[sport] = {"season": season + 1, "started": _day(now).isoformat()}
     session.execute(update(M.Document).where(M.Document.key == KEY).values(payload=doc, updated_at=func.now()))
     session.commit()
     return season + 1
