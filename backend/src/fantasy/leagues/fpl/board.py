@@ -235,15 +235,36 @@ def _p_start(el: dict, games: int, recent: list[int], depth_bump: float,
     return round(p_start, 3), round(p_any, 3)
 
 
-def _set_piece(el: dict) -> str:
-    t = ""
-    if el.get("penalties_order") == 1:
-        t += "P"
-    if el.get("direct_freekicks_order") == 1:
-        t += "F"
-    if el.get("corners_and_indirect_freekicks_order") == 1:
-        t += "C"
-    return t
+_DUTIES = (("P", "penalties_order"), ("F", "direct_freekicks_order"),
+           ("C", "corners_and_indirect_freekicks_order"))
+
+
+def _classic_elements(client: httpx.Client) -> list[dict]:  # pragma: no cover - network
+    """The players of FPL's main game, whose feed names the set-piece takers:
+    the draft feed has the same fields, always empty."""
+    try:
+        r = client.get(f"{_CLASSIC}/bootstrap-static/")
+        r.raise_for_status()
+        return r.json().get("elements") or []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def set_piece_takers(elements: list[dict], classic: list[dict]) -> dict[int, str]:
+    """{element id: "P,C"}: who is first in line for his club's penalties (P),
+    direct free kicks (F) and corners (C), passing over anyone who is out. Both
+    games know a player by the same `code`."""
+    orders = {e.get("code"): e for e in classic}
+    out: dict[int, list[str]] = {}
+    for tag, field in _DUTIES:
+        first: dict[int, tuple[int, int]] = {}  # club -> (order, element id)
+        for el in elements:
+            order = (orders.get(el.get("code")) or {}).get(field)
+            if order and el.get("status", "a") not in ("i", "s", "u", "n"):
+                first[el["team"]] = min(first.get(el["team"], (99, 0)), (int(order), el["id"]))
+        for _order, eid in first.values():
+            out.setdefault(eid, []).append(tag)
+    return {eid: ",".join(tags) for eid, tags in out.items()}
 
 
 _BLENDED_STRENGTH: dict[str, tuple[float, float]] = {}
@@ -323,10 +344,10 @@ def _gw_projection(
     conf = min(1.0, mins / 320.0)
     dflt_xg = {"FWD": 0.34, "MID": 0.18, "DEF": 0.05, "GKP": 0.0}[pos]
     dflt_xa = {"FWD": 0.14, "MID": 0.16, "DEF": 0.06, "GKP": 0.0}[pos]
+    if "P" in (el.get("duties") or ""):  # his own expected goals have his penalties in already
+        dflt_xg += 0.12 * 0.79
     xg90 = min(1.2, _num(el.get("expected_goals")) / (mins / 90.0)) * conf + (1 - conf) * dflt_xg
     xa90 = min(0.9, _num(el.get("expected_assists")) / (mins / 90.0)) * conf + (1 - conf) * dflt_xa
-    if "P" in _set_piece(el):
-        xg90 += 0.12 * 0.79
     off_factor = max(0.35, opp_def * ha)
     exp_g = xg90 * mf * off_factor
     exp_a = xa90 * mf * off_factor
@@ -533,6 +554,9 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                              {t["id"]: t["short_name"] for t in data["teams"]})
         cur_gw = data.get("events", {}).get("current") or (next_gw - 1)
         rec = recent_minutes(c, cur_gw + 1)
+        duties = set_piece_takers(data["elements"], _classic_elements(c))
+        for el in data["elements"]:
+            el["duties"] = duties.get(el["id"], "")
         ownership: dict[int, int] = {}
         owner_names: dict[int, str] = {}
         if league_id:
@@ -707,7 +731,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             owner=str(owner) if owner else "",
             owner_name=owner_names.get(owner, "") if owner else "",
             available=not owner,
-            set_piece=_set_piece(el),
+            set_piece=el["duties"],
             next_opp=gws[0]["opp"] if gws else "",
             next_fdr=int(gws[0]["fdr"]) if gws else 0,
             form=frm, minutes=int(mins_seen),
