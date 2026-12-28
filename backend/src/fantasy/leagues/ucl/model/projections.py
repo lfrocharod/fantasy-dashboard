@@ -56,9 +56,10 @@ def _minutes_model(p_start: float, params: ModelParams) -> tuple[float, float, f
 
 
 # This season's Champions League minutes say most about who starts there. Each
-# match a club has played counts as one, and everything else together as two
-# (anything from 1 to 4 does about as well on matchdays 2 to 6 of 2026/27).
-OTHER_SIGNALS_WORTH = 2.0
+# match a club has played counts as one, and everything else together as two.
+# For a keeper that's half a match: he's first choice or he isn't. (On matchdays
+# 2 to 6 of 2026/27 anything from 1 to 3 does about as well for the others.)
+OTHER_SIGNALS_WORTH: dict[Position, float] = {"GK": 0.5, "DEF": 2.0, "MID": 2.0, "FWD": 2.0}
 
 # What a flag takes off a player's start chance on the day of a match. It fades
 # for matches further off: of the 353 players flagged before matchdays 4 to 6 of
@@ -168,7 +169,8 @@ def compose_start(
     else:
         base, disagree, why = c.value, c.disagreement, c.why()
     if n := player.club_matches:
-        base = (n * mp + OTHER_SIGNALS_WORTH * base) / (n + OTHER_SIGNALS_WORTH)
+        others = OTHER_SIGNALS_WORTH[player.position]
+        base = (n * mp + others * base) / (n + others)
         why = f"uefa_minutes {mp:.2f} over {n}, {why}"
     if fit < 1:
         base *= fit
