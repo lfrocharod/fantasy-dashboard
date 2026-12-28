@@ -25,12 +25,17 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from fantasy.config import load_env_file
 from fantasy.core import joblog
 
+if TYPE_CHECKING:
+    from fantasy.core.db import DB
+
 LEAGUES = ("ucl", "fpl", "nfl", "nba")
 RETRY_AFTER = 60  # seconds before a failed league's second try
+BACKUP_AFTER = 2.0  # hours: older than this, a league synced elsewhere is synced here
 
 
 def _log(msg: str) -> None:
@@ -57,6 +62,33 @@ def _sync_ucl(args: argparse.Namespace) -> int:
     return pipeline.run(ns)
 
 
+def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool:
+    """For a backup sync: is another one still at it, or did it just finish?"""
+    if not getattr(args, "backup", False):
+        return False
+    if held and db.board_ages().get(sport, 0.0) > BACKUP_AFTER:
+        return False
+    _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
+    return True
+
+
+def _overdue(leagues: list[str], late: list[str]) -> int:
+    """Add to `late` those of `leagues` whose data is more than BACKUP_AFTER hours old. One
+    without data isn't in use, so it isn't overdue."""
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+
+    db = DB(Env.load().database_url)
+    try:
+        ages = db.board_ages()
+    finally:
+        db.close()
+    late += [lg for lg in leagues if ages.get(lg, 0.0) > BACKUP_AFTER]
+    for lg in late:
+        _log(f"{lg.upper()} data is {ages[lg]:.0f}h old — syncing it here")
+    return 0
+
+
 def _sync_draft(sport: str, args: argparse.Namespace) -> int:
     from fantasy.config import Env
     from fantasy.core.db import DB
@@ -65,9 +97,12 @@ def _sync_draft(sport: str, args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        sync.build_board(db, sport, sync.config_for(db, sport), env)
-        if not getattr(args, "board_only", False):
-            sync.sync_picks(db, env, sport, sync.config_for(db, sport))
+        with db.sync_lock(sport) as held:
+            if _filled_in(db, sport, args, held):
+                return 0
+            sync.build_board(db, sport, sync.config_for(db, sport), env)
+            if not getattr(args, "board_only", False):
+                sync.sync_picks(db, env, sport, sync.config_for(db, sport))
     finally:
         db.close()
     return 0
@@ -81,7 +116,8 @@ def _sync_nba(args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        return sync.run(db, env)
+        with db.sync_lock("nba") as held:
+            return 0 if _filled_in(db, "nba", args, held) else sync.run(db, env)
     finally:
         db.close()
 
@@ -132,11 +168,21 @@ def _sync_one(lg: str, args: argparse.Namespace) -> bool:
 def cmd_sync(args: argparse.Namespace) -> int:
     if args.league == "all":
         wanted = [x.strip() for x in os.environ.get("FANTASY_LEAGUES", ",".join(LEAGUES)).split(",")]
-        failed = [lg for lg in LEAGUES if lg in wanted and not _sync_league(lg, args)]
+        jobs = {lg: args for lg in LEAGUES if lg in wanted}
+        failed = [lg for lg in jobs if not _sync_league(lg, args)]
+        # Leagues synced elsewhere (GitHub), when that hasn't happened for a while.
+        # Only the home machine, which has the Champions League, fills in.
+        others = [lg for lg in LEAGUES if lg not in wanted and "ucl" in wanted]
+        late: list[str] = []
+        checked = not others or _run_isolated("Other leagues' age", lambda: _overdue(others, late))
+        jobs |= dict.fromkeys(late, argparse.Namespace(**{**vars(args), "backup": True}))
+        failed += [lg for lg in late if not _sync_league(lg, jobs[lg])]
         if failed:
             _log(f"retrying in {RETRY_AFTER}s: {', '.join(failed)}")
             time.sleep(RETRY_AFTER)
-            failed = [lg for lg in failed if not _sync_league(lg, args)]
+            failed = [lg for lg in failed if not _sync_league(lg, jobs[lg])]
+        if not checked:
+            failed.append("the other leagues' age")
         if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here
             _run_isolated("FPL model", _predict_fpl)
         from fantasy import daily

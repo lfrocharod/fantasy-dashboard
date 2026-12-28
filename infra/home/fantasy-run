@@ -11,7 +11,8 @@
 #
 # Runs from home on purpose: UEFA's fantasy API refuses datacenter IPs. When the
 # other leagues sync from GitHub (cloud-sync.yml), FANTASY_LEAGUES=ucl in the env
-# file leaves only the Champions League here.
+# file leaves only the Champions League here, plus any of the others whose data is
+# more than 2 hours old.
 set -euo pipefail
 
 mode=${1:?usage: fantasy-run fast|full|live}

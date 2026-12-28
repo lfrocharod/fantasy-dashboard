@@ -58,8 +58,9 @@ always-on (a Raspberry Pi works: `infra/home/install.sh` is all it needs).
 
 ## Cloud sync (optional): FPL, NFL and NBA without the home machine
 
-`.github/workflows/cloud-sync.yml` can refresh FPL, NFL and NBA every hour from
-GitHub's runners, for free. It's off until you switch it on: see
+`.github/workflows/cloud-sync.yml` can refresh FPL, NFL and NBA about every hour
+from GitHub's runners, for free. The home machine then syncs those three only when
+their data is more than 2 hours old. It's off until you switch it on: see
 [cloud-sync.md](cloud-sync.md).
 
 ## The advice log

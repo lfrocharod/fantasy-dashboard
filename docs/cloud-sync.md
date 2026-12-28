@@ -1,7 +1,9 @@
 # Cloud sync: FPL, NFL and NBA with the home machine off
 
 `.github/workflows/cloud-sync.yml` syncs the three leagues from GitHub's
-runners every hour at 17 minutes past, 05:17–22:17 Mexico City. It costs
+runners about once an hour, 05:13–22:53 Mexico City. GitHub drops some scheduled
+runs, so there are three tries an hour; one that finds a sync less than 45
+minutes old ends there, before it touches a secret or the database. It costs
 nothing: Actions minutes are free for a public repository. **It does nothing
 until you finish the steps below.**
 
@@ -25,8 +27,9 @@ Do these in order. No command below prints a secret.
    `cloud-sync`. Under **Deployment branches and tags** choose **Selected
    branches and tags** and add `main`.
 3. **The alerts for missed runs.** Create a free account at healthchecks.io and
-   a check with the cron schedule `17 5-22 * * *`, time zone
-   `America/Mexico_City`, grace time 90 minutes. Under **Integrations** add
+   a check with the cron schedule `0 5-21 * * *`, time zone
+   `America/Mexico_City`, grace time 2 hours: it alerts when two hours pass
+   without a sync during the day, and never for a try that had nothing to do. Under **Integrations** add
    **ntfy** with your topic. The check's page shows its ping URL.
 4. **The secrets.** On the home machine:
 
@@ -62,14 +65,18 @@ Do these in order. No command below prints a secret.
 
 ## What to know
 
-* **Late or missing runs.** GitHub delays scheduled runs when it's busy, can
+* **Late or missing runs.** GitHub starts scheduled runs late when it's busy, can
   drop them, and disables schedules after 60 days without activity in the
-  repository (re-enable it on the Actions tab). healthchecks.io notices all of
-  these, because the check-in stops.
-* **The learned FPL model** is trained and used here once a day too
-  (`.github/workflows/fpl-model.yml`, 04:43 Mexico City), so its numbers stay
-  fresh with the home machine off. It follows the same switch and needs no setup
-  of its own.
+  repository (re-enable it on the Actions tab). Three tries an hour make a gap
+  shorter, not impossible. healthchecks.io notices all of these, because only a
+  sync that worked checks in.
+* **The home machine fills in.** When it's on, each of its runs (every 30
+  minutes, 06:00–23:30) also syncs a league from this list whose data is more than
+  2 hours old. Nothing to set up. A lock in the database keeps the two from
+  syncing the same league at once. healthchecks.io still alerts then: it watches
+  GitHub, not the data.
+* **Failures.** The phone hears about the first failed sync, not about each try
+  after it, until one works again.
 * **Logs are public.** Anyone can read this repository's workflow logs. The
   syncs print counts, not league names, ids or error text.
 * **The risk.** The key and the database login together can read the ESPN and
