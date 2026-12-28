@@ -36,10 +36,6 @@ def _hours_until(iso: str | None) -> float | None:
     return (datetime.fromisoformat(iso) - datetime.now(UTC)).total_seconds() / 3600
 
 
-def _in(hours: float) -> str:
-    return "<1h" if hours < 1 else f"{js_round(hours)}h"
-
-
 def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
     d = ucl_views.dashboard_summary(session)
     opt = ucl_views.optimizer_output(session)
@@ -72,9 +68,10 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
     )
     h = _hours_until(out.deadline_iso)
     if out.active and h is not None and 0 < h < 48:
+        when = "<1h" if h < 1 else f"{js_round(h)}h"
         alerts.append(S.Alert(
             league="UCL", tone="bad" if h < 12 else "warn", href="/ucl/optimizer",
-            text=f"Champions League deadline in {_in(h)} — set your XI & captain"
+            text=f"Champions League deadline in {when} — set your XI & captain"
             + (f" ({captain})" if captain else "") + ".",
         ))
     # the late-day bench tip is for the matchday whose deadline is next, not
@@ -93,6 +90,10 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
             "rivals and the mini-league table stop updating until then.",
         ))
     return out
+
+
+def _in(hours: float) -> str:
+    return "<1h" if hours < 1 else f"{js_round(hours)}h"
 
 
 def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
