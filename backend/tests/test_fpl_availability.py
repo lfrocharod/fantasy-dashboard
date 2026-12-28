@@ -27,8 +27,7 @@ def _el(eid: int, team: int = 1, **kw):
     }
 
 
-def _board(*els, minutes: dict[int, dict[int, int]] | None = None,
-           learned: dict[int, dict[str, float]] | None = None) -> dict[str, FplPlayer]:
+def _board(*els, minutes: dict[int, dict[int, int]] | None = None) -> dict[str, FplPlayer]:
     """Build the real board from FPL-shaped responses: two clubs, a match a
     week from gameweek 18 to 38. `minutes`: {element: {gw: minutes}}, 90 if unsaid."""
     boot = {
@@ -58,7 +57,7 @@ def _board(*els, minutes: dict[int, dict[int, int]] | None = None,
 
     client = lambda: httpx.Client(transport=httpx.MockTransport(handler))  # noqa: E731
     with mock.patch.object(board, "_client", client):
-        rows = board.build(NEXT_GW, {}, 8, None, learned=learned)
+        rows = board.build(NEXT_GW, {}, 8, None)
     return {
         r.ext_id: FplPlayer.from_row(SimpleNamespace(
             ext_id=r.ext_id, name=r.name, team=r.team, primary_pos=r.primary_pos,
@@ -169,32 +168,3 @@ def test_a_rival_still_values_a_banned_star():
     assert A.neutral_value(p, "short") == 0
     fit = _board(FIT, _el(2, 2))["2"]
     assert A.neutral_value(p, "season") > 0.9 * A.neutral_value(fit, "season")
-
-
-def test_the_learned_model_counts_half():
-    alone = _board(FIT, _el(2, 2))["2"]
-    level = {gw: {"2": x} for gw, x in enumerate(_xpts(alone), NEXT_GW)}
-    assert _xpts(_board(FIT, _el(2, 2), learned=level)["2"]) == pytest.approx(_xpts(alone), abs=0.02)
-    high = _board(FIT, _el(2, 2), learned={gw: {"2": x["2"] + 2} for gw, x in level.items()})["2"]
-    assert _xpts(high) == pytest.approx([x + 1 for x in _xpts(alone)], abs=0.02)
-    # so does the rest of the season, which it doesn't predict match by match
-    assert high.ros / alone.ros == pytest.approx(high.horizon / alone.horizon, rel=0.03)
-
-
-def test_points_so_far_count_too():
-    more = _board(FIT, _el(2, 2, total_points=134))["2"]
-    assert more.horizon - _board(FIT, _el(2, 2))["2"].horizon == pytest.approx(6, abs=0.3)  # half of +2 a week
-
-
-def test_the_learned_model_has_no_say_on_someone_coming_back():
-    hurt = _out("Hamstring injury - Expected back 13 Jan", added="2026-12-14")
-    zeros = {2: {16: 0, 17: 0}}
-    low = {gw: {"2": 0.1} for gw in range(NEXT_GW, NEXT_GW + 6)}  # it only sees that he hasn't played
-    b, told = _board(FIT, hurt, minutes=zeros), _board(FIT, hurt, minutes=zeros, learned=low)
-    assert _xpts(told["2"]) == _xpts(b["2"]) and _xpts(b["2"])[-1] > 2
-
-
-def test_a_double_gameweek_is_shared_out_by_match():
-    # 6 for the double, 2 for the single, then 8 over 4 units of kindness
-    assert board._per_match({18: 6.0, 19: 2.0}, [18, 18, 19, 20], [0.5, 1.5, 2.0, 1.0]) == [1.5, 4.5, 2.0, 2.0]
-    assert board._per_match({}, [18, 19], [1.0, 1.0]) == [None, None]
