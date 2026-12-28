@@ -120,7 +120,7 @@ def test_fpl_says_when_waivers_close_and_when_the_lineup_locks(monkeypatch: pyte
     assert said(50) == [("Waiver upgrade", "/fpl/optimizer")]
     assert said(5.2) == [("FPL waivers for GW18 close in 5h", "/fpl/optimizer")]
     # closed: the same player can still be picked up, first come, first served
-    assert said(-4.1) == [("Waiver upgrade", "/fpl/optimizer"),
+    assert said(-4.1) == [("Free agent upgrade", "/fpl/optimizer"),
                           ("FPL deadline for GW18 in 20h — set your lineup.", "/fpl")]
     assert said(-25) == [("Waiver upgrade", "/fpl/optimizer")]
 

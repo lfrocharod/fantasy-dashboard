@@ -9,9 +9,6 @@ the bench is a 0, not a 0.95).
 `fetch_confirmed_xi` returns `{uefa_player_id: "start" | "bench"}` for every
 player named in a published lineup. Players in matches whose lineups aren't
 out yet are simply absent (the model keeps its own number for them).
-
-(This used Sofascore, matched by name, until Sofascore started refusing the
-app outright.)
 """
 
 from __future__ import annotations

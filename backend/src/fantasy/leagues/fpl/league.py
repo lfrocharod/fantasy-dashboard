@@ -7,14 +7,17 @@ the one you're still picking needs a login, so the app doesn't have it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Set
+from typing import Any
+
 import httpx
 
 _BASE = "https://draft.premierleague.com/api"
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0 Safari/537.36"
 
 
-def _client() -> httpx.Client:
-    return httpx.Client(headers={"User-Agent": _UA}, timeout=30, follow_redirects=True)
+def _client(timeout: float = 30) -> httpx.Client:
+    return httpx.Client(headers={"User-Agent": _UA}, timeout=timeout, follow_redirects=True)
 
 
 def _get(c: httpx.Client, path: str) -> dict:
@@ -27,17 +30,36 @@ def league_details(client: httpx.Client, league_id: str) -> dict:
     return _get(client, f"league/{league_id}/details")
 
 
-def fetch_ownership(client: httpx.Client, league_id: str) -> tuple[dict[int, int], dict[int, str]]:
-    """-> ({element_id: owner_entry_id}, {owner_entry_id: manager/team name})."""
+def fetch_ownership(client: httpx.Client, league_id: str) -> tuple[dict[int, int], dict[int, str], set[int]]:
     det = league_details(client, league_id)
+    return parse_ownership(det, _get(client, f"league/{league_id}/element-status").get("element_status", []))
+
+
+def parse_ownership(det: dict, es: list[dict]) -> tuple[dict[int, int], dict[int, str], set[int]]:
+    """-> ({element_id: owner_entry_id}, {owner_entry_id: manager/team name},
+    {element_id nobody owns and nobody can add}).
+
+    Someone who was dropped is locked until the next claims run. Before they do
+    he can be claimed like anyone else; after, he has to wait a gameweek."""
     names = {
         e["entry_id"]: (e.get("entry_name")
                         or f"{e.get('player_first_name','')} {e.get('player_last_name','')}".strip())
         for e in det.get("league_entries", []) if e.get("entry_id")
     }
-    es = _get(client, f"league/{league_id}/element-status").get("element_status", [])
     owned = {row["element"]: row["owner"] for row in es if row.get("owner")}
-    return owned, names
+    claims_ran = (det.get("league") or {}).get("transaction_mode") == "free-agency"
+    locked = {row["element"] for row in es if claims_ran and row.get("status") == "l" and not row.get("owner")}
+    return owned, names, locked
+
+
+def whose(element: int, owned: Mapping[int, int], names: Mapping[int, str], locked: Set[int]) -> dict[str, Any]:
+    """What a player's row says about who has him, and whether you can add him."""
+    owner = owned.get(element)
+    return {
+        "owner": str(owner) if owner else "",
+        "owner_name": names.get(owner, "") if owner else "locked" if element in locked else "",
+        "available": not owner and element not in locked,
+    }
 
 
 def parse_standings(det: dict) -> list[dict]:
@@ -65,13 +87,15 @@ def parse_standings(det: dict) -> list[dict]:
 
 
 def parse_waivers(det: dict, events: dict) -> dict | None:
-    """Who claims in which order, and the next gameweek's deadlines. None for a
-    league without waivers, or when FPL left something out."""
+    """Who claims in which order, and the next gameweek's deadlines. Once the
+    claims have run, FPL calls the league's mode "free-agency" until the lineup
+    locks. None when the season is over, or when FPL left something out."""
     order = sorted((e["waiver_pick"], str(e["entry_id"])) for e in det.get("league_entries", [])
                    if e.get("waiver_pick") and e.get("entry_id"))
     gw = events.get("next")
     event: dict = next((e for e in events.get("data") or [] if gw and e.get("id") == gw), {})
-    if (det.get("league") or {}).get("transaction_mode") != "waivers" or not order or not event.get("waivers_time"):
+    mode = (det.get("league") or {}).get("transaction_mode")
+    if mode not in ("waivers", "free-agency") or not order or not event.get("waivers_time"):
         return None
     return {"gw": gw, "order": [entry for _, entry in order],
             "waivers_at": event["waivers_time"], "deadline": event.get("deadline_time")}

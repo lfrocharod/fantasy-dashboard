@@ -42,11 +42,12 @@ gets one more try a minute later.
 home page also flags any league whose data is going stale.
 
 **One message a day** goes to the same topic, and only when there is something to
-do: FPL waivers or a deadline coming up, an NBA pickup or a lineup to fix, the
-Champions League deadline. The first sync after 8:00 that finds something sends
-it, on whichever machine. After that only an NBA starter ruled out later is told.
-`DAILY_MESSAGE=0` in the env file stops it at home; a repository variable of that
-name stops it on GitHub, and an environment variable on Vercel.
+do: FPL waivers, free agents or a deadline coming up, an NBA pickup or a lineup
+to fix, the Champions League deadline. The first sync after 8:00 that finds
+something sends it, on whichever machine. After that only an NBA starter ruled
+out later is told. `DAILY_MESSAGE=0` in the env file stops it at home; a
+repository variable of that name stops it on GitHub, and an environment variable
+on Vercel.
 
 **What the logs say.** No sync prints a league's name or id. On a GitHub
 runner, whose logs are public here, errors show only their type and where they
@@ -95,8 +96,9 @@ their data is more than 2 hours old. It's off until you switch it on: see
 `advice_log` keeps the lineup each league's page advised beside the one you
 fielded, so the advice can be judged on real points. `fantasy sync all` writes it
 after each league (`src/fantasy/advice.py`); the advice is final once the round
-begins. FPL and the Champions League are settled when their points are in. If it
-can't be saved, the log says `advice not saved` and the sync carries on.
+begins. FPL and the Champions League are settled when their points are in; FPL's
+automatic substitutions count for both lineups. If it can't be saved, the log
+says `advice not saved` and the sync carries on.
 
 To undo it, revert the change; the unused table can stay. To remove it too, after
 the revert is live: `drop table advice_log` and `update alembic_version set
@@ -106,7 +108,7 @@ downgrade does.
 ## What does need a human
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
-  `SWID` cookies (NFL → Draft board → Setup; basketball uses the same ones
+  `SWID` cookies (NFL → Setup; basketball uses the same ones
   unless it has its own) expire every few weeks. Settings shows the UEFA
   state; the home page flags a league that stops updating. Re-paste in the app —
   the next sync uses it. FPL needs no login.
@@ -154,7 +156,7 @@ later release).
    Add `NTFY_TOPIC=…` to that env file for phone alerts.
 4. **Leagues.** Sign in and connect each one: the UEFA login in Settings, the
    FPL Draft league and entry on the FPL overview, the ESPN league and cookies
-   in NFL → Draft board → Setup, and basketball in NBA → Setup (paste your
+   in NFL → Setup, and basketball in NBA → Setup (paste your
    ESPN team page URL; it reuses the NFL cookies). The next sync pulls them.
 
 ## Public demo

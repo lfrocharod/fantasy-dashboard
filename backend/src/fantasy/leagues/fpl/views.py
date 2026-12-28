@@ -7,8 +7,9 @@ the browser and computed everything there (app/fpl/*.tsx).
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -21,7 +22,10 @@ from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core.store import get_document, get_setting
 from fantasy.football.jsmath import js_round, round1
+from fantasy.leagues.draft.types import FPL_ROSTER
 from fantasy.leagues.fpl import analysis as A
+from fantasy.leagues.fpl import club_lineups as L
+from fantasy.leagues.fpl.lineup import Lineup, best_lineup
 from fantasy.leagues.fpl.players import FplPlayer
 
 POS_ORDER = ("GKP", "DEF", "MID", "FWD")
@@ -237,14 +241,44 @@ def live_view(live: dict[str, Any], b: Board,
     )
 
 
-def _checklist(xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int) -> list[CheckItem]:
+def recommend(squad: Sequence[FplPlayer]) -> Lineup | None:
+    return best_lineup(squad) if len(squad) >= 11 else None
+
+
+def lineup_view(b: Board, best: Lineup, before: Collection[str], times: Mapping[str, Any] | None,
+                since_gw: int | None = None) -> S.FplLineup:
+    """`before`: the squad to compare with, for who's new and who has gone. Empty
+    if there's nothing to compare."""
+    starting = {p.ext_id for p in best.xi}
+    ids = starting | {p.ext_id for p in best.bench}
+    rows = [*sorted(best.xi, key=lambda p: (POS_ORDER.index(p.pos), -p.proj)), *best.bench]
+    return S.FplLineup(
+        gw=b.gws[0] if b.gws else 0,
+        deadline=times["deadline"] if times else None,
+        formation=best.formation,
+        points=best.points,
+        rows=[S.FplSquadRow(player=out(p), starting=p.ext_id in starting,
+                            new=bool(before) and p.ext_id not in before) for p in rows],
+        cover=[S.LineupCover(starter=c.starter.name, sub=c.sub.name, starter_points=c.starter_points,
+                             sub_points=c.sub_points) for c in best.covers],
+        since_gw=since_gw,
+        gone=[b.by_id[i].name for i in sorted(set(before) - ids) if i in b.by_id],
+    )
+
+
+def _checklist(best: Lineup | None, next_gw: int) -> list[CheckItem]:
+    xi, bench = (best.xi, best.bench) if best else ([], [])
     c: list[CheckItem] = []
-    not_nailed = [p for p in xi if 0 < p.p_start < 0.7]
+    # someone who may not play can be the better pick, with the right man on the bench
+    covered = {v.starter.ext_id: v for v in best.covers} if best else {}
+    not_nailed = [p for p in xi if 0 < p.p_start < 0.7 and p.ext_id not in covered]
+    sure = " and ".join(f"{v.sub.name} covers {v.starter.name}" for v in covered.values())
     c.append(CheckItem(
         ok=not not_nailed,
         text=f"{len(not_nailed)} starter(s) not nailed: "
         + ", ".join(f"{p.name} {js_round(p.p_start * 100)}%" for p in not_nailed)
-        if not_nailed else "Every starter is a nailed-on starter (≥70%)",
+        if not_nailed else f"{sure}, and everyone else is nailed-on (≥70%)" if sure
+        else "Every starter is a nailed-on starter (≥70%)",
     ))
     inj = [p for p in xi if p.unavailable]
     c.append(CheckItem(
@@ -333,14 +367,11 @@ def overview(session: Session) -> S.FplOverview:
     next_gw = gws[0] if gws else 0
     # The lineup you're picking needs an FPL login to read, so before a deadline
     # this is the recommendation; the live panel has the XI you really fielded.
-    best = A.best_xi(squad) if len(squad) >= 11 else None
-    xi = best.xi if best else []
-    bench = best.bench if best else []
-
+    best = recommend(squad)
     mine_entry = next((e for e in b.entries if e.is_mine), None)
-    by_pos = sorted(xi or squad, key=lambda p: (POS_ORDER.index(p.pos), -p.proj))
-    ordered = by_pos + bench  # the bench in the order to put it in
-    starting = {p.ext_id for p in xi}
+    # the last lineup you fielded, to say who's new: "event/17" is gameweek 17
+    source = b.lineup[0].source if b.lineup else ""
+    fielded = {s.ext_id for s in b.lineup} if source.startswith("event/") else set()
     live_doc = get_document(session, Docs.FPL_LIVE)
     live = (live_view(live_doc, b, gw_projections(session, int(live_doc.get("gw") or 0)))
             if live_doc and len(b.lineup) >= 11 else None)
@@ -349,14 +380,13 @@ def overview(session: Session) -> S.FplOverview:
         gws=gws,
         next_gw=next_gw,
         has_squad=bool(squad),
-        formation=best.formation if best else "",
-        next_gw_proj=sum(p.gws[0].xpts if p.gws else p.proj for p in xi),
+        lineup=lineup_view(b, best, fielded, waiver_times(session, b),
+                           int(source[6:]) if fielded else None) if best else None,
         ros_per_gw=A.squad_horizon(squad, range(len(gws))) / max(1, len(gws)) if squad else 0.0,
         my_rank=mine_entry.rank if mine_entry else None,
         league_size=len(b.entries),
         live=live,
-        checklist=_checklist(xi, bench, next_gw),
-        squad=[S.FplSquadRow(player=out(p), starting=p.ext_id in starting) for p in ordered],
+        checklist=_checklist(best, next_gw),
         fixture_run=_fixture_run(squad),
         model_check=model_check(session),
     )
@@ -374,15 +404,41 @@ def fixtures_page(session: Session) -> S.FplFixturesResponse:
 
 def teams_page(session: Session) -> S.FplTeamsResponse:
     b = load_board(session)
-    return S.FplTeamsResponse(clubs=[
-        S.ClubDossier(
+    clubs = []
+    for d in A.club_dossiers(b.players):
+        lineup = L.predict([p for p in b.players if p.team == d.team])
+        clubs.append(S.ClubDossier(
             team=d.team, fixtures=[S.ClubCell.model_validate(c) for c in d.fixtures],
-            avg_fdr=d.avg_fdr, probable_xi=outs(d.probable_xi), bench=outs(d.bench),
+            avg_fdr=d.avg_fdr,
+            shapes=[S.Shape(name=name, chance=chance) for name, chance in lineup.shapes],
+            probable_xi=outs(lineup.xi), others=outs(lineup.others),
             set_pieces={k: outs(v) for k, v in d.set_pieces.items()},
             doubts=outs(d.doubts), key_players=outs(d.key_players),
-        )
-        for d in A.club_dossiers(b.players)
-    ])
+        ))
+    return S.FplTeamsResponse(my_ids=[p.ext_id for p in b.my_squad], clubs=clubs)
+
+
+# ---- start chances --------------------------------------------------------------------------
+
+MOVED = 0.1  # a smaller change in start chance isn't listed
+LIKELY = 0.85
+
+
+def starts_page(session: Session) -> S.FplStartsResponse:
+    b = load_board(session)
+    moved = [(p.p_start - p.start_was, p) for p in b.players if p.start_was is not None]
+    up = sorted((m for m in moved if m[0] >= MOVED - 1e-9), key=lambda m: (-m[0], -m[1].proj))
+    down = sorted((m for m in moved if m[0] <= -MOVED + 1e-9), key=lambda m: (m[0], -m[1].ros))
+    free = [p for p in b.players if p.available and p.p_start >= LIKELY]
+    order = list(FPL_ROSTER)
+    return S.FplStartsResponse(
+        gw=b.league.current_round if b.league else None,
+        compared=bool(moved),
+        squad=outs(sorted(b.my_squad, key=lambda p: (order.index(p.pos), -p.p_start))),
+        risers=outs([p for _, p in up[:12]]),
+        fallers=outs([p for _, p in down[:12]]),
+        free=outs(sorted(free, key=lambda p: -p.proj)[:12]),
+    )
 
 
 # ---- optimizer ------------------------------------------------------------------------------
@@ -395,48 +451,52 @@ def waiver_times(session: Session, b: Board) -> dict[str, Any] | None:
     return doc if isinstance(doc, dict) and b.gws and doc.get("gw") == b.gws[0] else None
 
 
-def waiver_plan(session: Session, b: Board, free: Sequence[FplPlayer]) -> S.WaiverPlan:
-    claims = [S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
-              for c in (A.waiver_plan(b.my_squad, free) if len(b.my_squad) >= 11 else [])]
-    doc = waiver_times(session, b)
-    if not doc:
-        return S.WaiverPlan(claims=claims)
-    order = doc["order"]
+def waiver_plan(
+    b: Board, plan: Sequence[A.Claim], later: A.Claim | None, times: Mapping[str, Any] | None,
+) -> S.WaiverPlan:
+    def claim(c: A.Claim) -> S.WaiverClaim:
+        return S.WaiverClaim(in_=out(c.in_), out=out(c.out), gain=c.gain, gain_all=c.gain_all, backup=c.backup)
+
+    claims, long = [claim(c) for c in plan], claim(later) if later else None
+    if not times:
+        return S.WaiverPlan(claims=claims, later=long)
+    order = times["order"]
     return S.WaiverPlan(
-        gw=doc["gw"], closes_at=doc["waivers_at"], deadline=doc["deadline"], managers=len(order),
-        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims)
+        gw=times["gw"], closes_at=times["waivers_at"], deadline=times["deadline"], managers=len(order),
+        place=order.index(b.my_entry_id) + 1 if b.my_entry_id in order else None, claims=claims, later=long)
 
 
-def optimizer_page(session: Session, horizon: str) -> S.FplOptimizerResponse:
+def optimizer_page(session: Session, now: datetime | None = None) -> S.FplOptimizerResponse:
     b = load_board(session)
     squad = b.my_squad
     mine = {p.ext_id for p in squad}
     gws = b.gws
-    lineup = A.best_xi(squad) if len(squad) >= 11 else None
+    lineup = recommend(squad)
     free = [p for p in b.players if p.available and p.ext_id not in mine]
-    upgrades = A.weak_spots(lineup.xi, free, horizon) if lineup else []
     per_gw = [
         float(sum(p.gw_xpts(i) for p in A.best_xi(squad, A._gw_score(i)).xi))
         for i in range(len(gws))
     ] if lineup else []
+    times = waiver_times(session, b)
+    plan = A.waiver_plan(squad, free) if lineup else []
+    # Only the first claim is likely to go through. Once they have run, whoever
+    # is still free is yours to add.
+    closed = times is not None and datetime.fromisoformat(times["waivers_at"]) <= (now or datetime.now(UTC))
+    after = recommend(A.with_pickups(squad, plan if closed else plan[:1])) if plan else None
     targets: dict[str, list[S.FplPlayer]] = {}
     for pos in ("ALL", *POS_ORDER):
         pool = [p for p in free if pos == "ALL" or p.pos == pos]
         targets[pos] = outs(A.sort_players(pool, "proj")[:30])
     return S.FplOptimizerResponse(
-        horizon=horizon,  # type: ignore[arg-type]
         gws=gws,
         squad=outs(sorted(squad, key=lambda p: (POS_ORDER.index(p.pos) if p.pos in POS_ORDER else 9,
                                                 -p.horizon))),
         best_xi_totals=per_gw,
         best_xi_horizon=A.squad_horizon(squad, range(len(gws))) if lineup else 0.0,
         targets=targets,
-        upgrades=[
-            S.Upgrade(out=out(u.out), in_=out(u.in_), gain=u.gain,
-                      out_value=A.value_for(u.out, horizon))
-            for u in upgrades
-        ],
-        waivers=waiver_plan(session, b, free),
+        waivers=waiver_plan(b, plan, A.for_later(squad, free, plan) if lineup else None, times),
+        lineup=lineup_view(b, lineup, (), times) if lineup else None,
+        lineup_after=lineup_view(b, after, mine, times) if after else None,
         stash=outs(A.stash_candidates(b.players, mine)),
     )
 
@@ -462,20 +522,6 @@ def rivals_page(session: Session) -> S.FplRivalsResponse:
     me = next((m for m in managers if m.is_mine), None)
     mine = {p.ext_id for p in me.players} if me else set()
 
-    eff: list[S.FplEffectiveOwnership] = []
-    if len(managers) >= 2:
-        count: dict[str, tuple[FplPlayer, int]] = {}
-        for mg in managers:
-            for p in mg.players:
-                prev = count.get(p.ext_id)
-                count[p.ext_id] = (p, (prev[1] if prev else 0) + 1)
-        ranked = sorted(count.values(), key=lambda t: -t[0].ros)[:30]
-        eff = [
-            S.FplEffectiveOwnership(player=out(p), owners=n, pct=js_round(100 * n / len(managers)),
-                                 mine=p.ext_id in mine)
-            for p, n in ranked
-        ]
-
     def proj(m: A.Manager) -> float:
         return sum(_next_gw_points(p) for p in A.best_xi(m.players, _next_gw_points).xi)
 
@@ -500,9 +546,7 @@ def rivals_page(session: Session) -> S.FplRivalsResponse:
                               weak_starter=c.weak_starter, target=out(c.target), gain=c.gain)
             for c in claims
         ],
-        effective_ownership=eff,
         managers=[_manager_out(m) for m in managers],
-        league_size=len(managers),
     )
 
 
