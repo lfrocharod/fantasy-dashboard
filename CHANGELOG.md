@@ -14,8 +14,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   which day, and what it does to your points and your win chance. One spot can
   serve several players in turn.
 - One phone message a day, only when there's something to do: FPL and Champions
-  League deadlines, NBA pickups and lineups. An NBA starter ruled out later in
-  the day is told once.
+  League deadlines, NBA pickups and lineups. It comes from whichever machine
+  syncs first after 8:00. An NBA starter ruled out later in the day is told once.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.

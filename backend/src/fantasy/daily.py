@@ -2,8 +2,9 @@
 
 Every sync of all leagues ends here. From 8:00 Mexico City time, the first one
 that finds something to do today or tomorrow morning sends it, and then the
-phone stays quiet. One thing a morning message can't know is a starter ruled out
-in the afternoon, so that is told when it happens.
+phone stays quiet, whichever machine syncs next. One thing a morning message
+can't know is a starter ruled out in the afternoon, so that is told when it
+happens.
 
 A message is read long after it was sent, so it gives clock times. Without a
 phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
@@ -138,6 +139,8 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
             session.execute(text("set local statement_timeout = '20s'"))
             wanted = [lg for lg in LEAGUES if lg in leagues]
             key, day = "daily." + "-".join(wanted), local.date().isoformat()
+            # two machines at the same moment: the second waits, then sees it was sent
+            session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-daily'), hashtext(:key))"), {"key": key})
             last = get_document(session, key) or {}
             again = last.get("day") == day
             told = set(last.get("late", [])) if again else set()

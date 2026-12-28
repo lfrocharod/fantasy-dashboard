@@ -3,6 +3,8 @@ time only when a starter is ruled out later."""
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -68,6 +70,16 @@ def test_a_starter_ruled_out_later_is_told_once(phone: Phone) -> None:
     todo[:] = [Line("NBA tonight: start D over C", late=("C",))]  # B is back, and C is old news
     daily.send(["nba"], at(5, 18))
     assert len(sent) == 2
+
+
+@pytest.mark.db
+def test_two_machines_at_the_same_moment_send_one(phone: Phone, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent, todo = phone
+    todo[:] = [Line("NBA pickup today: In for Out")]
+    monkeypatch.setattr(notify, "notify", lambda title, text, **_: time.sleep(.3) or sent.append((title, text)) or True)
+    with ThreadPoolExecutor(2) as machines:
+        said = list(machines.map(lambda _: daily.send(["fpl", "nba"], at(5, 8)), range(2)))
+    assert sorted(said) == ["daily message: nothing new to do", "daily message: sent, 1 thing to do"] and len(sent) == 1
 
 
 @pytest.mark.db
