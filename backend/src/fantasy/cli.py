@@ -13,7 +13,7 @@ Vercel build (migrations) and in the compose stack.
 
 Configuration comes from the environment, falling back to $FANTASY_ENV_FILE or
 ./.env (see .env.example). A league that fails is logged and the others still
-run; the exit code is non-zero if anything failed.
+run, then gets one more try; the exit code is non-zero if that fails too.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from collections.abc import Callable
 from fantasy.config import load_env_file
 
 LEAGUES = ("ucl", "fpl", "nfl", "nba")
+RETRY_AFTER = 60  # seconds before a failed league's second try
 
 
 def _log(msg: str) -> None:
@@ -97,19 +98,22 @@ def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     return rc == 0
 
 
+def _sync_league(lg: str, args: argparse.Namespace) -> bool:
+    if lg == "ucl":
+        return _run_isolated("Champions League", functools.partial(_sync_ucl, args))
+    if lg == "nba":
+        return _run_isolated("NBA", functools.partial(_sync_nba, args))
+    return _run_isolated(lg.upper(), functools.partial(_sync_draft, lg, args))
+
+
 def cmd_sync(args: argparse.Namespace) -> int:
     if args.league == "all":
         wanted = [x.strip() for x in os.environ.get("FANTASY_LEAGUES", ",".join(LEAGUES)).split(",")]
-        failed: list[str] = []
-        for lg in (x for x in LEAGUES if x in wanted):
-            if lg == "ucl":
-                ok = _run_isolated("Champions League", functools.partial(_sync_ucl, args))
-            elif lg == "nba":
-                ok = _run_isolated("NBA", functools.partial(_sync_nba, args))
-            else:
-                ok = _run_isolated(lg.upper(), functools.partial(_sync_draft, lg, args))
-            if not ok:
-                failed.append(lg)
+        failed = [lg for lg in LEAGUES if lg in wanted and not _sync_league(lg, args)]
+        if failed:
+            _log(f"retrying in {RETRY_AFTER}s: {', '.join(failed)}")
+            time.sleep(RETRY_AFTER)
+            failed = [lg for lg in failed if not _sync_league(lg, args)]
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1

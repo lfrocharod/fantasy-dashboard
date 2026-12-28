@@ -16,7 +16,26 @@ mode=${1:?usage: fantasy-run fast|full|live}
 repo=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 lock="${XDG_RUNTIME_DIR:-/tmp}/fantasy-sync.lock"
 
+# Wait until the database's port answers. A run that starts as the laptop wakes
+# is often minutes ahead of the Wi-Fi.
+wait_for_network() {
+  local address host port deadline
+  address=$(sed -E 's#^.*@##; s#^[a-z+]+://##; s#[/?].*$##' <<<"${DATABASE_URL:-}")
+  host=${address%%:*} port=5432
+  [[ $address == *:* ]] && port=${address##*:}
+  [ -n "$host" ] || return 0
+  deadline=$((SECONDS + ${FANTASY_NETWORK_WAIT:-600}))
+  until timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "[fantasy-run] still can't reach the database — giving up until the next run" >&2
+      return 1
+    fi
+    sleep "${FANTASY_NETWORK_POLL:-10}"
+  done
+}
+
 if [ "$mode" != live ]; then
+  wait_for_network
   # The clone is never edited by hand, so it mirrors main exactly — a rewritten
   # history can't wedge it. (git replaces files rather than rewriting them, so
   # this script keeps running the version it started with; the new code is
