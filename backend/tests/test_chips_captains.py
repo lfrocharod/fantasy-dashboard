@@ -40,7 +40,7 @@ def test_evaluate_chips_returns_per_md_and_recommendations():
     for md in (6, 7, 8):
         extra = _squad(2.2)
         for j, p in enumerate(extra):
-            p.player_id = md * 1000 + j
+            p.player_id = 1000 + j
             p.club_id = 20 + (j % 6)
         pool_by_md[md] = extra
     out = evaluate_chips(squad_by_md, pool_by_md, start_md=6)
@@ -51,8 +51,37 @@ def test_evaluate_chips_returns_per_md_and_recommendations():
     assert set(out["recommend"]) == {"wildcard", "limitless"}
     # a squad this far below the pool -> Limitless should be recommended
     assert out["recommend"]["limitless"] is not None
-    # Wildcard defaults to the last league-phase matchday (8)
-    assert out["recommend"]["wildcard"]["matchday"] == 8
+    # a Wildcard squad is kept to matchday 8, so each one later is worth less
+    kept = [r["wildcard"] for r in out["perMatchday"]]
+    assert kept[0] > kept[1] > kept[2]
+    # and never on Limitless's matchday: only one of the two can shape the team
+    assert out["recommend"]["wildcard"]["matchday"] != out["recommend"]["limitless"]["matchday"]
+
+
+def _stars(first_id, xpts, *, club=None):
+    """A full squad's worth of players from other clubs, all projected `xpts`."""
+    out = _squad()
+    for j, p in enumerate(out):
+        p.player_id, p.xpts, p.owned = first_id + j, xpts, False
+        p.club_id = club if club is not None else 20 + j % 6
+    return out
+
+
+def test_a_wildcard_is_worth_the_matchdays_its_squad_lasts():
+    # nothing to gain in MD7, a lot in MD8 — and in MD9 everyone picks a new squad
+    squads = {md: _squad() for md in (7, 8, 9)}
+    pools = {7: _stars(100, 1.0), 8: _stars(100, 12.0), 9: _stars(100, 12.0)}
+    rows = {r["matchday"]: r for r in evaluate_chips(squads, pools, start_md=7)["perMatchday"]}
+    assert set(rows) == {7, 8}  # no chip can be played in MD9
+    # for one matchday Limitless does whatever a Wildcard does, without the budget
+    assert 0 < rows[8]["wildcard"] <= rows[8]["limitless"]
+
+
+def test_limitless_keeps_to_three_players_a_club():
+    pool = {8: _stars(100, 20.0, club=30)}
+    row = evaluate_chips({8: _squad()}, pool, start_md=8, free_transfers=0)["perMatchday"][0]
+    # three stars, one of them captain, in for three of your own
+    assert row["limitless"] < 4 * 20
 
 
 def test_evaluate_chips_marks_used_chip_unavailable():

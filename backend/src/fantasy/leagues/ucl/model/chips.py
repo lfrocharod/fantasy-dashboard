@@ -1,6 +1,8 @@
 """Chip strategy for UEFA Champions League Fantasy.
 
-The CL game has exactly two chips (no Bench Boost / Triple Captain):
+The CL game has exactly two chips (no Bench Boost / Triple Captain), each
+playable once in the whole competition, and not in a matchday when everyone
+gets unlimited transfers anyway (1, 9 and 11):
 
   * Limitless — for ONE matchday: unlimited transfers AND no budget cap; the
     squad reverts the next matchday. Worth playing when the best legal XI you
@@ -8,24 +10,33 @@ The CL game has exactly two chips (no Bench Boost / Triple Captain):
     you can already field from your current 15 by a wide margin — i.e. when your
     squad is genuinely holding you back for a specific matchday.
 
-  * Wildcard — unlimited transfers for one matchday, and you KEEP the squad.
-    Best used on the **last league-phase matchday**: all eight games kick off at
-    the same time, so confirmed lineups are out before you have to lock, which
-    removes the rotation guesswork that makes an earlier wildcard a gamble. Its
-    value is over the remaining horizon (you keep the team), not one matchday.
+  * Wildcard — unlimited transfers for one matchday, and you KEEP the squad:
+    until the next matchday with unlimited transfers for everyone, that is. One
+    played on matchday 8 is gone by matchday 9, where Limitless would have done
+    more.
 
-We can't read which chips you still hold, so the output is advisory — the UI
-reminds you to confirm.
+Both are measured against the team your free transfers get you to. We can't
+read which chips you still hold, so the output is advisory — the UI reminds you
+to confirm.
 """
 
 from __future__ import annotations
 
-from fantasy.leagues.ucl.model.optimizer import FREE_TRANSFERS, best_xi, build_squad
+from dataclasses import replace
+
+from fantasy.leagues.ucl.model.optimizer import (
+    FREE_TRANSFERS,
+    MAX_PER_CLUB,
+    UNLIMITED,
+    best_xi,
+    build_squad,
+)
 from fantasy.leagues.ucl.model.optimizer import free_transfers as new_transfers
 
-# Only recommend Limitless when the unconstrained XI is this much better than
-# what your own squad can field — otherwise a couple of free transfers do it.
+# Only recommend a chip when it is this much better than what your free
+# transfers get you anyway.
 LIMITLESS_MIN_GAIN = 6.0
+WILDCARD_MIN_GAIN = 6.0
 
 
 def _xi_plus_cap(squad, score=lambda p: p.xpts) -> float:
@@ -59,26 +70,55 @@ def _xi_after_free_transfers(squad, pool, ft: int, score=lambda p: p.xpts) -> fl
     return _xi_plus_cap(working, score)
 
 
-def _md_row(md: int, squad, pool, ft: int = FREE_TRANSFERS) -> dict:
-    """`pool` here already includes your owned players (neither chip drops them)."""
+def _lasts(md: int, mds: list[int]) -> list[int]:
+    """The matchdays a squad picked for `md` would be kept: up to the next one
+    where everyone picks a new squad."""
+    stop = min((u for u in UNLIMITED if u > md), default=99)
+    return [m for m in mds if md <= m < stop]
+
+
+def _wildcard_gain(
+    run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list], ft: int,
+) -> float:
+    """What a new squad kept for `run` adds over spending the free transfers.
+    Those are counted as if each matchday's were spent on that matchday alone,
+    which flatters them: the real gain is at least this."""
+    points = {md: {p.player_id: p.xpts for p in pool_by_md[md]} for md in run}
+    pool = [
+        replace(p, horizon_xpts=sum(points[md].get(p.player_id, 0.0) for md in run))
+        for p in pool_by_md[run[0]]
+    ]
+    new = build_squad(pool)
+    if len(new) < 15:
+        return 0.0
+    gain = 0.0
+    for md in run:
+        ft += new_transfers(md) if md != run[0] else 0
+        fielded = [replace(p, xpts=points[md].get(p.player_id, 0.0)) for p in new]
+        gain += _xi_plus_cap(fielded) - _xi_after_free_transfers(squad_by_md[md], pool_by_md[md], ft)
+    return round(max(0.0, gain), 2)
+
+
+def _md_row(run: list[int], squad_by_md: dict[int, list], pool_by_md: dict[int, list],
+            ft: int = FREE_TRANSFERS) -> dict:
+    """The chips' worth on the first matchday of `run`, the matchdays a new
+    squad would last. The pools include your own players."""
+    md = run[0]
+    squad, pool = squad_by_md[md], pool_by_md[md]
     base = _xi_plus_cap(squad)
     # what you could field for THIS matchday just by spending your free transfers
     base_ft = _xi_after_free_transfers(squad, pool, ft)
 
-    # Limitless: best legal XI from the whole pool, price ignored — for one MD,
-    # measured against the team your free transfers already get you to.
-    ll_gain = round(max(0.0, _xi_plus_cap(pool) - base_ft), 2)
-
-    # Wildcard: best legal 15 under €100m / 2-5-5-3 / max-3 — you keep it, so
-    # score the gain over the planning horizon.
-    wc_gain = 0.0
-    wc = build_squad(pool)
-    if len(wc) >= 15:
-        wc_gain = round(max(0.0, _xi_plus_cap(wc, lambda p: p.hx) - _xi_plus_cap(squad, lambda p: p.hx)), 2)
+    # Limitless: best legal XI from the whole pool, price ignored (the limit per
+    # club still holds) — for one MD, measured against the team your free
+    # transfers already get you to.
+    starters, _b, _f, xi = best_xi(pool, max_per_club=MAX_PER_CLUB)
+    limitless = xi + max((p.xpts for p in starters), default=0.0) - base_ft
 
     return {"matchday": md, "currentXiXpts": round(base, 2),
             "freeTransferXiXpts": round(base_ft, 2),
-            "limitless": ll_gain, "wildcard": wc_gain}
+            "limitless": round(max(0.0, limitless), 2),
+            "wildcard": _wildcard_gain(run, squad_by_md, pool_by_md, ft)}
 
 
 def evaluate_chips(
@@ -86,19 +126,19 @@ def evaluate_chips(
     pool_by_md: dict[int, list],
     *,
     start_md: int,
-    last_league_md: int = 8,
     free_transfers: int = FREE_TRANSFERS,  # left for `start_md`; later ones get a new lot
     used: dict[str, object] | None = None,
 ) -> dict:
     used = used or {}
-    mds = sorted(md for md in squad_by_md if md >= start_md and len(squad_by_md[md]) >= 15)
+    mds = sorted(md for md in squad_by_md
+                 if md >= start_md and md not in UNLIMITED and len(squad_by_md[md]) >= 15)
     # Limitless / Wildcard both keep your owned players available in the pool.
+    pools = {md: pool_by_md.get(md, []) + squad_by_md[md] for md in mds}
     rows = [
-        _md_row(md, squad_by_md[md], pool_by_md.get(md, []) + squad_by_md[md],
+        _md_row(_lasts(md, mds), squad_by_md, pools,
                 free_transfers if md == start_md else new_transfers(md))
         for md in mds
     ]
-    by_md = {r["matchday"]: r for r in rows}
 
     limitless = None
     if rows and not _is_used(used, "limitless"):
@@ -109,26 +149,28 @@ def evaluate_chips(
                                 f"+{top['limitless']} over the team your free transfers "
                                 "already get you to — a one-week swing worth the chip"}
 
+    # a Wildcard on Limitless's matchday would be wasted: only one can shape the team
     wildcard = None
-    if rows and not _is_used(used, "wildcard"):
-        # the rule of thumb: play it on the last league-phase MD (simultaneous
-        # kickoffs, lineups known) unless it's genuinely worthless there.
-        wc_md = last_league_md if last_league_md in by_md else mds[-1]
-        g = by_md[wc_md]["wildcard"]
-        wildcard = {
-            "matchday": wc_md, "gain": g,
-            "why": "all games kick off together on the last league-phase MD, so "
-                   "you lock in with confirmed lineups — no rotation guesswork"
-                   if wc_md == last_league_md
-                   else "last matchday we have projections for",
-        }
+    open_rows = [r for r in rows if not limitless or r["matchday"] != limitless["matchday"]]
+    if open_rows and not _is_used(used, "wildcard"):
+        top = max(open_rows, key=lambda r: r["wildcard"])
+        if top["wildcard"] >= WILDCARD_MIN_GAIN:
+            md = top["matchday"]
+            run = _lasts(md, mds)
+            span = f"over MD{md}–{run[-1]}" if len(run) > 1 else f"in MD{md}"
+            alone = " alone: everyone picks a new squad for the next one" if md + 1 in UNLIMITED else ""
+            wildcard = {"matchday": md, "gain": top["wildcard"],
+                        "why": f"a new squad projects +{top['wildcard']} {span}{alone}, on top of "
+                               "what your free transfers add"}
 
     return {
         "perMatchday": rows,
         "recommend": {"limitless": limitless, "wildcard": wildcard},
         "used": used,
-        "note": "CL Fantasy has only Limitless and Wildcard. Estimated from "
-                "projections — confirm which chips you still hold in the UEFA app.",
+        "note": "CL Fantasy has only Limitless and Wildcard, each playable once in the whole "
+                "competition except on matchdays 1, 9 and 11, when transfers are unlimited for "
+                "everyone. Later rounds aren't in these numbers until their draw — confirm which "
+                "chips you still hold in the UEFA app.",
     }
 
 

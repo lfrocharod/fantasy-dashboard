@@ -511,7 +511,7 @@ function AnalysisSections({ data }: { data: Output }) {
                     {rec?.why ??
                       (k === "limitless"
                         ? "Your squad can already field a competitive XI every matchday — no need."
-                        : "No clear window yet.")}
+                        : "Your free transfers get you close to the best squad you could buy.")}
                   </p>
                 </div>
               );
@@ -529,8 +529,8 @@ function AnalysisSections({ data }: { data: Output }) {
                   <th className="num" title="best XI from the whole pool (price ignored) minus the free-transfer XI — one matchday only">
                     Limitless +
                   </th>
-                  <th className="num" title="rebuild the squad and keep it — gain over the planning horizon (bigger scale than Limitless)">
-                    Wildcard + (horizon)
+                  <th className="num" title="a new squad, kept until everyone next gets unlimited transfers, minus the free-transfer XI of those matchdays">
+                    Wildcard +
                   </th>
                 </tr>
               </thead>

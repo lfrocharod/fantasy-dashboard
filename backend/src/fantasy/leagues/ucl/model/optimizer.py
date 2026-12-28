@@ -72,10 +72,11 @@ def _as_row(p: OptPlayer, **extra) -> dict:
 
 
 def best_xi(
-    squad: list[OptPlayer], score: _Score = _XPTS
+    squad: list[OptPlayer], score: _Score = _XPTS, *, max_per_club: int | None = None,
 ) -> tuple[list[OptPlayer], list[OptPlayer], str, float]:
     """Pick the 11 starters maximising summed `score` within UEFA formation
-    limits. Returns (starters, bench, formation, xi_score)."""
+    limits. Returns (starters, bench, formation, xi_score). `max_per_club` is
+    for picking from everyone: a squad already keeps to it."""
     prob = pulp.LpProblem("best_xi", pulp.LpMaximize)
     x = {p.player_id: pulp.LpVariable(f"s_{p.player_id}", cat="Binary") for p in squad}
 
@@ -85,6 +86,9 @@ def best_xi(
         in_pos = [x[p.player_id] for p in squad if p.position == pos]
         prob += pulp.lpSum(in_pos) >= XI_MIN[pos]
         prob += pulp.lpSum(in_pos) <= XI_MAX[pos]
+    if max_per_club is not None:
+        for club in {p.club_id for p in squad}:
+            prob += pulp.lpSum(x[p.player_id] for p in squad if p.club_id == club) <= max_per_club
 
     prob.solve(pulp.PULP_CBC_CMD(msg=False))
 
