@@ -1311,10 +1311,15 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
         except ValueError:
             pass
     saved = {md: v for md, v in db.load_squad_ids().items() if md < matchday}
-    deadlines = {m.matchday: m.deadline for m in md_info if m.deadline}
+    # the first kickoff locks a squad. Not the feed's own deadline: for a
+    # matchday that has been played it can be later than that.
+    locked: dict[int, datetime] = {}
+    for f in db.load_fixtures():
+        if f.kickoff:
+            locked[f.matchday] = min(f.kickoff, locked.get(f.matchday, f.kickoff))
     free_transfers, sure = transfers_left(
         {**{md: ids for md, (ids, _) in saved.items()}, matchday: [pk.player_id for pk in picks]}, matchday,
-        early=[md for md, (_, at) in saved.items() if md in deadlines and at < deadlines[md]],
+        early=[md for md, (_, at) in saved.items() if md in locked and at < locked[md]],
         told=_told_transfers(db))
     # Before these deadlines the squad isn't locked — every change is free, so
     # the planner shouldn't be pricing in −4 hits for the 3rd+ move.

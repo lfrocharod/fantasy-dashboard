@@ -12,7 +12,7 @@ from fantasy.leagues.ucl import pipeline
 from fantasy.leagues.ucl.fetch import MatchdayInfo
 from fantasy.leagues.ucl.model import optimizer
 from fantasy.leagues.ucl.model.params import ModelParams
-from fantasy.leagues.ucl.types import Player, Projection, SquadPick, Team
+from fantasy.leagues.ucl.types import Fixture, Player, Projection, SquadPick, Team
 
 SQUAD = [("GK", 2), ("DEF", 5), ("MID", 5), ("FWD", 3)]
 
@@ -21,6 +21,7 @@ class FakeDB:
     def __init__(self, squads: dict[int, set[int]]) -> None:
         self.squads = squads
         self.saved: dict[int, datetime] = {}
+        self.current = 7
         self.settings: dict[str, str] = {}
 
     def get_settings(self, keys: list[str]) -> dict[str, str]:
@@ -33,7 +34,10 @@ class FakeDB:
         return {md: (ids, self.saved.get(md, datetime.now(UTC))) for md, ids in self.squads.items()}
 
     def load_fixtures(self, _md: int | None = None) -> list[Any]:
-        return []
+        """Each matchday starts 24 days after the one before; the next in 5 days."""
+        now = datetime.now(UTC)
+        return [Fixture(uefa_match_id=md, matchday=md, home_team_id=1, away_team_id=2,
+                        kickoff=now + timedelta(days=5 + (md - self.current) * 24)) for md in range(1, 9)]
 
 
 def _advice(matchday: int, monkeypatch: pytest.MonkeyPatch, squads: dict[int, set[int]], *,
@@ -53,6 +57,7 @@ def _advice(matchday: int, monkeypatch: pytest.MonkeyPatch, squads: dict[int, se
 
     monkeypatch.setattr(optimizer, "plan_transfers", spy)
     db, now = FakeDB(squads), datetime.now(UTC)
+    db.current = matchday
     if missed:  # the matchday before was last saved three days before its deadline
         db.saved[matchday - 1] = now - timedelta(days=22)
     db.settings = {"ucl.free_transfers": told}
@@ -60,7 +65,7 @@ def _advice(matchday: int, monkeypatch: pytest.MonkeyPatch, squads: dict[int, se
         db, players, {i: Team(uefa_team_id=i, name=f"T{i}", code="") for i in range(12)},
         {matchday: projections}, matchday, ModelParams(),
         [SquadPick(player_id=i, is_starter=i not in (2, 7, 12, 15), is_captain=i == 13) for i in range(1, 16)],
-        None, [MatchdayInfo(matchday=m, deadline=now + timedelta(days=5 + (m - matchday) * 24), is_current=False, subs_allowed=2, subs_carry=1)
+        None, [MatchdayInfo(matchday=m, deadline=now + timedelta(days=9), is_current=False, subs_allowed=2, subs_carry=1)
                for m in range(1, 9)])
     assert out is not None
     return out, seen[0]
@@ -72,6 +77,14 @@ def test_an_open_deadline_doesnt_make_every_transfer_free(monkeypatch: pytest.Mo
     squads = {5: mine - {1, 2} | {16, 17}, 6: mine - {1, 2} | {16, 17}}
     out, used = _advice(7, monkeypatch, squads)
     assert (out["freeTransfers"], used, out["deadlineOpen"]) == (1, 1, False)
+
+
+def test_the_feeds_deadline_for_a_played_matchday_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On the real feed it made a rebuilt squad look unseen, and gave 3 instead of 2."""
+    mine = set(range(1, 16))
+    squads = {4: set(range(20, 35)), 5: mine - {1, 2} | {16, 17}, 6: mine - {1, 2} | {16, 17}}
+    out, _ = _advice(7, monkeypatch, squads, missed=True)
+    assert (out["freeTransfers"], out["freeTransfersSure"]) == (2, False)
 
 
 def test_a_squad_saved_before_its_deadline_isnt_the_one_that_played(monkeypatch: pytest.MonkeyPatch) -> None:
