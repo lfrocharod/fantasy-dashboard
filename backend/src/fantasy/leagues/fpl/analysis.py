@@ -257,6 +257,31 @@ def weak_spots(
     return sorted(out, key=lambda u: -u.gain)[:6]
 
 
+PICKUP_BAR = 6  # projected points over the shown gameweeks, as on the Optimizer
+PICKUP_POOL = 8  # free agents tried per position
+
+
+def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Upgrade | None:
+    """The one claim that adds most to the points your best XI projects over the
+    shown gameweeks, and who goes for it: someone at the same position (a draft
+    squad is always 2-5-5-3), not a top-20 draft pick, and not worth more than
+    the newcomer over the rest of the season."""
+    base = xi_value(squad, "medium")
+    best: Upgrade | None = None
+    for pos in POSITIONS:
+        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "medium")),
+                       key=lambda p: -p.horizon)[:PICKUP_POOL]
+        drops = [p for p in squad if p.pos == pos and not 0 < p.provider_rank <= 20]
+        for c in cands:
+            for d in sorted(drops, key=lambda p: value_for(p, "season")):
+                if value_for(d, "season") > value_for(c, "season"):
+                    continue
+                gain = xi_value([p for p in squad if p is not d] + [c], "medium") - base
+                if gain > PICKUP_BAR and (best is None or gain > best.gain + 1e-9):
+                    best = Upgrade(out=d, in_=c, gain=gain)
+    return best
+
+
 LONG_TERM_NEWS = re.compile(
     r"unknown return|out for the season|long[- ]term|acl|achilles|surgery", re.I
 )

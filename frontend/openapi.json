@@ -780,6 +780,17 @@
       },
       "Claim": {
         "properties": {
+          "drop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop"
+          },
           "gain": {
             "title": "Gain",
             "type": "integer"
@@ -791,7 +802,8 @@
         },
         "required": [
           "name",
-          "gain"
+          "gain",
+          "drop"
         ],
         "title": "Claim",
         "type": "object"

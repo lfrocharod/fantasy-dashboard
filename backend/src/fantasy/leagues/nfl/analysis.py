@@ -352,6 +352,52 @@ def nfl_trade_ideas(
     return out[:10]
 
 
+# ---- waivers -------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class Pickup:
+    add: NflPlayer
+    drop: NflPlayer
+    gain: float
+
+
+def best_pickup(
+    roster: Sequence[NflPlayer], free_agents: Sequence[NflPlayer], slots: dict[str, int], weeks_left: int
+) -> Pickup | None:
+    """The one free agent who adds most to your best lineup over the rest of the
+    season, and who goes for him: of those who still wouldn't start, the least
+    valuable for his position. An IR slot doesn't free a roster spot. Once the
+    week's games have begun only the weeks after it count, for everyone: a slot
+    that has played can't be filled again."""
+    begun = any(p.game_state != "pre" for p in (*roster, *free_agents))
+    if begun:
+        weeks_left -= 1
+    if weeks_left <= 0:
+        return None
+
+    def value(p: NflPlayer) -> float:
+        if p.injury in OUT_STATUS:
+            return 0.0
+        return adj_ros(p) - (week_points(p, 0) * opp_factor(p) if begun else 0.0)
+
+    def total(players: Sequence[NflPlayer]) -> Lineup:
+        return optimal_lineup(players, slots, 0, value)
+
+    base = total(roster).total
+    best: Pickup | None = None
+    for add in free_agents:
+        lineup = total([*roster, add])
+        gain = lineup.total - base
+        if gain <= ros_cut(12, weeks_left) or (best and gain <= best.gain):
+            continue
+        spare = [p for p in lineup.bench if p.slot != "IR" and p is not add]
+        if spare:
+            drop = min(spare, key=lambda p: (p.vor, adj_ros(p)))
+            best = Pickup(add=add, drop=drop, gain=gain)
+    return best
+
+
 # ---- fixture ticker + team watch ---------------------------------------------------------
 
 
