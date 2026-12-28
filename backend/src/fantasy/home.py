@@ -27,6 +27,9 @@ from fantasy.leagues.ucl import views as ucl_views
 # The home runner refreshes every 30 minutes through the day; a gap this long
 # means it has stopped (machine off, a crash, an expired cookie).
 STALE_AFTER = timedelta(hours=12)
+# The sources that only some numbers come from. Without them a sync still
+# succeeds, on what they said last, so their age is worth a note of its own.
+SOURCE_STALE_AFTER = timedelta(days=7)
 TONE_ORDER = {"bad": 0, "warn": 1, "accent": 2}
 
 
@@ -258,8 +261,26 @@ def _nba(session: Session, alerts: list[S.Alert]) -> S.NbaHome:
     return out
 
 
+def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
+    """{league: what is old, although the league itself was just synced}."""
+    form_at = session.scalar(select(func.max(M.PlayerForm.updated_at)))
+    model_at = session.scalar(
+        select(func.max(M.ModelPrediction.made_at))
+        .where(M.ModelPrediction.sport == "fpl", M.ModelPrediction.model == "ml")
+    )
+    notes = {
+        "UCL": (form_at, "Recent form and chance quality are from {}: Understat has stopped answering."),
+        "FPL": (model_at, "The learned model's numbers are from {}: it hasn't run since."),
+    }
+    return {
+        league: text.format(f"{at.day} {at:%B}")
+        for league, (at, text) in notes.items() if at and now - at > SOURCE_STALE_AFTER
+    }
+
+
 def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool]) -> list[S.Freshness]:
     now = datetime.now(UTC)
+    quiet = _quiet_sources(session, now)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
         sport: at
@@ -271,7 +292,9 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     for tag, at in (("UCL", ucl_at), ("FPL", board.get("fpl")), ("NFL", board.get("nfl")),
                     ("NBA", board.get("nba"))):
         stale = bool(active[tag] and at and now - at > STALE_AFTER)
-        out.append(S.Freshness(league=tag, updated_at=at.isoformat() if at else None, stale=stale))  # type: ignore[arg-type]
+        out.append(S.Freshness(
+            league=tag, updated_at=at.isoformat() if at else None, stale=stale, note=quiet.get(tag),  # type: ignore[arg-type]
+        ))
         if stale and at:
             hours = js_round((now - at).total_seconds() / 3600)
             alerts.append(S.Alert(

@@ -18,6 +18,7 @@ vi.mock("@/api/client", async () => {
       if (pathname === "/api/session") return Response.json({ authenticated: true, demo: server.demo });
       return Response.json([
         { league: "FPL", updatedAt: hoursAgo(2), stale: false },
+        { league: "UCL", updatedAt: hoursAgo(2), stale: false, note: "Recent form is from 1 November." },
         { league: "NFL", updatedAt: hoursAgo(30), stale: true },
       ]);
     },
@@ -48,6 +49,13 @@ test("a league's pages say when its data landed", async () => {
 test("old data comes with a warning", async () => {
   open("/nfl");
   expect((await screen.findByText(/Data updated/)).textContent).toMatch(/1d ago ⚠ The sync may be off/);
+});
+
+test("a source that went quiet is named next to it", async () => {
+  open("/ucl");
+  expect((await screen.findByText(/Data updated/)).textContent).toBe(
+    "Data updated 2h ago · Recent form is from 1 November.",
+  );
 });
 
 test("the demo's frozen data has no age", async () => {

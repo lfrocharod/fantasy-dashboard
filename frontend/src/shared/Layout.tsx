@@ -95,6 +95,7 @@ function DataAge({ league }: { league: string }) {
     <p className="mt-2 text-xs text-[var(--muted)]" style={age.stale ? { color: "var(--warn)" } : undefined}>
       Data updated {relTime(age.updatedAt)}
       {age.stale && " ⚠ The sync may be off or a login expired, so check before you act on this."}
+      {age.note && ` · ${age.note}`}
     </p>
   );
 }
