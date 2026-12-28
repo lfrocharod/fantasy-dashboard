@@ -333,7 +333,6 @@ def _bootstrap_events() -> dict:  # pragma: no cover - network
 def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
     if sport == "nfl":
         year = int(cfg.get("year") or 2026)
-        scoring = cfg.get("scoring") or "ppr"
         s2, swid = _espn_cookies(cfg, env)
         lid = cfg.get("league_id")
         # In-season if we can reach the league; otherwise the pre-draft board.
@@ -342,7 +341,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
             _log(f"building nfl IN-SEASON board · {year}")
             rows, meta = nfl_season.build(
-                year, lid, s2, swid, scoring,
+                year, lid, s2, swid,
                 int(cfg["my_team_id"]) if cfg.get("my_team_id") else None,
             )
             db.replace_draft_players(sport, rows)
@@ -356,11 +355,10 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
         roster = json.loads(cfg["roster"]) if cfg.get("roster") else dict(DEFAULT_ROSTER)
         teams = int(cfg.get("teams") or 12)
-        _log(f"building nfl DRAFT board · {year} · {scoring} · {teams} teams")
-        rows = nfl.build(year, scoring, roster, teams)
+        _log(f"building nfl DRAFT board · {year} · {teams} teams")
+        rows = nfl.build(year, roster, teams)
         db.replace_draft_players(sport, rows)
-        _log(f"wrote {len(rows)} players "
-             f"({sum(1 for r in rows if r.ecr_rank)} matched to FantasyPros)")
+        _log(f"wrote {len(rows)} players")
         return
 
     if sport == "fpl":

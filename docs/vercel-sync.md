@@ -1,11 +1,11 @@
-# Vercel sync: FPL and NBA from the website's own host
+# Vercel sync: FPL, NFL and NBA from the website's own host
 
-Vercel's scheduler can sync FPL and NBA every hour, 05:05–22:20 Mexico City
+Vercel's scheduler can sync FPL, NFL and NBA every hour, 05:05–22:20 Mexico City
 (on the free plan a run starts within 15 minutes of its time). GitHub drops many
 scheduled runs, and its terms reserve Actions for developing and testing software,
 so this is meant to replace [the cloud sync](cloud-sync.md). **It does nothing
-until you switch it on.** The NFL stays out: its sync reads FantasyPros' web
-pages, and Vercel's rules exclude scrapers.
+until you switch it on.** Vercel's rules exclude scrapers, so no league here may
+read web pages: the NFL's numbers are ESPN's, plus nflverse's open data.
 
 It runs in a service of its own (`sync` in `vercel.json`) without a web address:
 only Vercel's scheduler can start it. A league synced less than half an hour ago, by
@@ -19,25 +19,41 @@ Variables**, for **Production** only:
 
 1. `VERCEL_SYNC` with the value `1`.
 2. `HEALTHCHECK_URL` with the ping URL of your healthchecks.io check, marked
-   sensitive. Then the check hears from every run that finds FPL and NBA both
-   less than 2 hours old, whoever synced them. Its schedule: `0 5-21 * * *`,
+   sensitive. Then the check hears from every run in which no league failed and all
+   three are less than 2 hours old, whoever synced them. Its schedule: `0 5-21 * * *`,
    `America/Mexico_City`, grace time 2 hours.
-3. Optional, for the daily phone message: `NTFY_TOPIC`, marked sensitive.
+3. Optional, for the phone: `NTFY_TOPIC`, marked sensitive. It brings the daily
+   message, and one that names a league whose sync fails while its data is over
+   2 hours old (once a day, from 8:00).
 
 They count from the next production deployment: **Deployments** → the newest one →
 **Redeploy**. The site's database access is already there.
 
 **Observability → Schedules** lists the runs; **Run** there starts one at once.
 
+## What it uses
+
+The free plan has 4 hours of processor time a month, website included. Every run
+adds up what it took in the database, so there's no need to open Vercel:
+
+```sql
+select day.key as day, lg.key as league, lg.value as "syncs, seconds, processor seconds"
+from documents, jsonb_each(payload) day, jsonb_each(day.value) lg
+where documents.key = 'sync.times' order by 1, 2;
+```
+
+`run` is the whole run, starting up included, and also counts runs that found
+nothing to do. It's the process's own count, which can differ from Vercel's. The
+last 60 days are kept.
+
 ## Switching it off
 
-At once: disable `fpl-nba` on the same **Schedules** page. It stays disabled
+At once: disable `fpl-nba` (the NFL is in it too) on the same **Schedules** page. It stays disabled
 through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 
 ## Replacing the GitHub sync
 
-1. Switch this on and let both run for a few days, at least until the NFL
-   championship is over: GitHub also syncs the NFL.
+1. Switch this on and let both run for a few days.
 2. If the runs work, delete the `CLOUD_SYNC` variable on GitHub. The learned FPL
    model stays on the home machine, which trains it weekly and predicts with it
    whenever it's on.
@@ -45,8 +61,9 @@ through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
    secrets, and the database login (the end of `infra/database/sync-role.sql`).
 
 The home machine goes on filling in, the NFL included, when data is over 2 hours
-old. Next season the NFL sync needs another source for its expert ranks before it
-can move here.
+old. For that, its `FANTASY_LEAGUES` is `ucl`: a league listed there is synced at
+home every half hour, and this sync then always finds it young and leaves it
+alone.
 
 ## What it uses
 
