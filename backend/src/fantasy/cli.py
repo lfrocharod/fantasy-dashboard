@@ -108,7 +108,7 @@ def _sync_draft(sport: str, args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        with db.sync_lock(sport) as held:
+        with db.sync_lock(sport, getattr(args, "wait", 120)) as held:
             if _filled_in(db, sport, args, held):
                 return 0
             sync.build_board(db, sport, sync.config_for(db, sport), env)
@@ -127,7 +127,7 @@ def _sync_nba(args: argparse.Namespace) -> int:
     env = Env.load()
     db = DB(env.database_url)
     try:
-        with db.sync_lock("nba") as held:
+        with db.sync_lock("nba", getattr(args, "wait", 120)) as held:
             return 0 if _filled_in(db, "nba", args, held) else sync.run(db, env)
     finally:
         db.close()
@@ -215,8 +215,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             _run_isolated("FPL model", _predict_fpl)
         from fantasy import daily
 
-        for leagues in filter(None, (wanted, others)):  # `others`: in case nobody else syncs this morning
-            _log(daily.send(leagues))
+        _log(daily.send())
         if failed:
             _log(f"done, with failures: {', '.join(failed)}")
             return 1

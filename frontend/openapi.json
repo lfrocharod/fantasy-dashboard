@@ -9279,6 +9279,24 @@
         "title": "SurplusRow",
         "type": "object"
       },
+      "SyncNow": {
+        "properties": {
+          "result": {
+            "enum": [
+              "synced",
+              "fresh",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "SyncNow",
+        "type": "object"
+      },
       "TeamDossier": {
         "properties": {
           "attackRating": {
@@ -12705,6 +12723,70 @@
         "summary": "Save Ucl",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/sync/{league}": {
+      "post": {
+        "description": "Update one league right away: the button on Home.",
+        "operationId": "home_sync_now",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "league",
+            "required": true,
+            "schema": {
+              "enum": [
+                "fpl",
+                "nfl",
+                "nba"
+              ],
+              "title": "League",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncNow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Now",
+        "tags": [
+          "home"
         ]
       }
     },

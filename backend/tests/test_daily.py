@@ -43,17 +43,17 @@ def phone(migrated_db: str, monkeypatch: pytest.MonkeyPatch) -> Phone:
 @pytest.mark.db
 def test_one_message_a_day_and_none_without_something_to_do(phone: Phone) -> None:
     sent, todo = phone
-    assert daily.send(["fpl", "nba"], at(5, 9)) == "daily message: nothing to do"
+    assert daily.send(at(5, 9)) == "daily message: nothing to do"
     todo[:] = [Line("NBA pickup today: In for Out"), Line("NBA tonight: start A over B")]
-    assert daily.send(["fpl", "nba"], at(5, 7)) == "daily message: not before 8:00"
+    assert daily.send(at(5, 7)) == "daily message: not before 8:00"
     assert not sent
     # the first run that finds something sends it, then the phone stays quiet
-    assert daily.send(["fpl", "nba"], at(5, 10)) == "daily message: sent, 2 things to do"
+    assert daily.send(at(5, 10)) == "daily message: sent, 2 things to do"
     todo.append(Line("NBA: take C off IR, or ESPN blocks your other moves"))
-    assert daily.send(["fpl", "nba"], at(5, 11)) == "daily message: nothing new to do"
+    assert daily.send(at(5, 11)) == "daily message: nothing new to do"
     assert sent == [("Fantasy: 2 things to do", "NBA pickup today: In for Out\nNBA tonight: start A over B")]
     # tomorrow is another day
-    daily.send(["fpl", "nba"], at(6, 8))
+    daily.send(at(6, 8))
     assert [title for title, _ in sent[1:]] == ["Fantasy: 3 things to do"]
 
 
@@ -61,14 +61,14 @@ def test_one_message_a_day_and_none_without_something_to_do(phone: Phone) -> Non
 def test_a_starter_ruled_out_later_is_told_once(phone: Phone) -> None:
     sent, todo = phone
     todo[:] = [Line("NBA tonight: start A over B", late=("B",))]
-    daily.send(["nba"], at(5, 8))
-    assert daily.send(["nba"], at(5, 9)) == "daily message: nothing new to do"  # B was in the first one
+    daily.send(at(5, 8))
+    assert daily.send(at(5, 9)) == "daily message: nothing new to do"  # B was in the first one
     todo[:] = [Line("NBA pickup today: In for Out"), Line("NBA tonight: start A, D over B, C", late=("B", "C"))]
     for hour in (16, 17):
-        daily.send(["nba"], at(5, hour))
+        daily.send(at(5, hour))
     assert sent[1:] == [("Fantasy: a starter is out", "NBA tonight: start A, D over B, C")]
     todo[:] = [Line("NBA tonight: start D over C", late=("C",))]  # B is back, and C is old news
-    daily.send(["nba"], at(5, 18))
+    daily.send(at(5, 18))
     assert len(sent) == 2
 
 
@@ -78,7 +78,7 @@ def test_two_machines_at_the_same_moment_send_one(phone: Phone, monkeypatch: pyt
     todo[:] = [Line("NBA pickup today: In for Out")]
     monkeypatch.setattr(notify, "notify", lambda title, text, **_: time.sleep(.3) or sent.append((title, text)) or True)
     with ThreadPoolExecutor(2) as machines:
-        said = list(machines.map(lambda _: daily.send(["fpl", "nba"], at(5, 8)), range(2)))
+        said = list(machines.map(lambda _: daily.send(at(5, 8)), range(2)))
     assert sorted(said) == ["daily message: nothing new to do", "daily message: sent, 1 thing to do"] and len(sent) == 1
 
 
@@ -88,8 +88,8 @@ def test_a_message_that_did_not_arrive_is_tried_again(phone: Phone, monkeypatch:
     todo.append(Line("NBA pickup today: In for Out"))
     with monkeypatch.context() as m:
         m.setattr(notify, "notify", lambda *_, **__: False)
-        assert daily.send(["nba"], at(5, 8)) == "daily message: not delivered"
-    assert daily.send(["nba"], at(5, 9)) == "daily message: sent, 1 thing to do" and len(sent) == 1
+        assert daily.send(at(5, 8)) == "daily message: not delivered"
+    assert daily.send(at(5, 9)) == "daily message: sent, 1 thing to do" and len(sent) == 1
 
 
 @pytest.mark.db
@@ -102,20 +102,20 @@ def test_one_league_failing_leaves_the_others_their_say(phone: Phone, monkeypatc
         return []
 
     monkeypatch.setitem(daily.LEAGUES, "fpl", broken)
-    said = daily.send(["fpl", "nba"], at(5, 8))
+    said = daily.send(at(5, 8))
     assert said == "daily message: sent, 1 thing to do (fpl failed: ProgrammingError)" and len(sent) == 1
 
 
 def test_off_means_off_and_a_failure_stays_here(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ALERT_WEBHOOK", raising=False)
     monkeypatch.delenv("NTFY_TOPIC", raising=False)
-    assert daily.send(["nba"], at(5, 9)) == "daily message: off"  # no phone to send it to
+    assert daily.send(at(5, 9)) == "daily message: off"  # no phone to send it to
     monkeypatch.setenv("NTFY_TOPIC", "a-topic")
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:hunter2@127.0.0.1:1/none")
-    said = daily.send(["nba"], at(5, 9))  # the log may be public, and the sync goes on
+    said = daily.send(at(5, 9))  # the log may be public, and the sync goes on
     assert said.startswith("daily message: failed (") and "hunter2" not in said
     monkeypatch.setenv("DAILY_MESSAGE", "0")
-    assert daily.send(["nba"], at(5, 9)) == "daily message: off"
+    assert daily.send(at(5, 9)) == "daily message: off"
 
 
 def test_fpl_waivers_then_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,3 +195,27 @@ def test_nba_pickup_lineup_and_injured_reserve(monkeypatch: pytest.MonkeyPatch) 
     assert not any(ln.late for ln in daily._nba(None, tip + timedelta(minutes=30)))  # type: ignore[arg-type]
     # the evening before, the next games aren't tonight's
     assert not any("tonight" in ln.text for ln in daily._nba(None, now - timedelta(days=1)))  # type: ignore[arg-type]
+
+
+def test_nfl_lineup_before_the_first_game_that_matters(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fantasy.leagues.nfl import views as nfl_views
+
+    def man(i: str, slot: str, injury: str = "ACTIVE") -> SimpleNamespace:
+        return SimpleNamespace(ext_id=i, name=i, slot=slot, injury=injury)
+
+    a, b, c, d = man("A", "BE"), man("B", "RB", "OUT"), man("C", "WR"), man("D", "BE")
+    kick = {"A": "2027-01-03T18:00Z", "B": "2027-01-03T21:00Z", "C": "2027-01-01T01:15Z"}  # Sunday noon and 15:00
+    best = [a, c]
+    lg = SimpleNamespace(my_roster=[a, b, c, d], season_over=False)
+    session: Any = SimpleNamespace(execute=lambda _q: list(kick.items()))
+    monkeypatch.setattr(nfl_views, "load", lambda _s: lg)
+    monkeypatch.setattr(nfl_views, "recommended", lambda _lg: SimpleNamespace(
+        starters=[SimpleNamespace(player=p) for p in best]))
+    assert daily._nfl(session, at(1, 9)) == []  # Friday: too early
+    assert daily._nfl(session, at(3, 9)) == [Line("NFL: start A over B, before 12:00", late=("B",))]
+    assert daily._nfl(session, at(3, 13)) == []  # A's game is on
+    kick["D"] = "2027-01-04T01:20Z"
+    best[:] = [a, d]
+    assert daily._nfl(session, at(3, 13)) == [Line("NFL: start D over B, before 15:00", late=("B",))]  # C has played
+    lg.season_over = True
+    assert daily._nfl(session, at(3, 9)) == []

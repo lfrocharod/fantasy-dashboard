@@ -32,7 +32,7 @@ def synced(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, float]]:
     monkeypatch.setenv("DATABASE_URL", "postgresql://nowhere/x")
     monkeypatch.delenv("HEALTHCHECK_URL", raising=False)
     monkeypatch.setattr(cli, "sync_league", lambda lg, args: ran.append((lg, args.min_age)) or True)
-    monkeypatch.setattr(daily, "send", lambda _leagues: "daily message: off")
+    monkeypatch.setattr(daily, "send", lambda: "daily message: off")
     monkeypatch.setattr(reach, "once", lambda: "UEFA check: done before")
     return ran
 
@@ -101,6 +101,11 @@ def test_it_checks_in_only_when_everything_is_fresh(
     assert asked == ([URL] if sent else [])
     assert scheduled.check_in(["nfl"]) == "check-in: not sent, failed: nfl"  # fresh or not
     assert len(asked) == int(sent)
+    # with a phone to tell, a failing league is `report`'s to say, once
+    monkeypatch.setenv("NTFY_TOPIC", "a-topic")
+    assert scheduled.check_in(["nfl"], told=True) == "check-in: sent"
+    monkeypatch.setattr(DB, "board_ages", lambda _self: 1 / 0)
+    assert scheduled.check_in(told=True) == "check-in: not delivered (ZeroDivisionError)"
 
 
 def test_it_saves_what_a_sync_took_and_tells_the_phone_who_fails(
@@ -108,31 +113,61 @@ def test_it_saves_what_a_sync_took_and_tells_the_phone_who_fails(
 ) -> None:
     docs: dict[str, Any] = {}
     told: list[tuple[str, str]] = []
-    ages = {"fpl": 0.1, "nfl": 1.5, "nba": 3.0}
+    ages = {"fpl": 0.1, "nfl": 0.1, "nba": 0.1}
     monkeypatch.setattr(DB, "get_document", lambda _self, key: docs.get(key))
     monkeypatch.setattr(DB, "put_document", lambda _self, key, payload: docs.__setitem__(key, payload))
     monkeypatch.setattr(DB, "board_ages", lambda _self: ages)
+    model = [1.0]
+    monkeypatch.setattr(DB, "predictions_age", lambda *_: model[0])
     monkeypatch.setattr(notify, "notify", lambda title, text, **_: told.append((title, text)) or True)
 
     def run(day: int, hour: int, *failed: str) -> str:
         at = datetime(2026, 12, day, hour, 5, tzinfo=daily.ZONE)
         return scheduled.report(failed, {"nfl": (9.96, 1.234)}, 12.0, at)
 
-    assert run(29, 7, "nba") == "times: nfl 10s (1.2s cpu)" and told == []  # too early in the day
+    titles = lambda: [title.removeprefix("Fantasy: ") for title, _ in told]  # noqa: E731
+    assert run(29, 5, "nba") == "times: nfl 10s (1.2s cpu)"
+    run(29, 6, "nba")
+    assert told == []  # twice in a row, but too early in the day
+    run(29, 8, "nfl", "nba")
+    assert titles() == ["NBA not updating"]  # the NFL's first miss is often put right by the next run
     run(29, 9, "nfl", "nba")
-    assert [title for title, _ in told] == ["Fantasy: NBA not updating"]  # the NFL's data is still young
-    ages["nfl"] = 2.5
     run(29, 10, "nfl", "nba")
-    assert len(told) == 2 and told[1][0] == "Fantasy: NFL not updating"  # the NBA was told today
-    run(30, 9, "nfl", "nba")
-    assert told[2][0] == "Fantasy: NFL and NBA not updating"
+    run(30, 8, "nfl", "nba")
+    assert titles()[1:] == ["NFL not updating"]  # once each, also the next day
+    run(30, 9, "nba")
     run(30, 10)
-    assert docs[scheduled.TOLD] == {}  # working again: the next failure is news
+    assert titles()[2:] == ["NFL updating again", "NBA updating again"] and docs[scheduled.TOLD] == {}
+    run(30, 11, "fpl")
+    run(30, 12)
+    run(30, 13, "fpl")
+    assert len(told) == 4  # never two in a row
+    run(30, 14)
+    ages["fpl"] = 2.5  # nothing failed, but nothing came either
+    run(30, 15)
+    run(30, 16)
+    assert titles()[4:] == ["FPL not updating"]
+    scheduled.report([], {}, 1.0, datetime(2026, 12, 30, 17, tzinfo=daily.ZONE), {"fpl": "paused"})
+    assert len(told) == 5 and docs[scheduled.TOLD] == {}  # its season ended: that is no recovery
     times = docs[scheduled.TIMES]
-    assert times["2026-12-29"]["nfl"] == [3, 30.0, 3.69] and times["2026-12-30"]["run"][:2] == [2, 24.0]
+
+    ages["fpl"], model[0] = 0.1, 49.0  # one day's predictions didn't come
+    run(31, 8)
+    assert len(told) == 5
+    model[0] = 60.0  # nor the next day's
+    run(31, 7)
+    assert len(told) == 5
+    for hour in (8, 9, 10):
+        run(31, hour)
+    assert titles()[5:] == ["FPL predictions are two days old"]
+    model[0] = 0.1
+    run(31, 11)
+    run(31, 12)
+    assert titles()[6:] == ["FPL predictions updating again"] and docs[scheduled.TOLD] == {}
+    assert times["2026-12-29"]["nfl"] == [5, 50.0, 6.15] and times["2026-12-30"]["run"][:2] == [10, 109.0]
 
     monkeypatch.setattr(DB, "get_document", lambda *_: 1 / 0)
-    assert run(31, 9, "nfl") == "times: not saved (ZeroDivisionError)" and len(told) == 3
+    assert run(31, 9, "nfl") == "times: not saved (ZeroDivisionError)" and len(told) == 7
 
 
 def test_a_league_left_alone_has_no_time_of_its_own(monkeypatch: pytest.MonkeyPatch, synced: list[Any]) -> None:
@@ -142,7 +177,7 @@ def test_a_league_left_alone_has_no_time_of_its_own(monkeypatch: pytest.MonkeyPa
 
     seen: list[Any] = []
     monkeypatch.setattr(cli, "sync_league", sync)
-    monkeypatch.setattr(scheduled, "report", lambda failed, spent, *_: seen.append((failed, list(spent))))
+    monkeypatch.setattr(scheduled, "report", lambda failed, spent, *_: seen.append((failed, list(spent))) or "times: ")
     scheduled.run()
     assert seen == [([], ["nfl"])]
 
@@ -175,3 +210,36 @@ def test_its_log_names_no_address_and_no_league(
     said = out.out + out.err + caplog.text
     assert "424242" not in said and "hush-hush" not in said
     assert "check-in: not delivered (ConnectError)" in said and "ConnectionError at" in said
+
+
+def test_the_button_on_home_syncs_one_league(monkeypatch: pytest.MonkeyPatch, synced: list[Any]) -> None:
+    from fantasy import season
+    from fantasy.api.deps import db, require_user
+    from fantasy.api.main import app
+
+    phases = dict.fromkeys(season.LEAGUES, "active")
+    monkeypatch.setattr(season, "phases", lambda _s: phases)
+    client = TestClient(app)
+    assert client.post("/api/sync/nfl").status_code == 401 and synced == []
+    monkeypatch.setitem(app.dependency_overrides, require_user, lambda: None)
+    monkeypatch.setitem(app.dependency_overrides, db, lambda: type("S", (), {"close": lambda _: None})())
+    assert client.post("/api/sync/nfl").json() == {"result": "synced"} and synced == [("nfl", 2 / 60)]
+    for site in ("cross-site", "same-site"):
+        assert client.post("/api/sync/nfl", headers={"Sec-Fetch-Site": site}).status_code == 403
+    assert client.post("/api/sync/nfl", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert len(synced) == 2
+
+    def busy(_lg: str, args: argparse.Namespace) -> bool:
+        assert args.wait == 1  # seconds, for a sync that is already running
+        args.skipped = True
+        return True
+
+    monkeypatch.setattr(cli, "sync_league", busy)
+    assert client.post("/api/sync/nba").json() == {"result": "fresh"}
+    monkeypatch.setattr(cli, "sync_league", lambda *_: False)
+    assert client.post("/api/sync/nba").json() == {"result": "failed"}
+    assert client.post("/api/sync/ucl").status_code == 422
+    phases["fpl"] = "paused"
+    assert client.post("/api/sync/fpl").status_code == 409
+    monkeypatch.setenv("DEMO_MODE", "1")
+    assert client.post("/api/sync/nba").status_code == 403

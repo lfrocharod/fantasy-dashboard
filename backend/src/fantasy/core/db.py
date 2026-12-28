@@ -632,6 +632,13 @@ class DB:
                 [(sport, round_, ext, model, float(v)) for ext, v in values.items()],
             )
 
+    def predictions_age(self, sport: str, model: str) -> float | None:
+        """Hours since the model last made any."""
+        with self.conn() as c:
+            row = c.execute("select extract(epoch from now() - max(made_at)) / 3600 from model_predictions "
+                            "where sport=%s and model=%s", (sport, model)).fetchone()
+        return float(row[0]) if row and row[0] is not None else None
+
     def predictions(self, sport: str, model: str, since: int) -> dict[int, dict[str, float]]:
         """{round: {ext_id: predicted}} for the rounds from `since` on."""
         with self.conn() as c:

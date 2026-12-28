@@ -178,6 +178,10 @@ class DraftConfigUpdate(Schema):
     entry_id: str | None = None
 
 
+class SyncNow(Schema):
+    result: Literal["synced", "fresh", "failed"]  # fresh: just updated, or being updated
+
+
 class SeasonStart(Schema):
     action: Literal["start", "pause", "resume"] = "start"
     sport: LeagueSport

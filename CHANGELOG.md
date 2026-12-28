@@ -16,6 +16,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. It comes from whichever machine
   syncs first after 8:00. An NBA starter ruled out later in the day is told once.
+- Home has a "Sync now" button for FPL, NFL and NBA.
+- The daily phone message covers the NFL lineup too. A league that misses two
+  updates in a row is told once, and once more when it works again.
 - The FPL model's predictions come from the website's host once a day, with the
   model in the database, so they no longer need the home machine.
 - A finished season rests: updates, phone messages and warnings stop a week after

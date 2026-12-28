@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
-import { $api, type Api } from "@/api/client";
+import { $api, fetchClient, type Api } from "@/api/client";
 import { fmt, lastName, relTime, timeUntil } from "@/shared/format";
 import { EmptyState, Pill, QueryView, Section } from "@/shared/ui";
 
@@ -14,6 +16,7 @@ export default function HomePage() {
 }
 
 function Home({ sum }: { sum: Api["HomeSummary"] }) {
+  const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
   const anyActive = sum.ucl.active || sum.fpl.active || sum.nfl.active || sum.nba.active;
   const { ucl, fpl, nfl, nba } = sum;
   const over = new Map(sum.freshness.filter((f) => f.season !== "active").map((f) => [f.league, f.byHand ? "paused" : "season over"]));
@@ -133,11 +136,14 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         />
       </div>
 
-      <div className="flex flex-wrap gap-3 text-xs text-[var(--muted)]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
         {sum.freshness.map((f) => (
-          <span key={f.league} style={f.stale ? { color: "var(--warn)" } : undefined}>
-            {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
-            {f.stale ? " ⚠" : ""}
+          <span key={f.league} className="flex items-center gap-2">
+            <span className="whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
+              {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
+              {f.stale ? " ⚠" : ""}
+            </span>
+            {f.updatedAt && !over.has(f.league) && f.league !== "UCL" && session.data?.demo === false && <SyncButton league={f.league} />}
           </span>
         ))}
       </div>
@@ -161,6 +167,41 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           ))}
         </div>
       </Section>
+    </>
+  );
+}
+
+const SYNC_SAYS = { synced: "Updated", fresh: "Already up to date", failed: "Didn't work, try later" };
+
+/** Updates one league now. The Champions League still syncs from the home machine only. */
+export function SyncButton({ league }: { league: Exclude<Api["Freshness"]["league"], "UCL"> }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function sync() {
+    setBusy(true);
+    setMsg(null);
+    let result: keyof typeof SYNC_SAYS = "failed";
+    try {
+      const { data } = await fetchClient.POST("/api/sync/{league}", {
+        params: { path: { league: league.toLowerCase() as "fpl" | "nfl" | "nba" } },
+      });
+      if (data) result = data.result;
+    } catch {
+      // no answer: it says so below
+    }
+    setBusy(false);
+    setMsg(SYNC_SAYS[result]);
+    if (result !== "failed") void qc.invalidateQueries();
+  }
+
+  return (
+    <>
+      <button type="button" className="btn shrink-0 whitespace-nowrap" disabled={busy} onClick={sync} aria-label={`Sync ${league} now`}>
+        {busy ? "Syncing…" : "Sync now"}
+      </button>
+      <span role="status">{msg}</span>
     </>
   );
 }

@@ -18,7 +18,7 @@ import os
 import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import httpx
 from fastapi import FastAPI
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 LEAGUES = ("fpl", "nfl", "nba")
 SYNC_AFTER = 0.5  # hours: younger data is left alone. Two runs can start 45 minutes apart
 FRESH = 2.0  # hours: what the check-in vouches for, and how long a failing league stays quiet
+NOW_AFTER = 2 / 60  # hours: the button on Home does nothing for data younger than this
+MODEL_OLD = 50.0  # hours: two daily predictions in a row didn't come
 KEEP_DAYS = 60  # of timings
 TIMES, TOLD = "sync.times", "sync.told"  # keys in `documents`
 
@@ -63,9 +65,10 @@ def run() -> str:
             failed.append(lg)
         if not getattr(args, "skipped", False):
             spent[lg] = (time.monotonic() - wall, time.process_time() - cpu)
-    print(f"[fantasy] {daily.send(LEAGUES)}", flush=True)
-    print(f"[fantasy] {check_in(failed, phases)}", flush=True)
-    print(f"[fantasy] {report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE))}", flush=True)
+    print(f"[fantasy] {daily.send()}", flush=True)
+    said = report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE), phases)
+    print(f"[fantasy] {said}", flush=True)
+    print(f"[fantasy] {check_in(failed, phases, told='not saved' not in said)}", flush=True)
     from fantasy.leagues.ucl import reach
 
     print(f"[fantasy] {reach.once()}", flush=True)
@@ -75,13 +78,33 @@ def run() -> str:
     return "synced"
 
 
-def check_in(failed: Sequence[str] = (), phases: Mapping[str, str] | None = None) -> str:
-    """Tell healthchecks.io that every league synced and its data is fresh, whoever
-    synced it. A finished season has nothing to be late with. Never raises, and never says where it reports to."""
+def sync_now(sport: str) -> Literal["synced", "fresh", "failed"]:
+    """One league, for the button on Home. Two minutes after an update, or while
+    another one runs, it leaves the league alone."""
+    from fantasy import cli
+
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    args = argparse.Namespace(min_age=NOW_AFTER, wait=1)
+    if not cli.sync_league(sport, args):
+        return "failed"
+    return "fresh" if getattr(args, "skipped", False) else "synced"
+
+
+def check_in(failed: Sequence[str] = (), phases: Mapping[str, str] | None = None,
+             told: bool = False) -> str:
+    """Tell healthchecks.io that the hourly run is alive. `told`: `report` looks after
+    leagues that fail, so that the phone hears of one failure once, not from both.
+    Without a phone channel, this only checks in when every league synced and its
+    data is fresh, whoever synced it. A finished season has nothing to be late with.
+    Never raises, and never says where it reports to."""
     url = os.environ.get("HEALTHCHECK_URL")
     if not url:
         return "check-in: off"
-    if failed:
+    from fantasy.core import notify
+
+    told = told and notify.configured()
+    if failed and not told:
         return f"check-in: not sent, failed: {', '.join(failed)}"
     try:
         from fantasy.config import Env
@@ -94,7 +117,7 @@ def check_in(failed: Sequence[str] = (), phases: Mapping[str, str] | None = None
         finally:
             db.close()
         old = [lg for lg, hours in ages.items() if hours > FRESH]
-        if old or (on and not ages):
+        if not told and (old or (on and not ages)):
             return f"check-in: not sent, old data: {', '.join(old) or 'none at all'}"
         httpx.get(url, timeout=10).raise_for_status()
         return "check-in: sent"
@@ -104,6 +127,7 @@ def check_in(failed: Sequence[str] = (), phases: Mapping[str, str] | None = None
 
 def report(
     failed: Sequence[str], spent: Mapping[str, tuple[float, float]], took: float, now: datetime,
+    phases: Mapping[str, str] | None = None,
 ) -> str:
     """Save what each league's sync took, and tell the phone which league keeps
     failing. Never raises.
@@ -111,8 +135,12 @@ def report(
     `sync.times` is {day: {league: [syncs, seconds, processor seconds]}} ("model" is
     the daily FPL model), with the
     whole run under "run": that one also has starting up and the runs that found
-    nothing to do. A league that failed is told once a day, from 8:00, and only
-    once its data is old: the next run often puts it right."""
+    nothing to do.
+
+    A league misses an update when its sync failed or its data is over FRESH hours
+    old. After two in a row the phone is told once, from 8:00 (a miss is often put
+    right by the next run), and once more when the league works again. The same goes
+    for the FPL model's predictions once they are over two days old."""
     global _counted
     try:
         from fantasy import daily
@@ -127,21 +155,49 @@ def report(
             _count(db, day, {**spent, "run": (took, total - _counted)})
             _counted = total
 
-            told = {lg: d for lg, d in (db.get_document(TOLD) or {}).items() if lg in failed}
-            ages = db.board_ages() if failed else {}
-            tell = [lg for lg in failed if ages.get(lg, FRESH + 1) > FRESH and told.get(lg) != day]
-            if tell and now.hour >= daily.FROM_HOUR and notify.notify(
-                f"Fantasy: {_names(tell)} not updating",
-                f"The last update of {_names(tell)} failed, and the data is over {FRESH:.0f} hours old. "
-                "It's tried again every hour.", tags="warning",
-            ):
-                told |= dict.fromkeys(tell, day)
-            db.put_document(TOLD, told)
+            on = [lg for lg in LEAGUES if (phases or {}).get(lg, "active") == "active"]
+            before, ages = db.get_document(TOLD) or {}, db.board_ages()
+            missed = {lg: (before.get(lg) or [0, False])[0] + 1 for lg in on if lg in failed or ages.get(lg, 0.0) > FRESH}
+            told = {lg for lg, (_, was_told) in before.items() if was_told and lg in on}  # a season's end is no recovery
+            if now.hour >= daily.FROM_HOUR:
+                tell = [lg for lg, n in missed.items() if n >= 2 and lg not in told]
+                if tell and notify.notify(
+                    f"Fantasy: {_names(tell)} not updating",
+                    f"{_names(tell)} missed two updates in a row. It's tried again every hour, and you'll "
+                    "hear when it works.", tags="warning",
+                ):
+                    told |= set(tell)
+                back = sorted(told - missed.keys())
+                if back and notify.notify(
+                    f"Fantasy: {_names(back)} updating again", "Nothing for you to do.", tags="white_check_mark",
+                ):
+                    told -= set(back)
+            counts = {lg: [missed.get(lg, 0), lg in told] for lg in sorted({*missed, *told})}
+            if "fpl" in on and _model_told(db, was_told="model" in before, now=now):
+                counts["model"] = [0, True]
+            db.put_document(TOLD, counts)
         finally:
             db.close()
         return "times: " + (", ".join(f"{lg} {w:.0f}s ({c:.1f}s cpu)" for lg, (w, c) in spent.items()) or "all skipped")
     except Exception as e:  # noqa: BLE001 - the sync itself is done
         return f"times: not saved ({type(e).__name__})"
+
+
+def _model_told(db: DB, was_told: bool, now: datetime) -> bool:
+    """Whether the phone knows that the FPL predictions are old. Tells it, once."""
+    from fantasy import daily
+    from fantasy.core import notify
+
+    old = (db.predictions_age("fpl", "ml") or 0.0) > MODEL_OLD
+    if old == was_told or now.hour < daily.FROM_HOUR:
+        return was_told
+    if old:
+        return notify.notify(
+            "Fantasy: FPL predictions are two days old",
+            "The daily job that makes them keeps failing. FPL goes on with the last ones, and you'll hear "
+            "when it works.", tags="warning")
+    return not notify.notify("Fantasy: FPL predictions updating again", "Nothing for you to do.",
+                             tags="white_check_mark")
 
 
 def _count(db: DB, day: str, spent: Mapping[str, tuple[float, float]]) -> None:
