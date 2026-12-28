@@ -25,8 +25,13 @@ from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
 from fantasy.leagues.ucl.model import club_strength, team_strength
 from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
-from fantasy.leagues.ucl.model.projections import blank_projection, project_player
-from fantasy.leagues.ucl.types import Fixture, LeagueEntry, Team
+from fantasy.leagues.ucl.model.projections import (
+    blank_projection,
+    compose_start,
+    fit_lineup,
+    project_player,
+)
+from fantasy.leagues.ucl.types import Fixture, LeagueEntry, Player, Team
 
 
 def _log(m: str) -> None:
@@ -926,6 +931,22 @@ def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
     return got
 
 
+def _start_chances(players, stats, form_by_id, confirmed_by_id) -> dict[int, float]:
+    """player_id -> chance to start, with each club's adding up to one eleven.
+    Clubs whose lineup is out are left alone: that is the eleven."""
+    out: dict[int, float] = {}
+    named = {p.team_id for p in players if p.uefa_player_id in confirmed_by_id}
+    groups: dict[tuple[int, bool], list[Player]] = {}
+    for p in players:
+        form = form_by_id.get(p.uefa_player_id)
+        if p.status_code < 2 and p.team_id not in named and (form is None or form.team_ok):
+            groups.setdefault((p.team_id, p.position == "GK"), []).append(p)
+    for (_, keepers), group in groups.items():
+        own = [compose_start(p, stats.get(p.uefa_player_id), form_by_id.get(p.uefa_player_id))[0] for p in group]
+        out |= zip((p.uefa_player_id for p in group), fit_lineup(own, 1 if keepers else 10), strict=True)
+    return out
+
+
 def _build_projections(players, teams, fixtures, stats, matchday, params, form_by_id=None,
                        confirmed_by_id=None):
     form_by_id = form_by_id or {}
@@ -937,6 +958,7 @@ def _build_projections(players, teams, fixtures, stats, matchday, params, form_b
         fx[f.home_team_id] = (f, True)
         fx[f.away_team_id] = (f, False)
 
+    chances = _start_chances(players, stats, form_by_id, confirmed_by_id)
     out = []
     for p in players:
         slot = fx.get(p.team_id)
@@ -951,6 +973,7 @@ def _build_projections(players, teams, fixtures, stats, matchday, params, form_b
             p, stats.get(p.uefa_player_id), team, opp, is_home, matchday, params,
             form=form_by_id.get(p.uefa_player_id),
             confirmed=confirmed_by_id.get(p.uefa_player_id),
+            start_chance=chances.get(p.uefa_player_id),
         ))
     return out
 

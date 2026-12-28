@@ -172,6 +172,21 @@ def compose_start(
     return round(base, 3), disagree, why
 
 
+def fit_lineup(chances: list[float], places: int) -> list[float]:
+    """Start chances for one club's players, lowered until they add up to the
+    places there are (1 keeper, 10 others). Judged one by one they add up to
+    more: two keepers at 70% each. Everyone's odds shrink by the same factor,
+    so sure starters barely move and the doubtful ones give way."""
+    if sum(chances) <= places:
+        return chances
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        k = (lo + hi) / 2
+        fitted = [p * k / (1 - p + p * k) for p in chances]
+        lo, hi = (k, hi) if sum(fitted) < places else (lo, k)
+    return [round(p, 3) for p in fitted]
+
+
 def _opponent_factor(opp: Team, is_home: bool, params: ModelParams) -> float:
     """How much this fixture inflates/deflates attacking output: leaky opponent
     and home advantage push it up."""
@@ -196,7 +211,9 @@ def project_player(
     rng: random.Random | None = None,
     form=None,
     confirmed: str | None = None,
+    start_chance: float | None = None,
 ) -> Projection:
+    """`start_chance` replaces the player's own estimate (see `fit_lineup`)."""
     pos: Position = player.position
     if player.status_code >= 2:
         return blank_projection(player, matchday)
@@ -206,6 +223,8 @@ def project_player(
         return blank_projection(player, matchday)
 
     p_start, start_disagree, _start_why = compose_start(player, stat, form, confirmed)
+    if start_chance is not None:
+        p_start = start_chance
     exp_minutes, p_any, p60 = _minutes_model(p_start, params)
     minutes_frac = exp_minutes / 90.0
 
