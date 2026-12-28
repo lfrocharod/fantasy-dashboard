@@ -49,6 +49,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           WEB_CRYPTO_KEY: ${{ secrets.WEB_CRYPTO_KEY }}
           FANTASY_LEAGUES: fpl,nfl,nba
+          # the daily message (backend/src/fantasy/daily.py); the variable set to 0 stops it
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DAILY_MESSAGE: ${{ vars.DAILY_MESSAGE }}
         run: uv run --frozen --no-sync fantasy sync all --mode full
       # Both addresses are secrets: curl reads them from stdin and its output is
       # dropped, so neither can reach the log. Unset, each step does nothing.

@@ -192,9 +192,9 @@ Merging to `main` deploys: Vercel builds both services, and the production
 build migrates the database before the new version takes traffic. The data side
 needs nothing run by hand: timers sync every league every 30 minutes, fully
 once a day, every 5 minutes during Champions League matches, and retrain the
-model weekly; failures push to a phone. The live demo is a second Vercel
-project built from the same commits. It reads its own database through a role
-that can't reach production. All of it runs on free tiers.
+model weekly; a daily to-do and any failure push to a phone. The live demo is a
+second Vercel project built from the same commits. It reads its own database
+through a role that can't reach production. All of it runs on free tiers.
 [docs/operations.md](docs/operations.md) is the runbook (deploys, the home
 runner, the demo, secrets, cost); [docs/data-sources.md](docs/data-sources.md)
 lists every source. `main` is protected, and every change reaches it through a
