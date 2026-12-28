@@ -37,9 +37,9 @@ def _hours_until(iso: str | None) -> float | None:
 
 
 def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
-    d = ucl_views.dashboard_summary(session)
     opt = ucl_views.optimizer_output(session)
-    captain = opt.captains.safe_pick.name if opt and opt.captains and opt.captains.safe_pick else None
+    d = ucl_views.dashboard_summary(session, opt)
+    captain = d["captain"]
     live = d["live"]
     live_out = None
     if live:
@@ -67,7 +67,8 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
         live=live_out,
     )
     h = _hours_until(out.deadline_iso)
-    if out.active and h is not None and 0 < h < 48:
+    due = out.active and h is not None and 0 < h < 48
+    if h is not None and due:
         when = "<1h" if h < 1 else f"{js_round(h)}h"
         alerts.append(S.Alert(
             league="UCL", tone="bad" if h < 12 else "warn", href="/ucl/optimizer",
@@ -75,12 +76,13 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
             + (f" ({captain})" if captain else "") + ".",
         ))
     # the late-day bench tip is for the matchday whose deadline is next, not
-    # the one after while a matchday is under way
-    if opt and opt.matchday == out.matchday and opt.matchday_timing and opt.matchday_timing.live_options:
-        opts = ", ".join(opt.matchday_timing.live_options[:3])
+    # the one after while a matchday is under way; the captain has to start
+    late = opt.matchday_timing.live_options if opt and opt.matchday == out.matchday and opt.matchday_timing else []
+    late = [n for n in late if n != captain][:3]
+    if due and late:
         alerts.append(S.Alert(
             league="UCL", tone="accent", href="/ucl/optimizer",
-            text=f"Bench your late-day options ({opts}) — you can sub them in after the early games.",
+            text=f"Bench your late-day options ({', '.join(late)}) — you can sub them in after the early games.",
         ))
     auth = get_settings(session, [Keys.UEFA_TOKEN, Keys.UEFA_AUTH_STATE])
     if auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":

@@ -72,7 +72,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
             ["P(start)", "chance of starting — 100%/0% once the official lineup is out"],
             ["Form", "UEFA points per game this season"],
             ["xGI90", "expected goal involvements per 90 (non-penalty xG + xA), domestic-league season"],
-            ["🅲", "highest projected scorer (see Optimizer for the constrained pick)"],
+            ["🅲", "the captain to have, as in the Captaincy card"],
           ]}
         />
       </Section>

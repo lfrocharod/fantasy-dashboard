@@ -441,9 +441,16 @@ def league_phase_strategy(
 
 
 def best_xi_plus_captain(rows: Sequence[S.UclSquadRow]) -> float:
-    """Best 11 by xPts plus the captain doubled (the flagged captain if he made
-    the XI, else the top scorer) — matches the live model's pre-match total."""
-    xi = sorted(rows, key=lambda r: -(r.xpts or 0))[:11]
+    """Best eleven UEFA would allow plus the captain doubled (the flagged captain
+    if he made the XI, else the top scorer)."""
+    xi = pick_formation_xi(
+        rows,
+        is_gk=lambda r: r.position == "GK",
+        is_def=lambda r: r.position == "DEF",
+        is_mid=lambda r: r.position == "MID",
+        is_fwd=lambda r: r.position == "FWD",
+        score=lambda r: r.xpts or 0.0,
+    ).xi
     base = sum(r.xpts or 0 for r in xi)
     cap = next((r for r in xi if r.is_captain), None)
     bonus = (cap.xpts or 0) if cap else max((r.xpts or 0 for r in xi), default=0.0)
@@ -458,7 +465,8 @@ def captaincy_verdict(
     current_captain: S.CaptainCandidate | None = None,
 ) -> S.CaptaincyVerdict | None:
     """The armband as a KEEP / CHANGE / SET call: the model's safe or
-    differential pick, chosen by what the league position needs."""
+    differential pick, chosen by what the league position needs. `pick` is the
+    captain to have: on KEEP, the one you've set."""
     cands = [c for c in captains.candidates if c.player_id in squad_ids]
     if not cands:
         return None
@@ -472,6 +480,14 @@ def captaincy_verdict(
     diff = in_squad(captains.differential_pick)
     best = sorted(cands, key=lambda c: -c.ev)[0]
     mode = strategy.captain if strategy else "best"
+
+
+    def worth(c: S.CaptainCandidate) -> float:
+        """What a captain is judged on, given the league position."""
+        if mode == "differential" and diff:
+            return c.ceiling
+        return 0.6 * c.ev + 0.4 * c.floor if mode == "safe" else c.ev
+
     pick = diff if mode == "differential" and diff else safe if mode == "safe" else best
     if mode == "differential" and diff:
         why = "you're chasing — take the higher ceiling"
@@ -485,10 +501,15 @@ def captaincy_verdict(
     if current is None and current_captain_id is not None and current_captain is not None:
         # a captain is set but the model didn't shortlist him: still judge the move
         current = current_captain
-    change = bool(current and pick.player_id != current.player_id and pick.ev - current.ev >= 0.6)
-    rec: Literal["keep", "change", "set"] = (
-        "set" if current is None else "change" if change else "keep"
-    )
+    rec: Literal["keep", "change", "set"]
+    if current is None:
+        rec = "set"
+    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 0.6:
+        rec = "change"
+    else:
+        rec = "keep"
+        if pick.player_id != current.player_id:
+            pick, why = current, f"too close to call with {pick.name}"
     return S.CaptaincyVerdict(
         recommendation=rec, pick=pick, current=current, why=why,
         differential=diff if diff and diff.player_id != pick.player_id else None,
@@ -507,22 +528,31 @@ def _as_candidate(r: S.UclSquadRow | None) -> S.CaptainCandidate | None:
     )
 
 
-def pre_deadline_checklist(squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None) -> list[CheckItem]:
-    checks: list[CheckItem] = []
-    ids = {r.player_id for r in squad}
+def captain_call(
+    squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None, strategy: S.LeagueStrategy | None,
+) -> S.CaptaincyVerdict | None:
+    """The one answer to "who should be captain", for every place that names him."""
     cap = next((r for r in squad if r.is_captain), None)
-    raw_safe = opt.captains.safe_pick if opt and opt.captains else None
-    # only trust the model's pick if it's one of YOUR players
-    safe = raw_safe if raw_safe and raw_safe.player_id in ids else None
-    if cap:
-        text = (
-            f"Captain is {cap.name} — model prefers {safe.name}"
-            if safe and cap.player_id != safe.player_id
-            else f"Captain set ({cap.name})"
-        )
+    return captaincy_verdict(
+        opt.captains if opt and opt.captains else S.CaptainAnalysis(),
+        {r.player_id for r in squad},
+        cap.player_id if cap else None,
+        strategy,
+        current_captain=_as_candidate(cap),
+    )
+
+
+def pre_deadline_checklist(
+    squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None, verdict: S.CaptaincyVerdict | None,
+) -> list[CheckItem]:
+    checks: list[CheckItem] = []
+    cap = next((r for r in squad if r.is_captain), None)
+    change = verdict is not None and verdict.recommendation == "change"
+    if cap and verdict and change:
+        text = f"Captain is {cap.name} — model prefers {verdict.pick.name}"
     else:
-        text = "No captain set"
-    checks.append(CheckItem(ok=cap is not None and (not safe or cap.player_id == safe.player_id), text=text))
+        text = f"Captain set ({cap.name})" if cap else "No captain set"
+    checks.append(CheckItem(ok=cap is not None and not change, text=text))
     starters = [r for r in squad if r.is_starter]
 
     def flagged(r: S.UclSquadRow) -> bool:
@@ -530,7 +560,7 @@ def pre_deadline_checklist(squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutpu
             return False
         if r.confirmed == "bench":
             return True
-        return (r.status_code or 0) >= 1 or (r.start_prob if r.start_prob is not None else 1) < 0.5
+        return (r.status_code or 0) >= 1 or (r.start_pct if r.start_pct is not None else 1) < 0.5
 
     flags = [r for r in starters if flagged(r)]
     checks.append(CheckItem(
@@ -542,7 +572,8 @@ def pre_deadline_checklist(squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutpu
     full = len(starters) >= 11
     checks.append(CheckItem(ok=full, text="Full XI selected" if full else f"Only {len(starters)} starters set"))
     timing = opt.matchday_timing if opt else None
-    names = {r.name for r in squad}
+    # the captain has to start
+    names = {r.name for r in squad if not verdict or r.player_id != verdict.pick.player_id}
     live_opts = [n for n in (timing.live_options if timing else []) if n in names]
     if timing and timing.days > 1 and live_opts:
         checks.append(CheckItem(
@@ -631,9 +662,13 @@ def overview(session: Session) -> S.UclOverview:
             ctx[h.name] = (a.name, True, a, h)
             ctx[a.name] = (h.name, False, h, a)
 
-    captain_pick = max(squad, key=lambda r: r.xpts or 0)
     my_row = next((r for r in table if r.entry_id == me), None)
     strategy = league_phase_strategy(table, me, md)
+    verdict = captain_call(squad, opt, strategy)
+    captain_pick = next(
+        (r for r in squad if verdict and r.player_id == verdict.pick.player_id),
+        max(squad, key=lambda r: r.xpts or 0),
+    )
     rows: list[S.SquadTableRow] = []
     for pos in POSITIONS:
         for r in sorted((r for r in squad if r.position == pos), key=lambda r: -(r.xpts or 0)):
@@ -667,14 +702,8 @@ def overview(session: Session) -> S.UclOverview:
         live_history=live_history(session, live_md) if live else [],
         live_rivals=rivals_doc if rivals_doc and rivals_doc.matchday == live_md else None,
         strategy=strategy,
-        captaincy=captaincy_verdict(
-            opt.captains if opt and opt.captains else S.CaptainAnalysis(),
-            {r.player_id for r in squad},
-            next((r.player_id for r in squad if r.is_captain), None),
-            strategy,
-            current_captain=_as_candidate(next((r for r in squad if r.is_captain), None)),
-        ),
-        checklist=pre_deadline_checklist(squad, opt),
+        captaincy=verdict,
+        checklist=pre_deadline_checklist(squad, opt, verdict),
         squad=rows,
         fixtures_matchday=md,
         fixtures=fx,
@@ -969,7 +998,7 @@ def league_page(session: Session) -> S.LeagueResponse:
 # ---- for the home page ------------------------------------------------------------------------
 
 
-def dashboard_summary(session: Session) -> dict[str, Any]:
+def dashboard_summary(session: Session, opt: S.OptimizerOutput | None) -> dict[str, Any]:
     md = current_matchday(session)
     league = session.get(M.League, "ucl")
     squad = my_squad(session, md)
@@ -977,8 +1006,10 @@ def dashboard_summary(session: Session) -> dict[str, Any]:
     run = session.scalars(select(M.IngestRun).order_by(M.IngestRun.started_at.desc()).limit(1)).first()
     live = live_state(session)
     my_row = next((r for r in table if r.entry_id == me), None)
+    verdict = captain_call(squad, opt, league_phase_strategy(table, me, md))
     return {
         "matchday": md,
+        "captain": verdict.pick.name if verdict else None,
         "deadline_iso": _iso(league.deadline) if league else None,
         "squad_size": len(squad),
         "projected": best_xi_plus_captain(squad),
