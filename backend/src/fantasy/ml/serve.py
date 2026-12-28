@@ -14,7 +14,6 @@ Without a trained model (`fantasy ml train`) or the ml extra, it does nothing.
 from __future__ import annotations
 
 import json
-import traceback
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -23,6 +22,7 @@ import httpx
 import numpy as np
 import pandas as pd
 
+from fantasy.core.joblog import print_exception
 from fantasy.ml import features as F
 from fantasy.ml import history as H
 from fantasy.ml import model as M
@@ -210,8 +210,8 @@ def run(db: Any, boot: Mapping[str, Any], next_gw: int, structural: Mapping[str,
             n = db.grade_predictions("fpl", gw, actual)
             say(f"graded GW{gw}: {n} predictions")
         say(f"ML predictions for GW{next_gw}: {len(ml)} players (model trained {artifact.trained_at})")
-    except Exception:  # noqa: BLE001 — a model hiccup must not fail the sync
-        traceback.print_exc()
+    except Exception as e:  # noqa: BLE001 — a model hiccup must not fail the sync
+        print_exception(e)
         say("FPL model predictions skipped")
     finally:
         if own:

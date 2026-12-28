@@ -15,6 +15,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from fantasy.core.joblog import reason
 from fantasy.core.text import normalise
 from fantasy.leagues.draft.types import ESPN_POS, ESPN_SLOT, DraftRow
 from fantasy.leagues.nfl import espn as espn_nfl
@@ -267,11 +268,11 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
     try:
         fp_week = _fp_index(fantasypros.fetch_weekly(scoring, week))
     except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP weekly skipped: {e}", flush=True)
+        print(f"[draft] FP weekly skipped: {reason(e)}", flush=True)
     try:
         fp_ros = _fp_index(fantasypros.fetch_ros(scoring))
     except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP ROS skipped: {e}", flush=True)
+        print(f"[draft] FP ROS skipped: {reason(e)}", flush=True)
 
     # usage: snap share / target share / opportunity (nflverse, best-effort).
     # nflverse only cuts a season's release once games have been played. Pin it
@@ -291,7 +292,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
               f"{len(usage)} players", flush=True)
     except Exception as e:  # noqa: BLE001
         usage = {}
-        print(f"[draft] nflverse usage skipped: {e}", flush=True)
+        print(f"[draft] nflverse usage skipped: {reason(e)}", flush=True)
 
     # expected fantasy points / expected TDs / points-over-expected
     # (ffopportunity opportunity model). Same season-release timing as usage.
@@ -303,7 +304,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         print(f"[draft] ffopportunity expected pts: {len(expected)} players", flush=True)
     except Exception as e:  # noqa: BLE001
         expected = {}
-        print(f"[draft] ffopportunity expected pts skipped: {e}", flush=True)
+        print(f"[draft] ffopportunity expected pts skipped: {reason(e)}", flush=True)
 
     last_week = max(L["playoff_weeks"] or [L["reg_weeks"]])
     left = weeks_to_play(week, last_week, [

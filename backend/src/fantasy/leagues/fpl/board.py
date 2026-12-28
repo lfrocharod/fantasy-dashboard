@@ -25,6 +25,7 @@ from datetime import date
 
 import httpx
 
+from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
 
@@ -522,7 +523,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             try:
                 ownership, owner_names = fpl_league.fetch_ownership(c, league_id, cookie)
             except Exception as e:  # noqa: BLE001
-                print(f"[draft] fpl ownership skipped: {e}", flush=True)
+                print(f"[draft] fpl ownership skipped: {reason(e)}", flush=True)
 
     sc = dict(_SCORING)
     sc.update({k: v for k, v in (data.get("settings", {}).get("scoring", {}) or {}).items()
