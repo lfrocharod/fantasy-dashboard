@@ -1,7 +1,7 @@
 # Working on fantasy-dashboard
 
 One person's project, run like a team's: every change goes through a pull
-request, CI and a preview deploy before it reaches `main`, which deploys.
+request and CI before it reaches `main`, which deploys.
 
 ## The loop
 
@@ -11,8 +11,9 @@ request, CI and a preview deploy before it reaches `main`, which deploys.
    most 72 characters. The body says what changed and why, wrapped at 72
    columns. Sign commits (`git config commit.gpgsign true`).
 3. **Open a pull request.** CI lints, type-checks and tests both halves, checks
-   the generated API client and the commit subjects, and builds the images;
-   Vercel deploys a preview of the branch.
+   the generated API client and the commit subjects, and builds the images.
+   Look at the change in a browser with the demo data:
+   `docker compose --profile demo up --build`.
 4. **Squash-merge** once the checks pass. The pull request title, followed by
    its number, becomes the commit subject on `main`, so it follows the same
    convention. One commit per change.
