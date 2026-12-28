@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends
 
-from fantasy.api.deps import DB, require_user
+from fantasy.api.deps import DB, require_user, writable
 from fantasy.api.schemas import fpl as S
+from fantasy.leagues.fpl import squads
 from fantasy.leagues.fpl import views as V
 
 router = APIRouter(prefix="/api/fpl", tags=["fpl"], dependencies=[Depends(require_user)])
@@ -19,6 +22,13 @@ def board(session: DB) -> S.BoardResponse:
 @router.get("/overview", response_model=S.FplOverview)
 def overview(session: DB) -> S.FplOverview:
     return V.overview(session)
+
+
+@router.post("/squads", response_model=S.SquadsRead, dependencies=[Depends(writable)])
+def read_squads(session: DB) -> S.SquadsRead:
+    """Asks FPL who owns whom now, at most once a minute."""
+    at, answered, changed = squads.refresh(session, datetime.now(UTC))
+    return S.SquadsRead(at=at, answered=answered, changed=changed)
 
 
 @router.get("/teams", response_model=S.FplTeamsResponse)

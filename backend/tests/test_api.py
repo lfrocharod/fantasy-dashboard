@@ -155,6 +155,7 @@ def test_demo_mode_is_open_but_read_only(client, monkeypatch: pytest.MonkeyPatch
     assert client.get("/api/home").status_code == 200
     assert client.post("/api/settings/ucl", json={"leagueCode": "X"}).status_code == 403
     assert client.post("/api/draft/pick", json={"extId": "1"}).status_code == 403
+    assert client.post("/api/fpl/squads").status_code == 403
 
 
 def test_home_ranks_alerts_by_urgency(client) -> None:  # type: ignore[no-untyped-def]

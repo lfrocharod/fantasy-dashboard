@@ -10,8 +10,11 @@ vi.mock("@/api/client", async () => {
   const { default: createClient } = await import("openapi-react-query");
   const fetchClient = createFetchClient({
     baseUrl: "http://localhost",
-    fetch: async (request: Request) =>
-      Response.json(new URL(request.url).pathname === "/api/session" ? { authenticated: true, demo: false } : []),
+    fetch: async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/session") return Response.json({ authenticated: true, demo: false });
+      return Response.json(pathname === "/api/fpl/squads" ? { at: null, answered: false, changed: false } : []);
+    },
   });
   return { fetchClient, $api: createClient(fetchClient) };
 });

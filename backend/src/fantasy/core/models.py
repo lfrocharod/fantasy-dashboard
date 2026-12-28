@@ -493,8 +493,8 @@ class AdviceLog(Base):
     # UCL matchday / FPL gameweek / NFL week / NBA day of the season
     round: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(Text, primary_key=True)  # lineup
-    # {"start": [player ids], "captain": id or null, "proj": {player id: points}};
-    # final once the round begins
+    # {"start": [player ids], "captain": id or null, "proj": {player id: points}},
+    # and in FPL "bench" (in order), "pos" and "plays"; final once the round begins
     advice: Mapped[Any] = mapped_column(JSONB, nullable=False)
     # {"start": [...], "captain": ...}: the lineup you had set
     choice: Mapped[Any | None] = mapped_column(JSONB)

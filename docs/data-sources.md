@@ -34,7 +34,6 @@ club says "doubt", that gap **is** the signal a point estimate would hide.
 | **FPL Draft** | FPL / FPL-Draft API | prices, ownership, `chance_of_playing`, **editor news string** (aggregated presser notes), form, xG/xA, set-piece order, DefCon | public JSON |
 | FPL | FPL official FDR + club-strength priors | position-aware fixture difficulty | public JSON + static table |
 | **NFL** | ESPN Fantasy API | rosters, matchups, standings, **injury designations**, % started / rostered | cookie-auth JSON |
-| NFL | FantasyPros | weekly + rest-of-season expert-consensus ranks | scrape (`var ecrData`) |
 | NFL | ESPN public scoreboard | pro schedule, opponent, bye weeks | public JSON |
 | NFL | Defensive-matchup table | pass- vs rush-defence strength → position matchup rating | static, self-tunes |
 | **NBA** | ESPN Fantasy API (basketball) | league rules and scoring, rosters and daily lineup slots, matchups and live scores, standings, pickup limits | cookie-auth JSON (the NFL login works) |
@@ -83,7 +82,6 @@ the blend degrades gracefully.
 |---|---|---|
 | **Official team injury reports** (NFL.com / club sites) | Wed/Thu/Fri practice status, game-day actives | standard league format — most reliable of the set |
 | Rotowire / RotoWorld player news | beat-writer snaps / target / touch trends | per-player news feed |
-| FantasyPros start/sit + snap-count pages | expert start/sit %, snap share | same scrape pattern already used |
 | Vegas team totals / spreads | game environment → boom/bust, garbage-time | free-ish odds pages |
 | ESPN `kona_playercard` weekly | opponent-adjusted projection, matchup rank | already reachable via the ESPN client |
 | Weather (kickoff conditions) | wind/precip → passing & kicking downgrades | free weather APIs, stadium lat/long table |

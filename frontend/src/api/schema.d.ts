@@ -142,6 +142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fpl/squads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Squads
+         * @description Asks FPL who owns whom now, at most once a minute.
+         */
+        post: operations["fpl_read_squads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fpl/standings": {
         parameters: {
             query?: never;
@@ -1339,6 +1359,31 @@ export interface components {
             /** Xiproj */
             xiProj: number;
         };
+        /**
+         * FplLineup
+         * @description The lineup to set for the next gameweek.
+         */
+        FplLineup: {
+            /** Cover */
+            cover: components["schemas"]["LineupCover"][];
+            /** Deadline */
+            deadline: string | null;
+            /** Formation */
+            formation: string;
+            /**
+             * Gone
+             * @default []
+             */
+            gone: string[];
+            /** Gw */
+            gw: number;
+            /** Points */
+            points: number;
+            /** Rows */
+            rows: components["schemas"]["FplSquadRow"][];
+            /** Sincegw */
+            sinceGw: number | null;
+        };
         /** FplLiveHome */
         FplLiveHome: {
             /** Gw */
@@ -1397,6 +1442,8 @@ export interface components {
             bestXiTotals: number[];
             /** Gws */
             gws: number[];
+            lineup: components["schemas"]["FplLineup"] | null;
+            lineupAfter: components["schemas"]["FplLineup"] | null;
             /** Squad */
             squad: components["schemas"]["FplPlayer"][];
             /** Stash */
@@ -1412,14 +1459,13 @@ export interface components {
             /** Checklist */
             checklist: components["schemas"]["CheckItem"][];
             fixtureRun: components["schemas"]["FixtureRun"] | null;
-            /** Formation */
-            formation: string;
             /** Gws */
             gws: number[];
             /** Hassquad */
             hasSquad: boolean;
             /** Leaguesize */
             leagueSize: number;
+            lineup: components["schemas"]["FplLineup"] | null;
             live: components["schemas"]["FplLiveView"] | null;
             /** Modelcheck */
             modelCheck: components["schemas"]["ModelCheckRow"][];
@@ -1427,12 +1473,8 @@ export interface components {
             myRank: number | null;
             /** Nextgw */
             nextGw: number;
-            /** Nextgwproj */
-            nextGwProj: number;
             /** Rospergw */
             rosPerGw: number;
-            /** Squad */
-            squad: components["schemas"]["FplSquadRow"][];
             /** Teams */
             teams: number;
         };
@@ -1552,6 +1594,11 @@ export interface components {
         };
         /** FplSquadRow */
         FplSquadRow: {
+            /**
+             * New
+             * @default false
+             */
+            new: boolean;
             player: components["schemas"]["FplPlayer"];
             /** Starting */
             starting: boolean;
@@ -1847,6 +1894,20 @@ export interface components {
             mode: "protect" | "hold" | "chase" | "free";
             /** Text */
             text: string;
+        };
+        /**
+         * LineupCover
+         * @description Why someone who may not play starts: the man who'd come on for him.
+         */
+        LineupCover: {
+            /** Starter */
+            starter: string;
+            /** Starterpoints */
+            starterPoints: number;
+            /** Sub */
+            sub: string;
+            /** Subpoints */
+            subPoints: number;
         };
         /** LiveCaptain */
         LiveCaptain: {
@@ -3847,6 +3908,15 @@ export interface components {
             /** Xptslow */
             xptsLow: number | null;
         };
+        /** SquadsRead */
+        SquadsRead: {
+            /** Answered */
+            answered: boolean;
+            /** At */
+            at: string | null;
+            /** Changed */
+            changed: boolean;
+        };
         /** StartSitRow */
         StartSitRow: {
             /**
@@ -4535,6 +4605,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplRivalsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fpl_read_squads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadsRead"];
                 };
             };
             /** @description Validation Error */

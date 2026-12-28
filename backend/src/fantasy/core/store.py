@@ -34,3 +34,13 @@ def set_setting(session: Session, key: str, value: str) -> None:
 
 def get_document(session: Session, key: str) -> Any:
     return session.scalar(select(M.Document.payload).where(M.Document.key == key))
+
+
+def put_document(session: Session, key: str, payload: Any) -> None:
+    stmt = insert(M.Document).values(key=key, payload=payload)
+    session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[M.Document.key],
+            set_={"payload": stmt.excluded.payload, "updated_at": func.now()},
+        )
+    )

@@ -45,6 +45,8 @@ class Docs:
     FPL_WAIVERS = "fpl.waivers"
     # FPL start chances, {gameweek: {player: chance}}, this season's.
     FPL_STARTS = "fpl.starts"
+    # When a page last asked FPL who owns whom, between two syncs.
+    FPL_SQUADS_READ = "fpl.squads_read"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.
     NBA_LEAGUE = "nba.league"
     # Season totals as the current matchup began, to grade its predictions with.
