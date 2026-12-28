@@ -254,8 +254,7 @@ def _set_minutes_prior(players: list[Player], raw_minutes: dict[int, float], pla
 
 def _mark_penalty_takers(players: list[Player], pen_signal: dict[int, tuple[float, int]]) -> None:
     """Best-guess first-choice penalty taker per club: whoever has direct penalty
-    evidence (missed/scored one), breaking ties on goals scored. Only a hint —
-    the `set_piece_roles` override table is the source of truth."""
+    evidence (missed/scored one), breaking ties on goals scored. Only a hint."""
     by_club: dict[int, list[Player]] = {}
     for p in players:
         by_club.setdefault(p.team_id, []).append(p)

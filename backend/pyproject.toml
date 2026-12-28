@@ -29,7 +29,6 @@ jobs = [
     "pulp>=3.3,<4",
     "rapidfuzz>=3.9",
     "python-dateutil>=2.9",
-    "curl_cffi>=0.7",
 ]
 # Training and predicting; `ml` adds what the backtest needs. The `model` service
 # on Vercel installs only this (model/pyproject.toml), to stay under its size limit.
