@@ -2103,6 +2103,16 @@
             "title": "Providerrank",
             "type": "integer"
           },
+          "returnAssumed": {
+            "default": false,
+            "title": "Returnassumed",
+            "type": "boolean"
+          },
+          "returnNote": {
+            "default": "",
+            "title": "Returnnote",
+            "type": "string"
+          },
           "ros": {
             "title": "Ros",
             "type": "number"
@@ -2203,6 +2213,8 @@
           "ppg",
           "totalPoints",
           "gws",
+          "returnNote",
+          "returnAssumed",
           "ml",
           "oppTag"
         ],

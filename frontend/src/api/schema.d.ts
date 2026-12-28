@@ -1470,6 +1470,16 @@ export interface components {
             proj: number;
             /** Providerrank */
             providerRank: number;
+            /**
+             * Returnassumed
+             * @default false
+             */
+            returnAssumed: boolean;
+            /**
+             * Returnnote
+             * @default
+             */
+            returnNote: string;
             /** Ros */
             ros: number;
             /** Rosppg */

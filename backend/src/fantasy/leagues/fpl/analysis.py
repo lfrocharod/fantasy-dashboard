@@ -178,10 +178,15 @@ def neutral_value(p: FplPlayer, h: str) -> float:
     """What a typical rival would value the player at over a window — season
     output plus a draft-rank floor, deliberately NOT our form-sensitive
     projection, so an "easy sell" is one both sides think they win."""
+    there, start = 1.0, p.p_start
     if p.unavailable:
-        return 0.0
+        # out now, but worth what's left of the window once he's back
+        share = p.avail_near if h == "medium" else p.avail_ros if h == "season" else 0.0
+        if not share:
+            return 0.0
+        there, start = share, p.fit_start
     rate = 0.62 * p.ppg + 0.38 * rank_to_ppg(p.provider_rank)
-    avail = 0.55 + 0.45 * min(1.0, p.p_start / 0.9)
+    avail = there * (0.55 + 0.45 * min(1.0, start / 0.9))
     return rate * window_gws(p, h) * avail
 
 
@@ -253,10 +258,9 @@ def weak_spots(
 
 
 LONG_TERM_NEWS = re.compile(
-    r"unknown return|out for the season|long[- ]term|acl|achilles|surgery|"
-    r"expected back .*(oct|nov|dec|jan)",
-    re.I,
+    r"unknown return|out for the season|long[- ]term|acl|achilles|surgery", re.I
 )
+LONG_TERM_WEEKS = 6
 RETURN_SOON = re.compile(r"expected back|late fitness test|knock|assessed|day[- ]to[- ]day", re.I)
 
 
@@ -272,8 +276,10 @@ def stash_candidates(players: Sequence[FplPlayer], mine_ids: set[str]) -> list[F
         elite = p.provider_rank <= 30 or p.fit_horizon / 6 >= 5.8
         if not elite:
             return False
-        long_term = bool(LONG_TERM_NEWS.search(p.news)) or (
-            p.status == "i" and not RETURN_SOON.search(p.news)
+        long_term = (
+            bool(LONG_TERM_NEWS.search(p.news))
+            or (p.status == "i" and not RETURN_SOON.search(p.news))
+            or (p.weeks_out or 0) > LONG_TERM_WEEKS
         )
         return not (long_term and p.provider_rank > 12)
 
