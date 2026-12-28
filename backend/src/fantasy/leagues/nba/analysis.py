@@ -188,15 +188,17 @@ def _valuer(ahead: int) -> Callable[[NbaPlayer], float]:
 
 def plan_days(
     roster: Sequence[NbaPlayer], days: Sequence[int], games: Games, slots: Sequence[str],
-    today: int | None = None,
+    today: int | None = None, first_slots: Sequence[str] | None = None,
 ) -> WeekPlan:
     """The best lineup for each day. Players on IR can't start; an injury tag
-    weighs less the further ahead the day is."""
+    weighs less the further ahead the day is. `first_slots` are the slots still
+    open on the first day, when some are held by players whose game has begun."""
     start = days[0] if today is None and days else (today or 0)
     out = []
     for d in days:
         active = [p for p in roster if p.slot != "IR" and plays(p, d, games)]
-        seats, benched = best_lineup(active, _valuer(d - start), slots)
+        seats, benched = best_lineup(
+            active, _valuer(d - start), first_slots if d == start and first_slots is not None else slots)
         playing = {p.ext_id for p in active}
         out.append(DayPlan(d, seats, benched, [p for p in roster if p.ext_id not in playing]))
     return WeekPlan(out)
@@ -255,13 +257,14 @@ def streams(
     roster: Sequence[NbaPlayer], free_agents: Sequence[NbaPlayer], days: Sequence[int],
     games: Games, slots: Sequence[str], ros: Callable[[NbaPlayer], float],
     limits: Mapping[str, int] | None = None, n_adds: int = 30, n_drops: int = 3,
+    first_slots: Sequence[str] | None = None,
 ) -> list[Stream]:
     """Add/drop pairs that raise this matchup's projection: each free agent with
     games left, swapped for whichever of your least valuable players gains the
     most. Waiver-wire players are left out (claims don't clear in time)."""
     if not days:
         return []
-    base = plan_days(roster, days, games, slots).total
+    base = plan_days(roster, days, games, slots, first_slots=first_slots).total
     droppable = [p for p in roster if p.droppable and p.slot != "IR"]
     drops = sorted(droppable, key=lambda p: (keep_value(p), p.ext_id))[:n_drops]
     adds = sorted(
@@ -277,7 +280,7 @@ def streams(
             cap = (limits or {}).get(a.pos)
             if cap is not None and sum(1 for p in after if p.pos == a.pos) > cap:
                 continue
-            gain = plan_days(after, days, games, slots).total - base
+            gain = plan_days(after, days, games, slots, first_slots=first_slots).total - base
             if best is None or gain > best.gain:
                 best = Stream(a, d, gain, games_in(a, days, games), ros(a) - ros(d))
         if best is not None and best.gain >= 1:
