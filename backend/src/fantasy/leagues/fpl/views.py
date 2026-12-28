@@ -55,7 +55,11 @@ class Board:
 
     @property
     def my_squad(self) -> list[FplPlayer]:
-        return [self.by_id[s.ext_id] for s in self.lineup if s.ext_id in self.by_id]
+        """Everyone you own on FPL's public ownership list. The stored lineup is
+        only as new as the last gameweek you played unless a login lets us read
+        Pick Team, so it stands in just when there's no ownership."""
+        owned = [p for p in self.players if self.my_entry_id and p.owner == self.my_entry_id]
+        return owned or [self.by_id[s.ext_id] for s in self.lineup if s.ext_id in self.by_id]
 
     @property
     def fallback_names(self) -> dict[str, str]:
@@ -233,17 +237,16 @@ def live_view(live: dict[str, Any], b: Board,
 
 
 def _checklist(
-    xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int, src: str | None
+    xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int, src: str | None, moves: str
 ) -> list[CheckItem]:
     c: list[CheckItem] = []
     live = src == "my-team"
     if live:
         text = "Showing your live Pick Team XI from FPL"
-    elif src and src.startswith("event/"):
-        text = (f"Showing your last fielded XI (GW{src[6:]}) — add the login token in Setup "
-                "so we read your live Pick Team")
     else:
-        text = "No lineup pulled yet — showing the model's best XI (run the FPL sync)"
+        shown = f"your XI from GW{src[6:]}" if src else "the model's best XI"
+        text = (f"We can't see the lineup you've picked for GW{next_gw or '?'}: FPL only shows it with a "
+                f"login token (add one in Setup). Showing {shown}{moves}")
     c.append(CheckItem(ok=live, text=text))
     not_nailed = [p for p in xi if 0 < p.p_start < 0.7]
     c.append(CheckItem(
@@ -337,13 +340,19 @@ def overview(session: Session) -> S.FplOverview:
     squad = b.my_squad
     gws = b.gws
     next_gw = gws[0] if gws else 0
-    set_xi = [b.by_id[s.ext_id] for s in b.lineup if s.starter and s.ext_id in b.by_id]
-    set_bench = [b.by_id[s.ext_id] for s in b.lineup if not s.starter and s.ext_id in b.by_id]
+    owned = {p.ext_id for p in squad}
+    set_xi = [b.by_id[s.ext_id] for s in b.lineup if s.starter and s.ext_id in owned]
     src = b.lineup[0].source if b.lineup else None
+    # who came and went since that lineup was fielded
+    fielded = {s.ext_id for s in b.lineup}
+    came = [p.name for p in squad if fielded and p.ext_id not in fielded]
+    went = [b.by_id[i].name for i in fielded - owned if i in b.by_id]
+    moves = "".join(f"; {word} since: {', '.join(sorted(names))}"
+                    for word, names in (("new", came), ("gone", went)) if names)
     from_app = len(set_xi) >= 11
     model = A.best_xi(squad) if len(squad) >= 11 else None
     xi = set_xi if from_app else (model.xi if model else [])
-    bench = set_bench if from_app else (model.bench if model else [])
+    bench = [p for p in squad if p not in xi]
     formation = (
         f"{sum(p.pos == 'DEF' for p in xi)}-{sum(p.pos == 'MID' for p in xi)}-"
         f"{sum(p.pos == 'FWD' for p in xi)}" if xi else ""
@@ -390,7 +399,7 @@ def overview(session: Session) -> S.FplOverview:
         league_size=len(b.entries),
         live=live,
         swaps=swaps,
-        checklist=_checklist(xi, bench, next_gw, src if from_app else None),
+        checklist=_checklist(xi, bench, next_gw, src if from_app else None, moves),
         squad=[S.FplSquadRow(player=out(p), starting=p.ext_id in starting) for p in ordered],
         fixture_run=_fixture_run(squad),
         model_check=model_check(session),

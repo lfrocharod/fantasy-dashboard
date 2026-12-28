@@ -54,7 +54,9 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
 
       {o.swaps.length > 0 && (
         <div className="card border-l-2 border-[var(--warn)] p-3 text-sm">
-          <b className="text-[var(--warn)]">Bench call vs your set XI:</b>
+          <b className="text-[var(--warn)]">
+            Bench call vs {o.lineupSource === "my-team" ? "your set XI" : "your last fielded XI"}:
+          </b>
           <ul className="mt-1 space-y-0.5">
             {o.swaps.map((s) => (
               <li key={s.out.extId}>
@@ -73,11 +75,11 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
       <section className="space-y-2">
         <SubHeading>
           Your squad{" "}
-          {o.fromApp && (
-            <span className="font-normal normal-case">
-              · {o.lineupSource === "my-team" ? "live Pick Team" : "last fielded XI"} ({o.formation})
-            </span>
-          )}
+          <span className="font-normal normal-case">
+            · {o.lineupSource === "my-team" ? "live Pick Team" : o.fromApp ? "last fielded XI" : "model's best XI"}
+            {o.formation && ` (${o.formation})`}
+            {o.lineupSource !== "my-team" && " — your chosen lineup is unknown"}
+          </span>
         </SubHeading>
         <div className="card table-wrap">
           <table className="dtable">
