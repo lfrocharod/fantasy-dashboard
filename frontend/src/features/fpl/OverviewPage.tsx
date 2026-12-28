@@ -67,13 +67,13 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
           played shows at the top of this page.
         </p>
         <div className="card table-wrap">
-          <table className="dtable">
+          <table className="dtable dtable-tight">
             <thead>
               <tr>
                 <th>Pos</th>
                 <th>Player</th>
-                <th>Team</th>
-                <th>Opp (GW{o.nextGw || "?"})</th>
+                <th className="hide-sm">Team</th>
+                <th>Opp<span className="hide-sm"> (GW{o.nextGw || "?"})</span></th>
                 <th className="num">Start%</th>
                 <th className="num">Next</th>
                 <th className="num">ROS</th>
@@ -92,7 +92,7 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
                       {p.name}
                       <Flags p={p} />
                     </td>
-                    <td className="text-[var(--muted)]">{p.team}</td>
+                    <td className="hide-sm text-[var(--muted)]">{p.team}</td>
                     <td className="font-medium" style={{ color: g?.opp ? (FDR_TEXT[g.fdr] ?? "var(--muted)") : "var(--muted)" }}
                       title={g?.opp ? `${p.pos} difficulty ${g.fdr}/5${g.fdrAtt ? ` — goals/assists ${g.fdrAtt}/5, clean sheet ${g.fdrDef}/5` : ""}` : "no fixture"}>
                       {g?.opp || "–"}
@@ -225,7 +225,7 @@ function FixtureRun({ run }: { run: Api["FixtureRun"] }) {
     <section className="space-y-2">
       <SubHeading>Your fixture run — next {run.gws.length} GW</SubHeading>
       <div className="card table-wrap">
-        <table className="dtable">
+        <table className="dtable dtable-tight">
           <thead>
             <tr>
               <th>Player</th>

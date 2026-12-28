@@ -170,14 +170,32 @@ table.dtable td.center {
   text-align: center;
 }
 
-/* Phone: tighten tables, and let pages hide low-priority columns. */
+/* Phone: tighten tables, wrap names rather than push the numbers out of view,
+   and let pages hide low-priority columns. */
 @media (max-width: 640px) {
   table.dtable {
     font-size: 0.8rem;
   }
   table.dtable th,
   table.dtable td {
-    padding: 0.45rem 0.5rem;
+    padding: 0.45rem 0.4rem;
+  }
+  table.dtable th,
+  table.dtable td:not(.num) {
+    white-space: normal;
+  }
+  /* for tables with many short columns, like one per gameweek */
+  table.dtable-tight th,
+  table.dtable-tight td {
+    padding-inline: 0.2rem;
+  }
+  /* small buttons, tall enough for a thumb */
+  .tap {
+    min-height: 2.25rem;
+  }
+  /* iPhone browsers zoom in on a field with smaller text, and stay zoomed */
+  .input {
+    font-size: 1rem;
   }
   .hide-sm {
     display: none !important;

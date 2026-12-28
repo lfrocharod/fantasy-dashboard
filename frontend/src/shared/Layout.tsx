@@ -23,7 +23,7 @@ function TopNav({ demo }: { demo: boolean }) {
   }
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:gap-6 sm:px-4">
+      <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-1.5 sm:gap-6 sm:px-4 sm:py-2.5">
         <Link to="/" className="shrink-0 font-semibold">
           <span aria-hidden>⚽</span>
           <span className="ml-1 hidden sm:inline">Fantasy Dashboard</span>
@@ -35,7 +35,7 @@ function TopNav({ demo }: { demo: boolean }) {
               to={l.to}
               end={l.end}
               className={({ isActive }) =>
-                `shrink-0 whitespace-nowrap ${isActive ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]"}`
+                `shrink-0 whitespace-nowrap py-2 sm:py-0 ${isActive ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]"}`
               }
             >
               <span className="sm:hidden">{l.short}</span>
@@ -103,14 +103,14 @@ function DataAge({ league }: { league: string }) {
 export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string][] }) {
   return (
     <div>
-      <nav className="flex flex-wrap gap-1 border-b border-[var(--border)]" aria-label="sections">
+      <nav className="flex flex-wrap border-b border-[var(--border)] sm:gap-1" aria-label="sections">
         {tabs.map(([path, label]) => (
           <NavLink
             key={path}
             to={path ? `${base}/${path}` : base}
             end={!path}
             className={({ isActive }) =>
-              `-mb-px border-b-2 px-3 py-2 text-sm ${
+              `-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
                 isActive
                   ? "border-[var(--accent)] font-medium text-[var(--accent)]"
                   : "border-transparent text-[var(--muted)]"

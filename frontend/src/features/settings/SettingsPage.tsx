@@ -152,7 +152,7 @@ function XgCoverage({ cov }: { cov: Api["XgCoverage"] }) {
                 <th>Team</th>
                 <th className="num">Price</th>
                 <th>Why</th>
-                <th className="num">uefa id</th>
+                <th className="num hide-sm">uefa id</th>
               </tr>
             </thead>
             <tbody>
@@ -162,7 +162,7 @@ function XgCoverage({ cov }: { cov: Api["XgCoverage"] }) {
                   <td>{m.team}</td>
                   <td className="num">{m.price.toFixed(1)}</td>
                   <td className="text-xs text-[var(--muted)]">{REASON_LABEL[m.reason] ?? m.reason}</td>
-                  <td className="num font-mono text-xs">{m.id}</td>
+                  <td className="num hide-sm font-mono text-xs">{m.id}</td>
                 </tr>
               ))}
             </tbody>

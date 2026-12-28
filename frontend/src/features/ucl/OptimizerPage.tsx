@@ -246,12 +246,12 @@ function SquadTable({ picks }: { picks: SquadPick[] }) {
       b.horizonXpts - a.horizonXpts,
   );
   return (
-    <table className="dtable">
+    <table className="dtable dtable-tight">
       <thead>
         <tr>
           <th>Pos</th>
           <th>Player</th>
-          <th>Team</th>
+          <th className="hide-sm">Team</th>
           <th>Opponent</th>
           <th className="num">€m</th>
           <th className="num">Proj (horizon)</th>
@@ -265,7 +265,7 @@ function SquadTable({ picks }: { picks: SquadPick[] }) {
               <PosBadge position={p.position} />
             </td>
             <td className="font-medium">{p.name}</td>
-            <td>{p.team}</td>
+            <td className="hide-sm">{p.team}</td>
             <OppCell {...p} />
             <td className="num">{fmt(p.price)}</td>
             <td className="num font-semibold">{fmt(p.horizonXpts, 0)}</td>
@@ -450,7 +450,7 @@ function AnalysisSections({ data }: { data: Output }) {
                   </span>
                 </div>
                 <div className="table-wrap">
-                  <table className="dtable">
+                  <table className="dtable dtable-tight">
                     <thead>
                       <tr>
                         <th>Pos</th>

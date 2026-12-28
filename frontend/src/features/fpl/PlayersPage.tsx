@@ -74,7 +74,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
               <th className="num hide-sm">ICT90</th>
               <th className="num hide-sm" title="expected goals conceded per 90 while on the pitch — lower is better for DEF/GK value">xGC90</th>
               <th className="num hide-sm">Form</th>
-              <th>Owner</th>
+              <th className={availableOnly ? "hide-sm" : undefined}>Owner</th>
             </tr>
           </thead>
           <tbody>
@@ -104,7 +104,7 @@ function Players({ d }: { d: Api["BoardResponse"] }) {
                 </td>
                 <td className="num hide-sm">{p.pos === "FWD" || !p.xgc90 ? "–" : fmt(p.xgc90, 2)}</td>
                 <td className="num hide-sm">{fmt(p.form)}</td>
-                <td className="text-xs">
+                <td className={`text-xs ${availableOnly ? "hide-sm" : ""}`}>
                   {mine.has(p.extId) ? (
                     <span className="text-[var(--accent)]">you</span>
                   ) : p.available ? (

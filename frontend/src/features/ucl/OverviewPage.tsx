@@ -90,9 +90,9 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
                     <th>Home</th>
                     <th>Away</th>
                     <th className="num">Score</th>
-                    <th className="num">xG (H)</th>
-                    <th className="num">xG (A)</th>
-                    <th>Status</th>
+                    <th className="num hide-sm">xG (H)</th>
+                    <th className="num hide-sm">xG (A)</th>
+                    <th className="hide-sm">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -104,9 +104,9 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
                         <td>{f.homeTeam}</td>
                         <td>{f.awayTeam}</td>
                         <td className="num font-semibold tabular-nums">{played ? `${f.homeGoals ?? 0}–${f.awayGoals ?? 0}` : "–"}</td>
-                        <td className="num">{fmt(f.homeXg)}</td>
-                        <td className="num">{fmt(f.awayXg)}</td>
-                        <td>{f.status}</td>
+                        <td className="num hide-sm">{fmt(f.homeXg)}</td>
+                        <td className="num hide-sm">{fmt(f.awayXg)}</td>
+                        <td className="hide-sm">{f.status}</td>
                       </tr>
                     );
                   })}
@@ -127,13 +127,13 @@ function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
         <tr>
           <th>Pos</th>
           <th>Player</th>
-          <th>Team</th>
+          <th className="hide-sm">Team</th>
           <th>Opp</th>
-          <th className="num">Price</th>
-          <th className="num">Form</th>
-          <th className="num">xGI90</th>
+          <th className="num hide-sm">Price</th>
+          <th className="num hide-sm">Form</th>
+          <th className="num hide-sm">xGI90</th>
           <th className="num">P(start)</th>
-          <th className="num">xMin</th>
+          <th className="num hide-sm">xMin</th>
           <th className="num">xPts</th>
           <th />
         </tr>
@@ -150,7 +150,7 @@ function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
               <td>
                 {r.name} <StatusDot code={r.statusCode} detail={r.statusDetail} />
               </td>
-              <td>{r.teamName}</td>
+              <td className="hide-sm">{r.teamName}</td>
               <td
                 className="font-medium"
                 style={{ color: opp ? FDR_TEXT[opp.fdr.pos] : "var(--muted)" }}
@@ -158,15 +158,15 @@ function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
               >
                 {opp ? `${opp.name} (${opp.home ? "H" : "A"})` : "–"}
               </td>
-              <td className="num">{fmt(r.price)}</td>
-              <td className="num">{fmt(r.uefaForm)}</td>
-              <td className="num text-[var(--muted)]">{fmt(r.xgi90, 2)}</td>
+              <td className="num hide-sm">{fmt(r.price)}</td>
+              <td className="num hide-sm">{fmt(r.uefaForm)}</td>
+              <td className="num hide-sm text-[var(--muted)]">{fmt(r.xgi90, 2)}</td>
               <td className="num">
                 {pct != null ? `${pct}%` : "–"}
                 {r.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
                 {r.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
               </td>
-              <td className="num">{fmt(r.expMinutes, 0)}</td>
+              <td className="num hide-sm">{fmt(r.expMinutes, 0)}</td>
               <td className="num font-semibold">{fmt(r.xpts)}</td>
               <td>{r.recommendedCaptain ? "🅲" : r.isCaptain ? "(c)" : ""}</td>
             </tr>
