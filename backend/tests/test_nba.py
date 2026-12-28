@@ -231,6 +231,32 @@ def test_tonights_advice_works_around_players_already_locked() -> None:
     assert [p.ext_id for p in start] == ["1", "4"]
 
 
+def test_only_the_player_who_makes_room_is_benched() -> None:
+    """Most starters have no game on a quiet night. One of them makes room, in a
+    slot the new starter can fill; the others can stay where they are."""
+    from fantasy.leagues.nba import views as V
+
+    centre = player("1", 30, ["C"], team=1, slot="BE")  # the only one with a game
+    guard, forward = player("2", 20, ["PG"], team=2, slot="PG"), player("3", 18, ["PF"], team=2, slot="F")
+    anyone = player("4", 25, ["SF"], team=2, slot="UT")
+    roster = [centre, guard, forward, anyone]
+    for p in roster:
+        p.owner_team_id = 1
+
+    def moves(**slots: int) -> tuple[list[str], list[str]]:
+        lg = V.League(
+            name="", players=roster, my_team_id=1, entries=[], matchups=[], slot_counts=slots, ir_slots=0,
+            limits={}, periods={1: (1, 3)}, day_dates={d: date(2026, 10, 19 + d) for d in (1, 2, 3)},
+            games={1: {2: (9, True)}}, abbrev={}, pro_names={}, team_names={}, today=2, pinned=False,
+            reg_periods=1, playoff_periods=[], playoff_teams=4, acquisitions={}, trade_deadline=None, warnings=[],
+        )
+        start, bench = V._today_moves(lg, lg.my_roster)
+        return [p.ext_id for p in start], [p.ext_id for p in bench]
+
+    assert moves(PG=1, F=1, UT=1) == (["1"], ["4"])  # a centre fits UT, not PG or F
+    assert moves(PG=1, F=1, UT=2) == (["1"], [])  # a UT slot is open
+
+
 def test_pickups_leave_out_games_already_under_way(monkeypatch: pytest.MonkeyPatch) -> None:
     """A free agent whose game has tipped off can't score for you tonight, and
     one who plays later needs a slot that no locked starter is holding."""

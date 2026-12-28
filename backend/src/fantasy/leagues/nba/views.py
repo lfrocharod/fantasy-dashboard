@@ -326,7 +326,9 @@ def _today_moves(lg: League, roster: list[NbaPlayer],
                  now: datetime | None = None) -> tuple[list[NbaPlayer], list[NbaPlayer]]:
     """(start these tonight, bench these) against the lineup ESPN has set.
     ESPN locks a player's slot when his game tips off: he stays where he is,
-    and the rest are arranged in the slots left."""
+    and the rest are arranged in the slots left. One player is benched for each
+    who starts, and only if no open slot fits: a starter without a game does no
+    harm where he is."""
     if lg.today not in lg.days_left:
         return [], []
     locked = lg.locked(roster, now)
@@ -336,9 +338,20 @@ def _today_moves(lg: League, roster: list[NbaPlayer],
     seats, _ = A.best_lineup(playing, A.game_value, slots)
     best = {s.player.ext_id for s in seats if s.player}
     start = [p for p in playing if p.ext_id in best and p.slot in ("BE", "")]
-    bench = [p for p in roster
-             if p.ext_id not in locked and p.slot not in ("BE", "IR", "") and p.ext_id not in best]
-    return start, (bench if start else [])
+    seated = [p for p in roster if p.ext_id not in locked and p.slot not in ("BE", "IR", "")]
+    spare = [p for p in seated if p.ext_id not in best]
+    has_game = {p.ext_id for p in playing}
+    open_slots = Counter(slots) - Counter(p.slot for p in seated)
+    bench: list[NbaPlayer] = []
+    for p in start:
+        if fits := next((s for s in p.slots if open_slots[s] > 0), None):
+            open_slots[fits] -= 1
+        elif spare:
+            # someone whose slot he can take, sooner a player with no game
+            out = min(spare, key=lambda q: (q.slot not in p.slots, q.ext_id in has_game, A.game_value(q)))
+            spare.remove(out)
+            bench.append(out)
+    return start, bench
 
 
 def _when(lg: League, pinned: bool, now: datetime | None = None) -> str:
