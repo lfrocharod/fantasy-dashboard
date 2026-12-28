@@ -92,6 +92,10 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
     return out
 
 
+def _in(hours: float) -> str:
+    return "<1h" if hours < 1 else f"{js_round(hours)}h"
+
+
 def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     b = fpl_views.load_board(session)
     squad = b.my_squad
@@ -122,11 +126,24 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"{injured} player{'s' if injured > 1 else ''} in your FPL squad flagged "
             "injured/doubtful — check your lineup.",
         ))
-    if claim:
+    upgrade = (f"add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
+               f"for your best XI over the next {len(b.gws)} gameweeks.") if claim else ""
+    times = fpl_views.waiver_times(session, b) if out.active else None
+    closes = _hours_until(times["waivers_at"]) if times else None
+    locks = _hours_until(times["deadline"]) if times else None
+    if closes is not None and 0 < closes < 24:
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl",
-            text=f"Waiver upgrade: add {claim.name}, drop {claim.drop}: +{claim.gain} projected points "
-            f"for your best XI over the next {len(b.gws)} gameweeks.",
+            league="FPL", tone="bad" if closes < 12 else "warn", href="/fpl/optimizer",
+            text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
+        ))
+    elif claim:
+        alerts.append(S.Alert(
+            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+        ))
+    if locks is not None and 0 < locks < 24:
+        alerts.append(S.Alert(
+            league="FPL", tone="bad" if locks < 12 else "warn", href="/fpl",
+            text=f"FPL deadline for GW{out.gw} in {_in(locks)} — set your lineup.",
         ))
     return out
 
