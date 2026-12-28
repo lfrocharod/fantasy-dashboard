@@ -143,7 +143,15 @@ def _rank_pstart(rank) -> float:
     return 0.14
 
 
+# A doubt starts less often than FPL's percentage says, since that is his chance
+# of being there at all. Of regulars flagged 75, 50 and 25% in 2025-26 and the
+# first 17 gameweeks of 2026-27, 48, 24 and 9% started (260, 51 and 32 cases),
+# against 86% of the fit ones. These are shares of his usual start chance.
+_DOUBT_START = {75: 0.55, 50: 0.28, 25: 0.10}
+
+
 def _avail(el: dict, assume_fit: bool) -> float:
+    """What's left of his usual start chance for the next match."""
     if assume_fit:
         return 1.0
     status = el.get("status", "a")
@@ -151,7 +159,7 @@ def _avail(el: dict, assume_fit: bool) -> float:
         return 0.0
     chance = el.get("chance_of_playing_next_round")
     if chance is not None:
-        return _num(chance) / 100.0
+        return _DOUBT_START.get(int(_num(chance)), _num(chance) / 100.0)
     return 0.55 if status == "d" else 1.0
 
 

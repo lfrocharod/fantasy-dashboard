@@ -21,6 +21,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - An icon and a short name for a phone's home screen.
 
 ### Fixed
+- **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
+  player's usual chance to start; over two seasons such regulars started about
+  half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.
