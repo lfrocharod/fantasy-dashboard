@@ -6,6 +6,7 @@ Vercel build (migrations) and in the compose stack.
     fantasy sync all [--mode fast|full]                    # every league
     fantasy draft-board --sport nfl --sync --loop 15       # draft-night pick tracker
     fantasy calibrate [--matchday N] [--played-only]       # grade the UCL model
+    fantasy cloud-secrets                                  # set up the cloud sync
     fantasy db upgrade | current | stamp REV               # Alembic migrations
     fantasy ml backtest | train                            # the learned FPL points model
     fantasy nba snapshot --league-id ID --season Y --out F # raw ESPN basketball JSON (dev)
@@ -254,6 +255,12 @@ def cmd_nba_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cloud_secrets(args: argparse.Namespace) -> int:
+    from fantasy import cloud_secrets
+
+    return cloud_secrets.main(args.env_file)
+
+
 def cmd_openapi(args: argparse.Namespace) -> int:
     """Print the API's OpenAPI schema (the frontend generates its client from it)."""
     import json
@@ -305,6 +312,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="UCL only — no database writes")
     s.add_argument("--board-only", action="store_true", help="FPL/NFL only — skip the league sync")
     s.set_defaults(func=cmd_sync)
+
+    cs = sub.add_parser("cloud-secrets", help="give the cloud sync its secrets (docs/cloud-sync.md)")
+    cs.set_defaults(func=cmd_cloud_secrets)
 
     d = sub.add_parser("draft-board", help="draft-night board + live pick sync")
     d.add_argument("--sport", choices=("nfl", "fpl"), default="nfl")
