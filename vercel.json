@@ -9,6 +9,18 @@
       "service": "sync",
       "function": "fastapi"
     },
+    "nba-check": {
+      "schedule": "20,35,50 15-21 * * 1-5",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
+    "nba-check-weekend": {
+      "schedule": "20,35,50 10-21 * * 0,6",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
     "fpl-model": {
       "schedule": "35 4 * * *",
       "timezone": "America/Mexico_City",

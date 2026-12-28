@@ -4,7 +4,7 @@ Every sync of all leagues ends here. From 8:00 Mexico City time, the first one
 that finds something to do today or tomorrow morning sends it, and then the
 phone stays quiet, whichever machine syncs next. One thing a morning message
 can't know is a starter ruled out in the afternoon, so that is told when it
-happens.
+happens (leagues/nba/late.py looks more often on game evenings).
 
 A message is read long after it was sent, so it gives clock times. Without a
 phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
@@ -133,15 +133,17 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     lines = []
     if healthy := [p for p in roster if p.slot == "IR" and p.injury not in OUT_STATUS]:
         lines.append(Line(f"NBA: take {_names(healthy)} off IR, or ESPN blocks your other moves"))
+    tonight = lg.date(today) == now.astimezone(views.ET).date()
+    locked = lg.locked(roster, now)
+    ruled_out = tuple(p.name for p in roster if tonight and p.slot not in ("BE", "IR", "") and p.ext_id not in locked
+                      and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
     if picks := [p for p in views._pickups(lg, views._moves(lg))[0] if p.day == today]:
-        lines.append(Line("NBA pickup today: " + ", then ".join(
-            f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks)))
+        lines.append(Line(
+            "NBA pickup today" + (f", with {', '.join(ruled_out)} out" if ruled_out else "") + ": " + ", then ".join(
+                f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks), late=ruled_out))
     start, bench = views._today_moves(lg, roster, now)
-    if start and lg.date(today) == now.astimezone(views.ET).date():
+    if start and tonight:
         tips = [t for p in (*start, *bench) if (t := lg.tips.get(p.pro_team_id, {}).get(today))]
-        locked = lg.locked(roster, now)
-        ruled_out = tuple(p.name for p in roster if p.slot not in ("BE", "IR", "") and p.ext_id not in locked
-                          and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
         lines.append(Line(
             f"NBA tonight: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")
             + (f", before {clock(datetime.fromtimestamp(min(tips) / 1000, UTC), now)}" if tips else ""),

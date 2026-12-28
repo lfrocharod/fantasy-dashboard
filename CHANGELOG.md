@@ -19,6 +19,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - Home has a "Sync now" button for FPL, NFL and NBA.
 - The daily phone message covers the NFL lineup too. A league that misses two
   updates in a row is told once, and once more when it works again.
+- **NBA:** on game evenings the app checks every 15 minutes whether one of your
+  starters was ruled out, and tells your phone who to start instead and who to
+  pick up.
 - The FPL model's predictions come from the website's host once a day, with the
   model in the database, so they no longer need the home machine.
 - A finished season rests: updates, phone messages and warnings stop a week after

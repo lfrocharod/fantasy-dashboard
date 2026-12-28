@@ -188,7 +188,8 @@ def test_nba_pickup_lineup_and_injured_reserve(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(nba_views, "datetime", Clock)
     assert daily._nba(None, now) == [  # type: ignore[arg-type]
         Line("NBA: take P4 off IR, or ESPN blocks your other moves"),
-        Line("NBA pickup today: P5 for P3 (+30 this matchup), then P7 for P6 (+28 this matchup)"),
+        Line("NBA pickup today, with P1 out: P5 for P3 (+30 this matchup), then P7 for P6 (+28 this matchup)",
+             late=("P1",)),
         Line("NBA tonight: start P2 over P1, before 18:30", late=("P1",)),
     ]
     # once his game has begun he can't be replaced, so it isn't news any more
