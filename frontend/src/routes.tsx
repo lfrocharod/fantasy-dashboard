@@ -1,16 +1,20 @@
 import { createBrowserRouter, type RouteObject } from "react-router";
 import LoginPage from "@/features/auth/LoginPage";
 import { Layout } from "@/shared/Layout";
+import { PageError } from "@/shared/PageError";
 
 // Each league is its own chunk, loaded on first visit.
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
   Component: (await load()).default,
 });
 
+// A page that crashes is replaced alone: the menus of the layouts around it stay.
+const guarded = (pages: RouteObject[]): RouteObject[] => [{ ErrorBoundary: PageError, children: pages }];
+
 const ucl: RouteObject = {
   path: "ucl",
   lazy: lazy(() => import("@/features/ucl/UclLayout")),
-  children: [
+  children: guarded([
     { index: true, lazy: lazy(() => import("@/features/ucl/OverviewPage")) },
     { path: "players", lazy: lazy(() => import("@/features/ucl/PlayersPage")) },
     { path: "teams", lazy: lazy(() => import("@/features/ucl/TeamsPage")) },
@@ -18,13 +22,13 @@ const ucl: RouteObject = {
     { path: "optimizer", lazy: lazy(() => import("@/features/ucl/OptimizerPage")) },
     { path: "rivals", lazy: lazy(() => import("@/features/ucl/RivalsPage")) },
     { path: "league", lazy: lazy(() => import("@/features/ucl/LeaguePage")) },
-  ],
+  ]),
 };
 
 const fpl: RouteObject = {
   path: "fpl",
   lazy: lazy(() => import("@/features/fpl/FplLayout")),
-  children: [
+  children: guarded([
     { index: true, lazy: lazy(() => import("@/features/fpl/OverviewPage")) },
     { path: "players", lazy: lazy(() => import("@/features/fpl/PlayersPage")) },
     { path: "teams", lazy: lazy(() => import("@/features/fpl/TeamsPage")) },
@@ -33,13 +37,13 @@ const fpl: RouteObject = {
     { path: "rivals", lazy: lazy(() => import("@/features/fpl/RivalsPage")) },
     { path: "standings", lazy: lazy(() => import("@/features/fpl/StandingsPage")) },
     { path: "trade", lazy: lazy(() => import("@/features/fpl/TradePage")) },
-  ],
+  ]),
 };
 
 const nfl: RouteObject = {
   path: "nfl",
   lazy: lazy(() => import("@/features/nfl/NflLayout")),
-  children: [
+  children: guarded([
     { index: true, lazy: lazy(() => import("@/features/nfl/OverviewPage")) },
     { path: "players", lazy: lazy(() => import("@/features/nfl/PlayersPage")) },
     { path: "teams", lazy: lazy(() => import("@/features/nfl/TeamsPage")) },
@@ -49,13 +53,13 @@ const nfl: RouteObject = {
     { path: "standings", lazy: lazy(() => import("@/features/nfl/StandingsPage")) },
     { path: "trade", lazy: lazy(() => import("@/features/nfl/TradePage")) },
     { path: "draft", lazy: lazy(() => import("@/features/nfl/DraftBoardPage")) },
-  ],
+  ]),
 };
 
 const nba: RouteObject = {
   path: "nba",
   lazy: lazy(() => import("@/features/nba/NbaLayout")),
-  children: [
+  children: guarded([
     { index: true, lazy: lazy(() => import("@/features/nba/OverviewPage")) },
     { path: "lineup", lazy: lazy(() => import("@/features/nba/LineupPage")) },
     { path: "players", lazy: lazy(() => import("@/features/nba/PlayersPage")) },
@@ -63,7 +67,7 @@ const nba: RouteObject = {
     { path: "standings", lazy: lazy(() => import("@/features/nba/StandingsPage")) },
     { path: "rivals", lazy: lazy(() => import("@/features/nba/RivalsPage")) },
     { path: "trade", lazy: lazy(() => import("@/features/nba/TradePage")) },
-  ],
+  ]),
 };
 
 export const routes: RouteObject[] = [
@@ -71,7 +75,8 @@ export const routes: RouteObject[] = [
   {
     path: "/",
     Component: Layout,
-    children: [
+    ErrorBoundary: PageError,
+    children: guarded([
       { index: true, lazy: lazy(() => import("@/features/home/HomePage")) },
       { path: "settings", lazy: lazy(() => import("@/features/settings/SettingsPage")) },
       ucl,
@@ -79,7 +84,7 @@ export const routes: RouteObject[] = [
       nfl,
       nba,
       { path: "*", lazy: lazy(() => import("@/features/home/NotFoundPage")) },
-    ],
+    ]),
   },
 ];
 
