@@ -26,23 +26,17 @@ Do these in order. No command below prints a secret.
    a check with the cron schedule `17 5-22 * * *`, time zone
    `America/Mexico_City`, grace time 90 minutes. Under **Integrations** add
    **ntfy** with your topic. The check's page shows its ping URL.
-4. **The four secrets**, from a terminal on the home machine:
+4. **The secrets.** On the home machine:
 
    ```bash
-   read -rsp 'Password from step 1: ' P; sed -nE "s#^DATABASE_URL=(postgres(ql)?://)[^@]*@#\1fantasy_sync:$P@#p" ~/.config/fantasy-dashboard/env | gh secret set DATABASE_URL --env cloud-sync --repo lfrocharod/fantasy-dashboard; unset P
-   ```
-   ```bash
-   sed -n 's/^WEB_CRYPTO_KEY=//p' ~/.config/fantasy-dashboard/env | gh secret set WEB_CRYPTO_KEY --env cloud-sync --repo lfrocharod/fantasy-dashboard
-   ```
-   ```bash
-   sed -n 's/^NTFY_TOPIC=//p' ~/.config/fantasy-dashboard/env | gh secret set NTFY_TOPIC --env cloud-sync --repo lfrocharod/fantasy-dashboard
-   ```
-   ```bash
-   gh secret set HEALTHCHECK_URL --env cloud-sync --repo lfrocharod/fantasy-dashboard
+   ~/.local/share/fantasy-dashboard/runner/backend/.venv/bin/fantasy cloud-secrets
    ```
 
-   The last one asks you to paste the ping URL. `NTFY_TOPIC` and
-   `HEALTHCHECK_URL` are optional: without them those steps do nothing.
+   It asks for the password from step 1 and the ping URL from step 3 (Enter to
+   skip it). It signs in to the database with that password first, and only then
+   saves `DATABASE_URL` (as the restricted login), `WEB_CRYPTO_KEY`,
+   `NTFY_TOPIC` and, if you gave one, `HEALTHCHECK_URL`. If something is wrong it
+   says what, and saves nothing. Run it again to change them.
 5. **The switch.** **Settings → Secrets and variables → Actions → Variables →
    New repository variable**: `CLOUD_SYNC` with the value `1`.
 6. **Try it once.** **Actions → cloud sync → Run workflow** on `main`. It takes

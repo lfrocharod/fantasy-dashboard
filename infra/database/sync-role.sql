@@ -12,8 +12,12 @@ grant usage on schema public to fantasy_sync;
 -- the tables those syncs write
 grant select, insert, update, delete on
   leagues, league_entries, matchups, my_lineup, draft_players, draft_picks,
-  documents, model_predictions, advice_log
+  documents, model_predictions
 to fantasy_sync;
+-- its rows are never deleted
+grant select, insert, update on advice_log to fantasy_sync;
+-- numbers the draft picks
+grant usage on sequence draft_picks_id_seq to fantasy_sync;
 
 -- Settings also hold the UEFA login. This login sees only the draft leagues'
 -- rows; the app and the home machine own the table, so nothing changes for them.

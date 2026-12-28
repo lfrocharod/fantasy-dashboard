@@ -67,8 +67,7 @@ can't be saved, the log says `advice not saved` and the sync carries on.
 To undo it, revert the change; the unused table can stay. To remove it too, after
 the revert is live: `drop table advice_log` and `update alembic_version set
 version_num = '0004_drop_legacy_settings'`, which is all the migration's
-downgrade does. A `fantasy_sync` login made before this table existed also needs
-`grant select, insert, update on advice_log to fantasy_sync`.
+downgrade does.
 
 ## What does need a human
 
