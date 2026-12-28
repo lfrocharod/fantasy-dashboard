@@ -1,4 +1,4 @@
-"""FPL and NBA synced on Vercel, about once an hour (docs/vercel-sync.md).
+"""FPL, NFL and NBA synced on Vercel, about once an hour (docs/vercel-sync.md).
 
 Vercel's scheduler starts `run` through a service of its own (`sync` in
 vercel.json) that has no web address, so nobody else can. It does nothing unless VERCEL_SYNC is "1" on the
@@ -15,14 +15,18 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import time
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 import httpx
 from fastapi import FastAPI
 
-# Not the NFL: its sync reads FantasyPros' web pages, and Vercel rules out scrapers
-LEAGUES = ("fpl", "nba")
+LEAGUES = ("fpl", "nfl", "nba")
 SYNC_AFTER = 0.5  # hours: younger data is left alone. Two runs can start 45 minutes apart
-FRESH = 2.0  # hours: what the check-in vouches for
+FRESH = 2.0  # hours: what the check-in vouches for, and how long a failing league stays quiet
+KEEP_DAYS = 60  # of timings
+TIMES, TOLD = "sync.times", "sync.told"  # keys in `documents`
 
 
 class SyncFailed(RuntimeError):
@@ -42,20 +46,35 @@ def run() -> str:
 
     from fantasy import cli, daily
 
-    failed = [lg for lg in LEAGUES if not cli.sync_league(lg, argparse.Namespace(min_age=SYNC_AFTER))]
+    began = time.monotonic()
+    failed: list[str] = []
+    spent: dict[str, tuple[float, float]] = {}  # league: seconds, and seconds of processor time
+    for lg in LEAGUES:
+        args = argparse.Namespace(min_age=SYNC_AFTER)
+        wall, cpu = time.monotonic(), time.process_time()
+        if not cli.sync_league(lg, args):
+            failed.append(lg)
+        if not getattr(args, "skipped", False):
+            spent[lg] = (time.monotonic() - wall, time.process_time() - cpu)
     print(f"[fantasy] {daily.send(LEAGUES)}", flush=True)
-    print(f"[fantasy] {check_in()}", flush=True)
+    print(f"[fantasy] {check_in(failed)}", flush=True)
+    print(f"[fantasy] {report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE))}", flush=True)
+    from fantasy.leagues.ucl import reach
+
+    print(f"[fantasy] {reach.once()}", flush=True)
     if failed:
         raise SyncFailed(", ".join(failed))
     return "synced"
 
 
-def check_in() -> str:
-    """Tell healthchecks.io that its leagues' data is fresh, whoever synced it.
-    Never raises, and never says where it reports to."""
+def check_in(failed: Sequence[str] = ()) -> str:
+    """Tell healthchecks.io that every league synced and its data is fresh, whoever
+    synced it. Never raises, and never says where it reports to."""
     url = os.environ.get("HEALTHCHECK_URL")
     if not url:
         return "check-in: off"
+    if failed:
+        return f"check-in: not sent, failed: {', '.join(failed)}"
     try:
         from fantasy.config import Env
         from fantasy.core.db import DB
@@ -72,6 +91,59 @@ def check_in() -> str:
         return "check-in: sent"
     except Exception as e:  # noqa: BLE001 - the sync itself is done
         return f"check-in: not delivered ({type(e).__name__})"
+
+
+def report(
+    failed: Sequence[str], spent: Mapping[str, tuple[float, float]], took: float, now: datetime,
+) -> str:
+    """Save what each league's sync took, and tell the phone which league keeps
+    failing. Never raises.
+
+    `sync.times` is {day: {league: [syncs, seconds, processor seconds]}}, with the
+    whole run under "run": that one also has starting up and the runs that found
+    nothing to do. A league that failed is told once a day, from 8:00, and only
+    once its data is old: the next run often puts it right."""
+    global _counted
+    try:
+        from fantasy import daily
+        from fantasy.config import Env
+        from fantasy.core import notify
+        from fantasy.core.db import DB
+
+        db = DB(Env.load().database_url)
+        try:
+            day = now.date().isoformat()
+            times = db.get_document(TIMES) or {}
+            today = times.setdefault(day, {})
+            total = time.process_time()
+            for lg, (wall, cpu) in {**spent, "run": (took, total - _counted)}.items():
+                n, w, c = today.get(lg, (0, 0, 0))
+                today[lg] = [n + 1, round(w + wall, 1), round(c + cpu, 2)]
+            db.put_document(TIMES, {d: times[d] for d in sorted(times)[-KEEP_DAYS:]})
+            _counted = total
+
+            told = {lg: d for lg, d in (db.get_document(TOLD) or {}).items() if lg in failed}
+            ages = db.board_ages() if failed else {}
+            tell = [lg for lg in failed if ages.get(lg, FRESH + 1) > FRESH and told.get(lg) != day]
+            if tell and now.hour >= daily.FROM_HOUR and notify.notify(
+                f"Fantasy: {_names(tell)} not updating",
+                f"The last update of {_names(tell)} failed, and the data is over {FRESH:.0f} hours old. "
+                "It's tried again every hour.", tags="warning",
+            ):
+                told |= dict.fromkeys(tell, day)
+            db.put_document(TOLD, told)
+        finally:
+            db.close()
+        return "times: " + (", ".join(f"{lg} {w:.0f}s ({c:.1f}s cpu)" for lg, (w, c) in spent.items()) or "all skipped")
+    except Exception as e:  # noqa: BLE001 - the sync itself is done
+        return f"times: not saved ({type(e).__name__})"
+
+
+_counted = 0.0  # processor time of this process already in `sync.times`
+
+
+def _names(leagues: Sequence[str]) -> str:
+    return " and ".join(lg.upper() for lg in leagues)
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)

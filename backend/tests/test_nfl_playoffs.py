@@ -42,10 +42,9 @@ def _build(monkeypatch: pytest.MonkeyPatch, week: int, final: str = "UNDECIDED",
     monkeypatch.setattr(season, "fetch_league", lambda *a: league)
     monkeypatch.setattr(season.espn_nfl, "fetch_players", lambda *a, **k: players)
     monkeypatch.setattr(season, "_pro_schedule", lambda *a, **k: {})
-    for source, name in ((season.fantasypros, "fetch_weekly"), (season.fantasypros, "fetch_ros"),
-                         (season.nflverse, "fetch_usage"), (season.nflverse, "fetch_expected")):
+    for source, name in ((season.nflverse, "fetch_usage"), (season.nflverse, "fetch_expected")):
         monkeypatch.setattr(source, name, lambda *a, **k: {})
-    rows, _ = season.build(2026, "1", "", "", "ppr", 1)
+    rows, _ = season.build(2026, "1", "", "", 1)
     return {r.name: r.raw["rosProj"] for r in rows}
 
 
