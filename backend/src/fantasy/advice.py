@@ -114,7 +114,7 @@ def fpl(session: Session, now: datetime) -> list[Decision]:
         out.append(Decision(
             round=league.current_round,
             advice=Lineup([p.ext_id for p in A.best_xi(squad).xi]),
-            choice=fielded if source == "my-team" else None,
+            choice=None,  # known once the deadline has passed
             proj={p.ext_id: round(p.gws[0].xpts if p.gws else p.proj, 2) for p in squad},
         ))
     return out

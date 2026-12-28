@@ -141,7 +141,7 @@ def live_view(live: dict[str, Any], b: Board,
     finished = live.get("state") == "finished"
     gw = int(live.get("gw") or 0)
     # The lineup the sync scored the gameweek with. Older documents don't
-    # carry one: fall back to the stored Pick Team.
+    # carry one: fall back to the stored one.
     kept = live.get("lineup")
     lineup = (
         [(str(x["element"]), int(x.get("slot") or 0), bool(x.get("starter"))) for x in kept]
@@ -236,18 +236,8 @@ def live_view(live: dict[str, Any], b: Board,
     )
 
 
-def _checklist(
-    xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int, src: str | None, moves: str
-) -> list[CheckItem]:
+def _checklist(xi: Sequence[FplPlayer], bench: Sequence[FplPlayer], next_gw: int) -> list[CheckItem]:
     c: list[CheckItem] = []
-    live = src == "my-team"
-    if live:
-        text = "Showing your live Pick Team XI from FPL"
-    else:
-        shown = f"your XI from GW{src[6:]}" if src else "the model's best XI"
-        text = (f"We can't see the lineup you've picked for GW{next_gw or '?'}: FPL only shows it with a "
-                f"login token (add one in Setup). Showing {shown}{moves}")
-    c.append(CheckItem(ok=live, text=text))
     not_nailed = [p for p in xi if 0 < p.p_start < 0.7]
     c.append(CheckItem(
         ok=not not_nailed,
@@ -258,14 +248,14 @@ def _checklist(
     inj = [p for p in xi if p.unavailable]
     c.append(CheckItem(
         ok=not inj,
-        text=f"{len(inj)} unavailable in your XI: " + ", ".join(p.name for p in inj)
-        if inj else "No injured / suspended players in your XI",
+        text=f"{len(inj)} unavailable in this XI: " + ", ".join(p.name for p in inj)
+        if inj else "No injured / suspended players in this XI",
     ))
     susp = [p for p in xi if p.susp_risk]
     c.append(CheckItem(
         ok=not susp,
         text="One booking from a ban: " + ", ".join(p.name for p in susp)
-        if susp else "No suspension risk in your XI this week",
+        if susp else "No suspension risk in this XI",
     ))
     cover = sum(1 for p in bench if not p.unavailable and p.proj >= 2)
     c.append(CheckItem(
@@ -273,7 +263,7 @@ def _checklist(
         text="Bench has cover if someone doesn't play"
         if cover >= 2 else "Thin bench — a non-starter could cost you points",
     ))
-    c.append(CheckItem(ok=True, text=f"Set your lineup before the GW{next_gw or '?'} deadline"))
+    c.append(CheckItem(ok=True, text=f"Set it on FPL before the GW{next_gw or '?'} deadline"))
     return c
 
 
@@ -340,48 +330,16 @@ def overview(session: Session) -> S.FplOverview:
     squad = b.my_squad
     gws = b.gws
     next_gw = gws[0] if gws else 0
-    owned = {p.ext_id for p in squad}
-    set_xi = [b.by_id[s.ext_id] for s in b.lineup if s.starter and s.ext_id in owned]
-    src = b.lineup[0].source if b.lineup else None
-    # who came and went since that lineup was fielded
-    fielded = {s.ext_id for s in b.lineup}
-    came = [p.name for p in squad if fielded and p.ext_id not in fielded]
-    went = [b.by_id[i].name for i in fielded - owned if i in b.by_id]
-    moves = "".join(f"; {word} since: {', '.join(sorted(names))}"
-                    for word, names in (("new", came), ("gone", went)) if names)
-    from_app = len(set_xi) >= 11
-    model = A.best_xi(squad) if len(squad) >= 11 else None
-    xi = set_xi if from_app else (model.xi if model else [])
-    bench = [p for p in squad if p not in xi]
-    formation = (
-        f"{sum(p.pos == 'DEF' for p in xi)}-{sum(p.pos == 'MID' for p in xi)}-"
-        f"{sum(p.pos == 'FWD' for p in xi)}" if xi else ""
-    )
-
-    swaps: list[S.Swap] = []
-    if from_app and model:
-        set_ids = {p.ext_id for p in set_xi}
-        model_ids = {p.ext_id for p in model.xi}
-        outs_ = [p for p in set_xi if p.ext_id not in model_ids]
-        ins = [p for p in model.xi if p.ext_id not in set_ids]
-        for o in outs_:
-            i = next((x for x in ins if x.pos == o.pos), ins[0] if ins else None)
-            if i is None:
-                continue
-            gain = (i.gws[0].xpts if i.gws else i.proj) - (o.gws[0].xpts if o.gws else o.proj)
-            if gain > 0.4:
-                swaps.append(S.Swap(out=out(o), in_=out(i), gain=gain))
+    # The lineup you're picking needs an FPL login to read, so before a deadline
+    # this is the recommendation; the live panel has the XI you really fielded.
+    best = A.best_xi(squad) if len(squad) >= 11 else None
+    xi = best.xi if best else []
+    bench = best.bench if best else []
 
     mine_entry = next((e for e in b.entries if e.is_mine), None)
+    by_pos = sorted(xi or squad, key=lambda p: (POS_ORDER.index(p.pos), -p.proj))
+    ordered = by_pos + bench  # the bench in the order to put it in
     starting = {p.ext_id for p in xi}
-    ordered = [
-        p
-        for pos in POS_ORDER
-        for p in sorted(
-            (x for x in squad if x.pos == pos),
-            key=lambda x: (0 if x.ext_id in starting else 1, -x.ros),
-        )
-    ]
     live_doc = get_document(session, Docs.FPL_LIVE)
     live = (live_view(live_doc, b, gw_projections(session, int(live_doc.get("gw") or 0)))
             if live_doc and len(b.lineup) >= 11 else None)
@@ -390,16 +348,13 @@ def overview(session: Session) -> S.FplOverview:
         gws=gws,
         next_gw=next_gw,
         has_squad=bool(squad),
-        from_app=from_app,
-        lineup_source=src if from_app else None,
-        formation=formation,
+        formation=best.formation if best else "",
         next_gw_proj=sum(p.gws[0].xpts if p.gws else p.proj for p in xi),
         ros_per_gw=A.squad_horizon(squad, range(len(gws))) / max(1, len(gws)) if squad else 0.0,
         my_rank=mine_entry.rank if mine_entry else None,
         league_size=len(b.entries),
         live=live,
-        swaps=swaps,
-        checklist=_checklist(xi, bench, next_gw, src if from_app else None, moves),
+        checklist=_checklist(xi, bench, next_gw),
         squad=[S.FplSquadRow(player=out(p), starting=p.ext_id in starting) for p in ordered],
         fixture_run=_fixture_run(squad),
         model_check=model_check(session),

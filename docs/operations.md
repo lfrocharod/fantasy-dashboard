@@ -73,9 +73,9 @@ downgrade does.
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
   `SWID` cookies (NFL → Draft board → Setup; basketball uses the same ones
-  unless it has its own) and the optional FPL Draft token expire every few
-  weeks. Settings shows the UEFA state; the home page flags a
-  league that stops updating. Re-paste in the app — the next sync uses it.
+  unless it has its own) expire every few weeks. Settings shows the UEFA
+  state; the home page flags a league that stops updating. Re-paste in the app —
+  the next sync uses it. FPL needs no login.
 * **Draft night.** `fantasy draft-board --sport nfl --sync --loop 15` follows
   live ESPN picks every 15 seconds for the evening.
 * **A new season for the ML model.** Add the finished season to

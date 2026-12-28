@@ -183,27 +183,6 @@ def test_anchor_regresses_a_tiny_sample_and_respects_the_fixture():
     assert hot_hard < 3.0 < seasoned_easy
 
 
-def test_split_auth_extracts_bearer_and_cookie():
-    from fantasy.leagues.fpl.league import has_auth, split_auth
-
-    jwt = "eyJhbGciOi.eyJzdWIiOi.SflKxwRJ_signature-part"
-    # bare token
-    assert split_auth(jwt) == ("", jwt)
-    assert has_auth(jwt)
-    # "Bearer <token>"
-    assert split_auth(f"Bearer {jwt}")[1] == jwt
-    # a whole curl blob with -b cookie and an x-api-authorization header
-    blob = (
-        "curl 'https://draft.premierleague.com/api/entry/1/my-team' "
-        f"-b 'a=b; c=d' -H 'x-api-authorization: Bearer {jwt}'"
-    )
-    cookie, bearer = split_auth(blob)
-    assert bearer == jwt and cookie == "a=b; c=d"
-    # a plain cookie string is not auth
-    assert split_auth("a=b; c=d") == ("a=b; c=d", None)
-    assert not has_auth("a=b; c=d")
-
-
 def test_best_xi_can_field_two_midfielders():
     """FPL Draft's minimum is two midfielders (5-2-3 is legal): with five strong
     defenders, three strong forwards and weak midfielders, that's the best XI."""
@@ -232,21 +211,34 @@ def _mock_client(handler, **kw) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler), **kw)
 
 
-def test_a_stale_login_is_dropped_for_public_endpoints(monkeypatch) -> None:
-    """FPL refuses even its public endpoints when a request carries an expired
-    token, and the token only lasts hours: the read is retried without it."""
+def test_the_saved_login_is_never_read_or_sent(monkeypatch) -> None:
+    from fantasy.leagues.draft.sync import config_for
     from fantasy.leagues.fpl import league
 
-    def handler(req: httpx.Request) -> httpx.Response:
-        if "x-api-authorization" in req.headers:
-            return httpx.Response(401)
-        return httpx.Response(200, json={"choices": [
-            {"index": 1, "round": 1, "pick": 1, "entry": 9, "entry_name": "Me", "element": 42},
-        ]})
+    class Settings:
+        def get_settings(self, keys: list[str]) -> dict[str, str]:
+            assert not [k for k in keys if "pl_profile" in k]
+            return {}
 
-    monkeypatch.setattr(league, "_client", lambda auth=None: _mock_client(handler))
-    with _mock_client(handler, headers={"x-api-authorization": "Bearer expired"}) as c:
-        assert [p["player_ext_id"] for p in league.parse_choices(c, "1")] == [42]
+    config_for(Settings(), "fpl")  # type: ignore[arg-type]
+    with league._client() as c:
+        assert not c.cookies and not [h for h in c.headers if "auth" in h]
+
+
+def test_the_lineup_is_the_latest_fpl_shows() -> None:
+    from fantasy.leagues.fpl.league import fetch_my_squad
+
+    asked = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url.path)
+        if not req.url.path.endswith("/event/17"):
+            return httpx.Response(404)  # GW18's deadline hasn't passed
+        return httpx.Response(200, json={"picks": [{"element": 5, "position": 1}]})
+
+    with _mock_client(handler) as c:
+        assert [(p["element"], p["source"]) for p in fetch_my_squad(c, "9", 18)] == [(5, "event/17")]
+    assert not [p for p in asked if "my-team" in p]
 
 
 def test_a_classic_leagues_gameweek_ends_on_fpls_own_flag() -> None:

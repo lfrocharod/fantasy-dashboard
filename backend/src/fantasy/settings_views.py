@@ -67,7 +67,7 @@ def draft_config(session: Session, sport: str) -> S.DraftConfig:
     p = f"draft.{sport}."
     s = get_settings(session, [p + k for k in (
         "league_id", "my_team_id", "my_slot", "teams", "scoring", "year", "espn_s2", "swid",
-        "roster", "entry_id", "pl_profile",
+        "roster", "entry_id",
     )] + ["draft.nfl.espn_s2", "draft.nfl.swid"])
     own = bool(s.get(p + "espn_s2") and s.get(p + "swid"))
     nba = sport == "nba"
@@ -81,7 +81,7 @@ def draft_config(session: Session, sport: str) -> S.DraftConfig:
         year=s.get(p + "year", str(default_season()) if nba else "2026"),
         roster=s.get(p + "roster", ""),
         entry_id=s.get(p + "entry_id", ""),
-        has_cookies=bool(s.get(p + "pl_profile")) if sport == "fpl" else own,
+        has_cookies=own,
         shared_login=nba and not own and bool(s.get("draft.nfl.espn_s2") and s.get("draft.nfl.swid")),
     )
 
@@ -100,7 +100,7 @@ def update_draft_config(session: Session, b: S.DraftConfigUpdate) -> None:
     for k, v in plain.items():
         if v is not None:
             set_setting(session, p + k, v)
-    for k, v in (("espn_s2", b.espn_s2), ("swid", b.swid), ("pl_profile", b.pl_profile)):
+    for k, v in (("espn_s2", b.espn_s2), ("swid", b.swid)):
         if v:
             set_setting(session, p + k, encrypt(v.strip()))
     session.commit()

@@ -37,35 +37,21 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
   if (!o.hasSquad) {
     return (
       <p className="card p-3 text-sm text-[var(--muted)]">
-        Add your league ID + entry ID in Setup (no login token needed) — the next scheduled sync pulls your squad.
+        Add your league ID + entry ID in Setup — the next scheduled sync pulls your squad.
       </p>
     );
   }
+  const bench = o.squad.filter((r) => !r.starting && r.player.pos !== "GKP").map((r) => r.player);
   return (
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Next GW" value={`GW${o.nextGw || "?"}`} />
-        <StatCard label="Your XI proj" value={fmt(o.nextGwProj, 0)} sub={o.fromApp ? o.formation : "model best XI"} />
+        <StatCard label="Recommended XI" value={fmt(o.nextGwProj, 0)} sub={o.formation ? `projected points, ${o.formation}` : undefined} />
         <StatCard label="Squad ROS / GW" value={fmt(o.rosPerGw, 1)} />
         <StatCard label="League rank" value={o.myRank ?? "–"} sub={o.leagueSize ? `of ${o.leagueSize}` : undefined} />
       </div>
 
       {o.live && <FplLive live={o.live} />}
-
-      {o.swaps.length > 0 && (
-        <div className="card border-l-2 border-[var(--warn)] p-3 text-sm">
-          <b className="text-[var(--warn)]">
-            Bench call vs {o.lineupSource === "my-team" ? "your set XI" : "your last fielded XI"}:
-          </b>
-          <ul className="mt-1 space-y-0.5">
-            {o.swaps.map((s) => (
-              <li key={s.out.extId}>
-                Start <b>{s.in.name}</b> for {s.out.name} <span className="text-[var(--good)]">(+{fmt(s.gain)} proj)</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       <section className="space-y-2">
         <SubHeading>Pre-deadline checklist</SubHeading>
@@ -74,13 +60,12 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
 
       <section className="space-y-2">
         <SubHeading>
-          Your squad{" "}
-          <span className="font-normal normal-case">
-            · {o.lineupSource === "my-team" ? "live Pick Team" : o.fromApp ? "last fielded XI" : "model's best XI"}
-            {o.formation && ` (${o.formation})`}
-            {o.lineupSource !== "my-team" && " — your chosen lineup is unknown"}
-          </span>
+          Recommended XI for GW{o.nextGw || "?"}{o.formation && ` (${o.formation})`}
         </SubHeading>
+        <p className="text-xs text-[var(--muted)]">
+          The app&apos;s pick from your 15, not what you&apos;ve set on FPL. Once the matches start, the XI you really
+          played shows at the top of this page.
+        </p>
         <div className="card table-wrap">
           <table className="dtable">
             <thead>
@@ -115,7 +100,7 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
                     <td className="num">{startPct(p.pStart)}</td>
                     <td className="num font-semibold">{fmt(p.proj)}</td>
                     <td className="num">{fmt(p.ros, 0)}</td>
-                    <td className="text-[10px] text-[var(--muted)]">{starting ? "XI" : "bench"}</td>
+                    <td className="text-[10px] text-[var(--muted)]">{starting ? "XI" : p.pos === "GKP" ? "bench" : `bench ${bench.indexOf(p) + 1}`}</td>
                   </tr>
                 );
               })}
@@ -130,9 +115,7 @@ function Overview({ o }: { o: Api["FplOverview"] }) {
 
       <Legend
         items={[
-          ["XI / bench", o.fromApp
-            ? "your actual FPL lineup (live Pick Team with the login token, otherwise your last fielded XI)"
-            : "the model's best legal XI (no saved lineup pulled yet)"],
+          ["XI / bench", "the best legal XI by projected points, then the bench in the order to put it in"],
           ["Opp colour", "position-aware fixture difficulty (green easy … red hard): forwards weigh the opponent's defensive solidity, keepers their attacking threat, defenders mostly clean-sheet risk plus some set-piece upside, midfielders mostly attacking"],
           ["Start%", "modelled chance of starting the next match"],
           ["Next / ROS", "projected draft points next GW / rest of season"],
@@ -159,9 +142,8 @@ function FplLive({ live }: { live: Api["FplLiveView"] }) {
       </h2>
       {live.estimated && (
         <div className="card border-l-2 border-[var(--warn)] p-3 text-sm">
-          Scored with{" "}
-          {live.lineupSource === "my-team" ? "your current Pick Team" : `your GW${live.lineupSource?.slice(6)} lineup`}:
-          FPL hasn't shown the sync your GW{live.gw} lineup yet, so a change you made for GW{live.gw} isn't counted.
+          Scored with your GW{live.lineupSource?.slice(6)} lineup: FPL hasn't shown the sync your GW{live.gw} lineup
+          yet, so a change you made for GW{live.gw} isn't counted.
         </div>
       )}
       {h2h && (

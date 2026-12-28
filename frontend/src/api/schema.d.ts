@@ -1179,8 +1179,6 @@ export interface components {
             mySlot?: number | null;
             /** Myteamid */
             myTeamId?: number | null;
-            /** Plprofile */
-            plProfile?: string | null;
             /** Scoring */
             scoring?: ("ppr" | "half" | "standard") | null;
             /**
@@ -1406,16 +1404,12 @@ export interface components {
             fixtureRun: components["schemas"]["FixtureRun"] | null;
             /** Formation */
             formation: string;
-            /** Fromapp */
-            fromApp: boolean;
             /** Gws */
             gws: number[];
             /** Hassquad */
             hasSquad: boolean;
             /** Leaguesize */
             leagueSize: number;
-            /** Lineupsource */
-            lineupSource: string | null;
             live: components["schemas"]["FplLiveView"] | null;
             /** Modelcheck */
             modelCheck: components["schemas"]["ModelCheckRow"][];
@@ -1429,8 +1423,6 @@ export interface components {
             rosPerGw: number;
             /** Squad */
             squad: components["schemas"]["FplSquadRow"][];
-            /** Swaps */
-            swaps: components["schemas"]["Swap"][];
             /** Teams */
             teams: number;
         };
@@ -3839,13 +3831,6 @@ export interface components {
             player: components["schemas"]["NflPlayer"];
             /** Tag */
             tag: string;
-        };
-        /** Swap */
-        Swap: {
-            /** Gain */
-            gain: number;
-            in: components["schemas"]["FplPlayer"];
-            out: components["schemas"]["FplPlayer"];
         };
         /** TeamDossier */
         TeamDossier: {

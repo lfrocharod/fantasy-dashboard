@@ -1164,17 +1164,6 @@
             ],
             "title": "Myteamid"
           },
-          "plProfile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plprofile"
-          },
           "scoring": {
             "anyOf": [
               {
@@ -1891,10 +1880,6 @@
             "title": "Formation",
             "type": "string"
           },
-          "fromApp": {
-            "title": "Fromapp",
-            "type": "boolean"
-          },
           "gws": {
             "items": {
               "type": "integer"
@@ -1909,17 +1894,6 @@
           "leagueSize": {
             "title": "Leaguesize",
             "type": "integer"
-          },
-          "lineupSource": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lineupsource"
           },
           "live": {
             "anyOf": [
@@ -1968,13 +1942,6 @@
             "title": "Squad",
             "type": "array"
           },
-          "swaps": {
-            "items": {
-              "$ref": "#/components/schemas/Swap"
-            },
-            "title": "Swaps",
-            "type": "array"
-          },
           "teams": {
             "title": "Teams",
             "type": "integer"
@@ -1985,15 +1952,12 @@
           "gws",
           "nextGw",
           "hasSquad",
-          "fromApp",
-          "lineupSource",
           "formation",
           "nextGwProj",
           "rosPerGw",
           "myRank",
           "leagueSize",
           "live",
-          "swaps",
           "checklist",
           "squad",
           "fixtureRun",
@@ -9107,27 +9071,6 @@
           "tag"
         ],
         "title": "SurplusRow",
-        "type": "object"
-      },
-      "Swap": {
-        "properties": {
-          "gain": {
-            "title": "Gain",
-            "type": "number"
-          },
-          "in": {
-            "$ref": "#/components/schemas/FplPlayer"
-          },
-          "out": {
-            "$ref": "#/components/schemas/FplPlayer"
-          }
-        },
-        "required": [
-          "out",
-          "in",
-          "gain"
-        ],
-        "title": "Swap",
         "type": "object"
       },
       "TeamDossier": {

@@ -168,7 +168,6 @@ class DraftConfigUpdate(Schema):
     espn_s2: str | None = None
     swid: str | None = None
     entry_id: str | None = None
-    pl_profile: str | None = None
 
 
 # ---- draft board (NFL pre-draft) -------------------------------------------------------

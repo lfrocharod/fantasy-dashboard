@@ -500,7 +500,7 @@ class LineupSlot(Base):
     starter: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
     captain: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
     vice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=FALSE)
-    # FPL: "my-team" (live Pick Team) | "event/N" (last fielded XI); NFL: "espn"
+    # FPL: "event/N" (the gameweek it was fielded in); NFL: "espn"
     source: Mapped[str] = _text_empty()
 
 

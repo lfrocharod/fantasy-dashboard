@@ -69,7 +69,7 @@ def test_fpl_live_auto_sub_respects_formation() -> None:
     bench = [("2", "GKP"), ("bf", "FWD"), ("bd", "DEF"), ("bm", "MID")]
     players = [_fpl(e, p) for e, p in xi + bench]
     lineup = [
-        SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="my-team")
+        SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="event/8")
         for i, (e, _) in enumerate(xi + bench, start=1)
     ]
     board = Board(players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1",
@@ -92,12 +92,12 @@ def test_fpl_live_scores_the_lineup_the_gameweek_was_played_with() -> None:
           ("f0", "FWD"), ("f1", "FWD")]
     bench = [("2", "GKP"), ("bf", "FWD"), ("bd", "DEF"), ("bm", "MID")]
     players = [_fpl(e, p) for e, p in xi + bench]
-    # the stored Pick Team is already next gameweek's: bf starts there, f1 sits
-    pick_team = [e for e, _ in xi if e != "f1"] + ["bf", "2", "f1", "bd", "bm"]
+    # the stored lineup is another gameweek's: bf starts there, f1 sits
+    other = [e for e, _ in xi if e != "f1"] + ["bf", "2", "f1", "bd", "bm"]
     board = Board(
         players=players, by_id={p.ext_id: p for p in players}, my_entry_id="1",
-        lineup=[SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="my-team")
-                for i, e in enumerate(pick_team, start=1)],
+        lineup=[SimpleNamespace(ext_id=e, position=i, starter=i <= 11, source="event/7")
+                for i, e in enumerate(other, start=1)],
         league=None, entries=[],
     )  # type: ignore[arg-type]
     elements = {e: [2, 90] for e, _ in xi + bench}
