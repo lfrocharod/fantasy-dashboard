@@ -17,7 +17,7 @@ export default function NflTradePage() {
 function Chip({ p, on, toggle }: { p: Player; on: boolean; toggle: () => void }) {
   return (
     <button type="button" onClick={toggle} aria-pressed={on} title={`wk ${fmt(p.weekProj)} · ROS ${fmt(p.rosProj, 0)}`}
-      className={`m-0.5 rounded border px-1.5 py-0.5 text-xs ${on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)]"}`}>
+      className={`tap m-0.5 rounded border px-1.5 py-0.5 text-xs ${on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)]"}`}>
       <span className="mr-1">
         <PosBadge position={p.pos} small />
       </span>

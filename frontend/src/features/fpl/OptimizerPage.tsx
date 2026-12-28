@@ -40,7 +40,7 @@ function Optimizer({ d, horizon, setHorizon }: { d: Api["FplOptimizerResponse"];
         </div>
         {mode === "targets" && <Toggle value={pos} options={POS} onChange={setPos} />}
         <div className="card table-wrap">
-          <table className="dtable text-xs">
+          <table className="dtable dtable-tight text-xs">
             <thead>
               <tr>
                 <th className="sticky left-0 bg-[var(--surface)]">Player</th>

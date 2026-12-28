@@ -184,7 +184,7 @@ export function Toggle<T extends string>({
             type="button"
             onClick={() => onChange(v)}
             aria-pressed={value === v}
-            className={`rounded px-2 py-1 ${value === v ? "bg-[var(--accent)] text-white" : "border border-[var(--border)]"}`}
+            className={`tap rounded px-2 py-1 ${value === v ? "bg-[var(--accent)] text-white" : "border border-[var(--border)]"}`}
           >
             {text}
           </button>
