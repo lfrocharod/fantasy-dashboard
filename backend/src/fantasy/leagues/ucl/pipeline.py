@@ -1115,7 +1115,12 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                md_info=()):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import UNLIMITED, suggest_initial_squad, transfers_left
+    from fantasy.leagues.ucl.model.optimizer import (
+        UNLIMITED,
+        best_xi,
+        suggest_initial_squad,
+        transfers_left,
+    )
 
     picks = picks_override or db.load_my_squad(matchday)
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
@@ -1250,7 +1255,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
         for md in plan_mds[: min(5, len(plan_mds))]:
             fx_md = _fixture_context(db, teams, md)
             s_md = sorted((op for pid in owned if (op := mk(pid, True, md))), key=lambda o: -o.xpts)
-            xi = s_md[:11]
+            xi = sorted(best_xi(s_md)[0], key=lambda o: -o.xpts) if len(s_md) >= 11 else s_md
             targets = sorted(
                 (op for p in players
                  if p.uefa_player_id not in owned and eligible(p.uefa_player_id)
@@ -1261,7 +1266,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                 "matchday": md,
                 "xiXpts": round(sum(o.xpts for o in xi) + (xi[0].xpts if xi else 0.0), 1),
                 "startForMd": [_plan_row(o, True, fx_md, club_of) for o in xi],
-                "benchForMd": [_plan_row(o, True, fx_md, club_of) for o in s_md[11:15]],
+                "benchForMd": [_plan_row(o, True, fx_md, club_of) for o in s_md if o not in xi],
                 "targets": [_plan_row(o, False, fx_md, club_of) for o in targets],
             })
         if plan:
@@ -1275,12 +1280,12 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
             ctx = fx0.get(pmap[pid].team_id) if pid in pmap else None
             if not op or not ctx:
                 continue
-            fm = form_by_id.get(pid)
+            start = proj[pid].p_start  # the chance the projection uses, as on every other page
             timing.append({
                 "playerId": pid, "name": op.name, "position": op.position,
                 "opp": ctx[0], "home": ctx[1], "fdr": ctx[2], "mdDay": ctx[3],
                 "xpts": round(op.xpts, 2),
-                "pStart": round(fm.start_prob, 2) if fm else None,
+                "pStart": round(start, 2) if start is not None else None,
             })
         if timing:
             n_days = max((t["mdDay"] or 1) for t in timing)

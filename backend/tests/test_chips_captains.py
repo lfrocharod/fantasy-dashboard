@@ -31,6 +31,8 @@ def test_analyse_captains_picks_top_ev_and_differential():
     assert {c["playerId"] for c in out["candidates"]} == {1, 2}  # zero-xpts dropped
     assert out["safePick"]["playerId"] == 1
     assert out["differentialPick"]["playerId"] == 2  # low owned, huge ceiling
+    rows[1]["xpts"] = 3.0  # under 65% of the best: a lottery ticket, not an option
+    assert analyse_captains(rows)["differentialPick"] is None
 
 
 def test_evaluate_chips_returns_per_md_and_recommendations():

@@ -3240,6 +3240,7 @@ export interface components {
             bestXI: components["schemas"]["OptPlayer"][];
             /** Budget */
             budget: number | null;
+            captaincy: components["schemas"]["CaptaincyVerdict"] | null;
             captains: components["schemas"]["CaptainAnalysis"] | null;
             /** Changesfromcurrent */
             changesFromCurrent: number | null;

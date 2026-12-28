@@ -476,6 +476,7 @@ class OptimizerOutput(Schema):
     bench: list[OptPlayer] = []
     transfers: list[Transfer] = []
     captains: CaptainAnalysis | None = None
+    captaincy: CaptaincyVerdict | None = None  # the same call as the Overview's
     chips: ChipEval | None = None
     matchday_plan: list[MatchdayPlan] = []
     matchday_timing: MatchdayTiming | None = None

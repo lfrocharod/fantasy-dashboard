@@ -42,7 +42,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
         <StatCard
           label={inPlay ? (final ? "Final score" : "Proj. finish") : "Proj. total"}
           value={fmt(inPlay ? inPlay.projectedFinish : c.projTotal, 0)}
-          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : "best XI + captain"}
+          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : "best XI + your captain"}
         />
         <StatCard label="Captain pick" value={lastName(c.captainPickName)} sub={`${fmt(c.captainPickXpts)} xPts`} />
         <StatCard label="Squad value" value={money(c.squadValue)} />
@@ -72,7 +72,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
             ["P(start)", "chance of starting — 100%/0% once the official lineup is out"],
             ["Form", "UEFA points per game this season"],
             ["xGI90", "expected goal involvements per 90 (non-penalty xG + xA), domestic-league season"],
-            ["🅲", "highest projected scorer (see Optimizer for the constrained pick)"],
+            ["🅲", "the captain to have, as in the Captaincy card"],
           ]}
         />
       </Section>

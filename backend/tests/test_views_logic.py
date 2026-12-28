@@ -5,10 +5,23 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from fantasy.api.schemas.ucl import CaptainAnalysis, CaptainCandidate, LeagueStrategy
+from fantasy.api.schemas.ucl import (
+    CaptainAnalysis,
+    CaptainCandidate,
+    LeagueStrategy,
+    OptPlayer,
+    UclSquadRow,
+)
 from fantasy.leagues.fpl.players import FplPlayer
 from fantasy.leagues.fpl.views import Board, live_view
-from fantasy.leagues.ucl.views import captaincy_verdict, league_phase_strategy
+from fantasy.leagues.ucl.views import (
+    best_xi_plus_captain,
+    captain_call,
+    captaincy_verdict,
+    give_armband,
+    league_phase_strategy,
+    pre_deadline_checklist,
+)
 
 
 def _st(entry: str, rank: int, total: int, name: str = "") -> SimpleNamespace:
@@ -54,6 +67,63 @@ def test_captaincy_keep_change_set() -> None:
     outsider = _cand(9, 4.0)
     v = captaincy_verdict(caps, squad | {9}, 9, best, current_captain=outsider)
     assert v.recommendation == "change" and v.current.player_id == 9
+
+
+def test_keep_means_the_captain_you_have() -> None:
+    # 2 is the safer pick and 0.4 ahead of 1, who wears the armband: not worth a change
+    caps = CaptainAnalysis(candidates=[_cand(1, 12.0, 4, 26), _cand(2, 12.4, 6, 20)],
+                           safe_pick=_cand(2, 12.4, 6, 20))
+    best = LeagueStrategy(mode="hold", text="", mds_left=2, captain="match")
+    keep = captaincy_verdict(caps, {1, 2}, 1, best)
+    assert keep.recommendation == "keep" and keep.pick.player_id == 1
+    assert "P2" in keep.why
+    squad = [_ucl(1, "MID", 6.0, captain=True), _ucl(2, "FWD", 6.2)]
+    assert pre_deadline_checklist(squad, None, keep)[0].ok
+    # with nothing between them on points, someone protecting a lead goes by the floor
+    safe = LeagueStrategy(mode="protect", text="", mds_left=2, captain="safe")
+    change = captaincy_verdict(caps, {1, 2}, 1, safe)
+    assert change.recommendation == "change" and change.pick.player_id == 2
+    check = pre_deadline_checklist(squad, None, change)[0]
+    assert not check.ok and check.text == "Captain is P1 — model prefers P2"
+
+
+def test_the_optimizers_xi_wears_the_same_armband() -> None:
+    def xi() -> list[OptPlayer]:
+        return [OptPlayer(player_id=1, name="P1"), OptPlayer(player_id=2, name="P2", is_captain=True),
+                OptPlayer(player_id=3, name="P3", is_vice=True)]
+
+    def marks(rows: list[OptPlayer]) -> list[str]:
+        return ["C" if p.is_captain else "V" if p.is_vice else "" for p in rows]
+
+    ours, same, benched = xi(), xi(), xi()
+    give_armband(ours, 1)  # the call is P1, the optimizer had P2: he becomes the backup
+    give_armband(same, 2)
+    give_armband(benched, 9)  # not in this XI: leave it
+    assert [marks(rows) for rows in (ours, same, benched)] == [["C", "V", ""], ["", "C", "V"], ["", "C", "V"]]
+
+
+def test_the_captain_isnt_on_the_list_to_bench() -> None:
+    caps = CaptainAnalysis(candidates=[_cand(1, 12.0), _cand(2, 9.0)], safe_pick=_cand(1, 12.0))
+    opt = SimpleNamespace(captains=caps, transfers=[],
+                          matchday_timing=SimpleNamespace(days=2, live_options=["P1", "P2"]))
+    squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 4.5)]
+    texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt, None))]  # type: ignore[arg-type]
+    assert "Bench your day-2 players as live options: P2" in texts
+
+
+def test_the_projected_total_is_for_an_eleven_uefa_allows() -> None:
+    keepers = [_ucl(i, "GK", 5.0) for i in (1, 2)]
+    others = [_ucl(10 + i, pos, 4.0) for i, pos in enumerate(["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3)]
+    # one keeper and ten others, and a keeper doubled for want of a captain
+    assert best_xi_plus_captain([*keepers, *others]) == 5 + 10 * 4 + 5
+
+
+def _ucl(pid: int, pos: str, xpts: float, captain: bool = False) -> UclSquadRow:
+    return UclSquadRow(
+        player_id=pid, name=f"P{pid}", position=pos, team_id=1, team_name="T", price=5.0, selected_pct=10.0,
+        status_code=0, status_detail="", uefa_form=0.0, price_momentum=0.0, set_piece="", xpts=xpts,
+        is_starter=True, is_captain=captain, is_vice=False, bench_order=0, purchase_price=5.0,
+    )
 
 
 def _fpl(ext: str, pos: str) -> FplPlayer:
