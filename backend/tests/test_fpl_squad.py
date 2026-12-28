@@ -63,3 +63,22 @@ def test_the_recommendation_ignores_last_gameweeks_lineup(monkeypatch: pytest.Mo
 
 def test_the_lineup_stands_in_without_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(_overview(monkeypatch, ownership=False).squad) == 15
+
+
+def test_the_final_table_counts_the_eleven_who_play(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two managers with equal elevens, one with a far better bench."""
+    def squad(entry: str, bench_ros: float) -> list[FplPlayer]:
+        out = [_player(f"{entry}-{pos}{i}", pos, entry) for pos, n in SHAPE.items() for i in range(n)]
+        for pos, n in STARTERS.items():
+            for p in [p for p in out if p.pos == pos][n:]:
+                p.ros = bench_ros
+        return out
+
+    players = [*squad("7", 10), *squad("8", 75)]  # starters are at 80
+    entries = [SimpleNamespace(entry_id=e, name=e, rank=r, total=700, wins=0, draws=0, losses=0, is_mine=e == "7")
+               for r, e in enumerate(("7", "8"), start=1)]
+    board = views.Board(players=players, by_id={p.ext_id: p for p in players}, my_entry_id="7", lineup=[],
+                        league=None, entries=entries)  # type: ignore[arg-type]
+    monkeypatch.setattr(views, "load_board", lambda _s: board)
+    page = views.standings_page(None)  # type: ignore[arg-type]
+    assert [r.final_pts for r in page.rows] == [700 + 11 * 80] * 2

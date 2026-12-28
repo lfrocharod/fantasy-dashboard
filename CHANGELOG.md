@@ -13,6 +13,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.
+- **FPL:** the projected final table counts the best eleven each squad can
+  field. It added up all 15 players, so a deep bench looked like points.
 
 ### Changed
 - **FPL:** no login. The overview recommends an XI for the next gameweek, and
