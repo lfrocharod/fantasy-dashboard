@@ -25,6 +25,7 @@ from fantasy.core.store import get_document, get_settings
 from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
 from fantasy.football.jsmath import js_round, round1
+from fantasy.leagues.ucl.model.live import one_squad_for_all
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
@@ -711,35 +712,26 @@ def rival_report(session: Session, matchday: int) -> S.RivalReport:
     if not league_id:
         return empty
 
-    def rows_for(md: int) -> list[M.LeagueStanding]:
-        return list(session.scalars(
-            select(M.LeagueStanding)
-            .where(M.LeagueStanding.league_id == league_id, M.LeagueStanding.matchday == md)
-            .order_by(M.LeagueStanding.rank)
-        ))
+    # this matchday's squads or, until they're in, the latest earlier matchday
+    # that has them, flagged as stale
+    by_md: dict[int, list[M.LeagueStanding]] = {}
+    for row in session.scalars(
+        select(M.LeagueStanding)
+        .where(M.LeagueStanding.league_id == league_id, M.LeagueStanding.matchday <= matchday)
+        .order_by(M.LeagueStanding.matchday.desc(), M.LeagueStanding.rank)
+    ):
+        by_md.setdefault(row.matchday, []).append(row)
 
-    squads_md = matchday
-    standings = rows_for(matchday)
-    if not any(_norm_squad(r.squad)[0] for r in standings):
-        # nothing for this matchday yet: fall back to the latest earlier one
-        # that has squads, and flag it as stale
-        prev = session.scalar(
-            select(M.LeagueStanding.matchday)
-            .where(
-                M.LeagueStanding.league_id == league_id,
-                M.LeagueStanding.matchday <= matchday,
-                M.LeagueStanding.squad.is_not(None),
-            )
-            .order_by(M.LeagueStanding.matchday.desc())
-            .limit(1)
-        )
-        if prev is not None and prev != matchday:
-            squads_md = prev
-            standings = rows_for(prev)
+    def has_rivals(rows: list[M.LeagueStanding]) -> bool:
+        squads = [r.squad for r in rows if r.entry_id != me and _norm_squad(r.squad)[0]]
+        return bool(squads) and not one_squad_for_all(squads)
+
+    squads_md = next((md for md, rows in by_md.items() if has_rivals(rows)), None)
+    if squads_md is None:
+        return empty
+    standings = by_md[squads_md]
     parsed = {r.entry_id: _norm_squad(r.squad) for r in standings}
     with_squads = [r for r in standings if parsed[r.entry_id][0]]
-    if not with_squads:
-        return empty
 
     as_of = min(r.updated_at for r in with_squads)
     stale = squads_md != matchday or (datetime.now(UTC) - as_of).total_seconds() > RIVAL_STALE_SECONDS

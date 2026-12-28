@@ -602,7 +602,8 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
         try:
             standings = db.load_league_standings(league_id, matchday)
             if replay and client.auth_state == "authed" and standings:
-                _enrich_rival_squads(client, standings, matchday, my_guid=my_entry_id, notes=notes)
+                _enrich_rival_squads(client, standings, matchday, my_guid=my_entry_id,
+                                     mine=live_picks, notes=notes)
                 db.upsert_league_standings(league_id, standings)
             rivals = build_live_rivals(
                 standings, my_entry_id, players, teams, projections,
@@ -766,7 +767,7 @@ def _private_live(db, client: UefaClient, guid, matchday, league_id, league_code
                 entries, problem = _league_table(client, league_id, matchday)
         if entries:
             _log(f"mini-league: {len(entries)} entries")
-            _enrich_rival_squads(client, entries, matchday, my_guid=guid, notes=notes)
+            _enrich_rival_squads(client, entries, matchday, my_guid=guid, mine=picks, notes=notes)
             db.upsert_league_standings(league_id, entries)
             if settled_md:
                 db.update_league_points(league_id, settled_md, entries)
@@ -820,21 +821,36 @@ def _rival_squad(picks) -> list[dict]:
     ]
 
 
-def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, notes) -> None:
+def _team_key(picks) -> tuple[frozenset[int], int | None]:
+    return (frozenset(pk.player_id for pk in picks),
+            next((pk.player_id for pk in picks if pk.is_captain), None))
+
+
+def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, mine, notes) -> None:
     """Pull each mini-league rival's saved squad so the rival-tracking page can
-    project their score. Best-effort per entry."""
-    ok = 0
+    project their score. Best-effort per entry. `mine` is our own squad: a
+    rival never gets a copy of it, which is what UEFA sends when it ignores
+    whose team was asked for."""
+    ok = copies = 0
+    own = _team_key(mine) if mine else None
     for e in entries:
         if not e.entry_id or e.entry_id == my_guid:
             continue
+        e.squad = []
         try:
-            picks, _bank = fetch.parse_my_team(client.get_my_team(e.entry_id, matchday), matchday)
-            e.squad = _rival_squad(picks)
-            if e.squad:
-                ok += 1
+            picks, _bank = fetch.parse_my_team(
+                client.get_rival_team(my_guid, e.entry_id, matchday), matchday)
         except (UefaAuthError, KeyError, ValueError) as ex:
             _log(f"  a rival's squad failed: {reason(ex)}")
-    _log(f"  rival squads: {ok}/{max(0, len(entries) - 1)} fetched")
+            continue
+        if picks and _team_key(picks) == own:
+            copies += 1
+            continue
+        e.squad = _rival_squad(picks)
+        if e.squad:
+            ok += 1
+    _log(f"  rival squads: {ok}/{max(0, len(entries) - 1)} fetched"
+         + (f", {copies} refused as copies of ours" if copies else ""))
     if ok == 0 and len(entries) > 1:
         notes.append("rival squads unavailable (pre-MD1 or endpoint blocked)")
 
