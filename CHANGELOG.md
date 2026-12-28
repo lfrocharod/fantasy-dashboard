@@ -6,6 +6,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the hourly sync on Vercel can collect team news from before each
+  deadline (a free search service, off without its key). Nothing uses it yet:
+  it's what a model of our own will be trained and tested on.
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
 - **FPL:** Home says when waivers close and when the lineup locks, during the

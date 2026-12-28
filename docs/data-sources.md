@@ -34,6 +34,7 @@ club says "doubt", that gap **is** the signal a point estimate would hide.
 | UCL | Club-strength priors | attack / defence ratings → fixture difficulty, clean-sheet model | static table, self-tunes on results |
 | **FPL Draft** | FPL / FPL-Draft API | prices, ownership, `chance_of_playing`, **editor news string** (aggregated presser notes), form, xG/xA, set-piece order, DefCon | public JSON |
 | FPL | FPL official FDR + club-strength priors | position-aware fixture difficulty | public JSON + static table |
+| FPL | [Tavily](https://tavily.com) search | what was written about each club before a deadline; collected to train on, not used yet | free API key, 1,000 searches a month |
 | **NFL** | ESPN Fantasy API | rosters, matchups, standings, **injury designations**, % started / rostered | cookie-auth JSON |
 | NFL | ESPN public scoreboard | pro schedule, opponent, bye weeks | public JSON |
 | NFL | Defensive-matchup table | pass- vs rush-defence strength → position matchup rating | static, self-tunes |
