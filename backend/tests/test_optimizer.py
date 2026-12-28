@@ -1,4 +1,12 @@
-from fantasy.leagues.ucl.model.optimizer import OptPlayer, best_xi, captain_pick, optimise
+import pytest
+
+from fantasy.leagues.ucl.model.optimizer import (
+    OptPlayer,
+    best_xi,
+    captain_pick,
+    optimise,
+    transfers_left,
+)
 
 
 def _squad():
@@ -64,3 +72,26 @@ def test_no_transfer_when_squad_already_optimal():
     assert out["transfers"] == []
     assert out["formation"]
     assert len(out["bestXI"]) == 11
+
+
+# ---- free transfers ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("squads", "left"), [
+    ({1: "abcd", 2: "abcd"}, 2),  # matchday 1's changes are unlimited: nothing carries
+    ({1: "abcd", 2: "abce"}, 1),
+    ({1: "abcd", 2: "abcd", 3: "abcd"}, 3),  # one unused one carries
+    ({1: "abcd", 2: "abcd", 3: "abcd", 4: "abcd"}, 3),  # never more than one
+    ({1: "abcd", 2: "abce", 3: "abfg"}, 1),
+    ({1: "abcd", 2: "wxyz", 3: "wxyz"}, 2),  # a wildcard, then nothing to carry
+    ({1: "abcd", 2: "abcd", 3: "wxyz"}, 0),  # never below zero
+    ({1: "abcd", 3: "abcd"}, 2),  # a matchday it never saw
+    ({}, 2),
+])
+def test_free_transfers_are_counted_from_the_saved_squads(squads: dict[int, str], left: int) -> None:
+    md = max(squads, default=5)
+    assert transfers_left(squads, md, {m: (2, 1) for m in range(1, 9)}) == left
+
+
+def test_a_matchday_can_give_more() -> None:
+    assert transfers_left({7: "abcd", 8: "abce", 9: "abce"}, 9, {8: (2, 1), 9: (5, 1)}) == 6

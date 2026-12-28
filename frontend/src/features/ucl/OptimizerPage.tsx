@@ -132,6 +132,16 @@ function Optimizer({ data }: { data: Output }) {
       </Section>
 
       <Section title="Transfer suggestions">
+        {data.freeTransfers != null && !data.deadlineOpen && (
+          <p className="text-sm">
+            <b>{data.freeTransfers}</b> free transfer{data.freeTransfers === 1 ? "" : "s"} left for matchday{" "}
+            {data.matchday}.{" "}
+            <span className="text-[var(--muted)]">
+              Counted from your saved squads: transfers you&apos;ve already made are taken off, and one unused one
+              carries over.
+            </span>
+          </p>
+        )}
         {data.transfers.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">
             No transfer improves your projected points over the next {data.horizon} matchday(s) once the –4 hit is
