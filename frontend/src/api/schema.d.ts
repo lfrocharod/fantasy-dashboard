@@ -1673,6 +1673,8 @@ export interface components {
              * @enum {string}
              */
             league: "UCL" | "FPL" | "NFL" | "NBA";
+            /** Note */
+            note: string | null;
             /** Stale */
             stale: boolean;
             /** Updatedat */

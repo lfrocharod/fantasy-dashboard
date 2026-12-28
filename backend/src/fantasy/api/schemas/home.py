@@ -108,6 +108,7 @@ class Freshness(Schema):
     league: LeagueTag
     updated_at: str | None
     stale: bool
+    note: str | None = None  # a source behind some of the numbers that has gone quiet
 
 
 class HomeSummary(Schema):

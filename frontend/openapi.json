@@ -2668,6 +2668,17 @@
             "title": "League",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -2687,7 +2698,8 @@
         "required": [
           "league",
           "updatedAt",
-          "stale"
+          "stale",
+          "note"
         ],
         "title": "Freshness",
         "type": "object"
