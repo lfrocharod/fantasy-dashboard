@@ -2,6 +2,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
 import { EmptyState, Fold, Legend, PosBadge, QueryView } from "@/shared/ui";
+import { Official } from "./Official";
 
 const startPct = (p: Api["PlayerRow"]) => (p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–");
 
@@ -107,8 +108,7 @@ function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
                       </td>
                       <td className="num">
                         {startPct(p)}
-                        {p.confirmed === "start" && <span className="ml-1 text-[var(--good)]">✓</span>}
-                        {p.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]">⑂</span>}
+                        <Official says={p.confirmed} />
                       </td>
                       <td className="num hide-sm">{fmt(p.recentGoalInvolvements, 0)}</td>
                       <td className="num">{p.hotScore ? fmt(p.hotScore, 2) : "–"}</td>
@@ -133,7 +133,7 @@ function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
           ["attack / defence", "club strength: attack above 1 scores more than average, defence above 1 concedes more"],
           ["PK / FK / CK", "penalty / free-kick / corner duty (best guess)"],
           ["→FWD", "our position label vs the role they've actually been playing"],
-          ["✓ / ⑂", "in the confirmed starting XI / confirmed benched"],
+          ["✓ / ⑂ / ✕", "in the official lineup / on its bench / not in the squad for this match"],
           ["Hot", "recent goal involvement per 90"],
         ]}
       />

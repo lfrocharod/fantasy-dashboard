@@ -3620,7 +3620,8 @@
               {
                 "enum": [
                   "start",
-                  "bench"
+                  "bench",
+                  "out"
                 ],
                 "type": "string"
               },
@@ -7795,7 +7796,8 @@
               {
                 "enum": [
                   "start",
-                  "bench"
+                  "bench",
+                  "out"
                 ],
                 "type": "string"
               },
@@ -8586,7 +8588,8 @@
               {
                 "enum": [
                   "start",
-                  "bench"
+                  "bench",
+                  "out"
                 ],
                 "type": "string"
               },
@@ -10273,7 +10276,8 @@
               {
                 "enum": [
                   "start",
-                  "bench"
+                  "bench",
+                  "out"
                 ],
                 "type": "string"
               },

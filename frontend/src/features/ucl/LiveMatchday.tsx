@@ -241,7 +241,7 @@ export function LiveMatchday({
                     {r.confirmed && r.matchState !== "live" && r.matchState !== "finished" && (
                       <span title="from the club's published team sheet">
                         <Pill tone={r.confirmed === "start" ? "good" : "bad"}>
-                          {r.confirmed === "start" ? "in the XI" : "benched"}
+                          {r.confirmed === "start" ? "in the XI" : r.confirmed === "bench" ? "benched" : "not in the squad"}
                         </Pill>
                       </span>
                     )}

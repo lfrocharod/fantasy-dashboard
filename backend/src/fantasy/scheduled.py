@@ -343,9 +343,12 @@ def ucl_check() -> str:
             if season.phases(session)["ucl"] != "active":
                 return "season over"
             kickoffs = [k for k in session.scalars(select(M.Fixture.kickoff)) if k]
+            league = session.get(M.League, "ucl")
+            still = bool(league and league.deadline and league.deadline > datetime.now(daily.ZONE))
         if _ucl_gap() != timing.CLOSE:
             return "nothing on"
-        args = argparse.Namespace(min_age=CLOSE_AFTER, mode="live" if in_live_window(kickoffs) else "fast")
+        # the short update makes no new line-up or transfers, and until the deadline those still count
+        args = argparse.Namespace(min_age=CLOSE_AFTER, mode="live" if in_live_window(kickoffs) and not still else "fast")
         done = cli.sync_league("ucl", args)
         db = DB(Env.load().database_url)
         try:

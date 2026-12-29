@@ -14,7 +14,7 @@ from pydantic import Field
 from fantasy.api.schemas.common import CheckItem, Schema
 
 Position = Literal["GK", "DEF", "MID", "FWD"]
-Confirmed = Literal["start", "bench"]
+Confirmed = Literal["start", "bench", "out"]  # out: not even on the bench
 
 
 # ---- players ----------------------------------------------------------------------
@@ -221,7 +221,7 @@ class LiveSquadRow(Schema):
     dnp: bool = False
     eff_role: str = "start"  # start | bench | auto-in | auto-out
     # the club's published team sheet, once it's out: in the XI or on the bench
-    confirmed: Literal["start", "bench"] | None = None
+    confirmed: Confirmed | None = None
 
 
 class LiveSub(Schema):

@@ -4,6 +4,7 @@ import { $api, type Api } from "@/api/client";
 import { FDR_TEXT } from "@/shared/fdr";
 import { dateTime, fmt, lastName, money, timeUntil } from "@/shared/format";
 import { Checklist, EmptyState, Legend, PosBadge, QueryView, Section, StatCard, StatusDot } from "@/shared/ui";
+import { Official } from "./Official";
 import { CaptaincyCard } from "./CaptaincyCard";
 import { LiveMatchday } from "./LiveMatchday";
 import { PartsRow, PointsButton } from "./PointsParts";
@@ -161,8 +162,7 @@ function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
                 <td className="num hide-sm text-[var(--muted)]">{fmt(r.xgi90, 2)}</td>
                 <td className="num">
                   {pct != null ? `${pct}%` : "–"}
-                  {r.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
-                  {r.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
+                  <Official says={r.confirmed} />
                 </td>
                 <td className="num hide-sm">{fmt(r.expMinutes, 0)}</td>
                 <td className="num font-semibold">

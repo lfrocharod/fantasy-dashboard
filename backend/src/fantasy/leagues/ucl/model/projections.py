@@ -118,6 +118,10 @@ TEAM_GOALS_SHAPE, PLAYER_GOALS_SHAPE = 5.0, 2.6
 SAVES_PER_GOAL = 1.84
 
 
+# An official lineup, as a projection's parts keep it (0: it isn't out).
+OFFICIAL = {"start": 1.0, "bench": -1.0, "out": -2.0}
+
+
 def comes_on(p_start: float) -> float:
     """Chance that someone who doesn't start comes on: half the time for a player
     who often starts, hardly ever for one who never does."""
@@ -171,10 +175,12 @@ def compose_start(
     `fit` scales the result down for an injury or a doubt (see `fitness`).
     """
     fit = fitness(player) if fit is None else fit
-    if player.status_code >= 2:
+    if player.status_code >= 2 and confirmed != "start":
         return 0.0, 0.0, "ruled out"
 
     # An official lineup is ground truth — it beats every model signal.
+    if confirmed == "out":
+        return 0.0, 0.0, "not in the official squad"
     if confirmed == "start":
         return (0.9 if player.status_code == 1 else 0.99), 0.0, "confirmed XI"
     if confirmed == "bench":
@@ -319,8 +325,8 @@ def project_player(
 ) -> Projection:
     """`start_chance` replaces the player's own estimate (see `fit_lineup`)."""
     pos: Position = player.position
-    if player.status_code >= 2:
-        return blank_projection(player, matchday)
+    if confirmed == "out" or (player.status_code >= 2 and confirmed != "start"):
+        return blank_projection(player, matchday, confirmed)
     # Transferred away / not at this club any more -> not a real option. A
     # confirmed lineup overrides a stale "wrong club" form match.
     if form is not None and not form.team_ok and not confirmed:
@@ -405,12 +411,12 @@ def project_player(
             "minutes_share": round(player.minutes_prior, 3),
             "club_matches": float(player.club_matches),
             **({} if player.league_start is None else {"league_start": round(player.league_start, 2)}),
-            "confirmed": 1.0 if confirmed == "start" else (-1.0 if confirmed == "bench" else 0.0),
+            "confirmed": OFFICIAL.get(confirmed or "", 0.0),
         },
     )
 
 
-def blank_projection(player: Player, matchday: int) -> Projection:
+def blank_projection(player: Player, matchday: int, confirmed: str | None = None) -> Projection:
     return Projection(
         player_id=player.uefa_player_id,
         matchday=matchday,
@@ -421,7 +427,7 @@ def blank_projection(player: Player, matchday: int) -> Projection:
         value=0.0,
         xpts_high=0.0,
         xpts_low=0.0,
-        components={"note": 0.0},
+        components={"note": 0.0, "confirmed": OFFICIAL.get(confirmed or "", 0.0)},
     )
 
 

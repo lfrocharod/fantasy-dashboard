@@ -14,7 +14,7 @@ import hashlib
 import hmac
 import os
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -31,6 +31,7 @@ from fantasy.leagues.ucl import team as T
 SUGGESTED, QUESTION, TEST = "ucl.suggested", "ucl.question", "ucl.question.test"  # in `documents`
 SITE = "site"  # {"url"}: the address you opened the app at, for the phone's buttons
 TEST_FOR = timedelta(hours=1)
+STAYS = 100.0  # points no projection reaches
 Answer = Literal["yes", "no"]
 
 
@@ -165,23 +166,30 @@ def answer(session: Session, out: Sequence[int], in_: Sequence[int], lineup: boo
 
 def _lineup(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Sequence[int],
             ) -> tuple[list[int], list[int], int]:
-    """(starters, bench, captain) for the squad after these transfers, chosen as the
-    Optimizer does, by the points expected before the deadline."""
+    """(starters, bench, captain) for the squad after these transfers."""
+    ids = [p.player_id for p in T.planned(session, q["matchday"]).picks if p.player_id not in out] + list(in_)
+    starters, bench, best = lineup(session, q["matchday"], ids, xpts={int(i): x for i, x in q["xpts"].items()})
+    return starters, bench, q["captain"] if q["captain"] in starters and not set(in_) & {best} else best
+
+
+def lineup(session: Session, md: int, ids: Sequence[int], *, xpts: Mapping[int, float] | None = None,
+           stay: Collection[int] = ()) -> tuple[list[int], list[int], int]:
+    """(starters, bench, captain) of a squad, chosen as the Optimizer does, by the
+    points expected before the deadline. `stay`: those who start whatever happens."""
     from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN, EARLY_START
     from fantasy.leagues.ucl.model.xi import best_xi
 
-    ids = [p.player_id for p in T.load(session, q["matchday"]).picks if p.player_id not in out] + list(in_)
-    xpts = {**_xpts(session, q["matchday"], ids), **{int(i): x for i, x in q["xpts"].items()}}
-    known, early = T._members(session, ids), _early(session, q["matchday"], ids)
+    points = {**_xpts(session, md, ids), **(xpts or {})}
+    known, early = T._members(session, ids), _early(session, md, ids)
     xi, bench, _, _ = best_xi([Man(i, known[i].position) for i in ids],  # type: ignore[misc]
-                              lambda p: xpts.get(p.player_id, 0.0) + EARLY_START * (p.player_id in early))
+                              lambda p: points.get(p.player_id, 0.0) + EARLY_START * (p.player_id in early)
+                              + STAYS * (p.player_id in stay))
     if not xi:
         raise T.TeamError("No line-up is possible with those players.")
     starters = [p.player_id for p in xi]
-    best = max(starters, key=lambda i: xpts.get(i, 0.0) + EARLY_CAPTAIN * (i in early))
-    captain = q["captain"] if q["captain"] in starters and not set(in_) & {best} else best
-    order = sorted(bench, key=lambda p: (p.position != "GK", -xpts.get(p.player_id, 0.0)))
-    return starters, [p.player_id for p in order], captain
+    order = sorted(bench, key=lambda p: (p.position != "GK", -points.get(p.player_id, 0.0)))
+    return (starters, [p.player_id for p in order],
+            max(starters, key=lambda i: points.get(i, 0.0) + EARLY_CAPTAIN * (i in early)))
 
 
 def _log_choice(session: Session, md: int, lineup: bool) -> None:

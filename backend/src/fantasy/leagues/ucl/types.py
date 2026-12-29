@@ -68,6 +68,10 @@ class Player:
     live_played: bool = False
 
 
+# What an official lineup says of a player: "out" isn't even on the bench.
+Official = Literal["start", "bench", "out"]
+
+
 @dataclass(slots=True)
 class PlayerStat:
     """Rolling per-90 underlying numbers from FBref / Understat."""
