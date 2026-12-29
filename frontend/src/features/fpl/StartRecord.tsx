@@ -3,10 +3,10 @@ import { QueryView, Section } from "@/shared/ui";
 import { startPct } from "./common";
 
 /** How the start chances turned out. It has its own request, so any page can show it. */
-export function StartRecord() {
+export function StartRecord({ title = "How the chances turned out" }: { title?: string }) {
   const q = $api.useQuery("get", "/api/fpl/starts/record");
   return (
-    <Section title="How the chances turned out">
+    <Section title={title}>
       <QueryView query={q}>{(d) => <Record d={d} />}</QueryView>
     </Section>
   );

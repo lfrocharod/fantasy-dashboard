@@ -62,6 +62,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   a league's final, and its pages say how it ended. Once a week the app looks
   whether the next season is open, tells your phone, and Settings starts it with
   last season's numbers kept apart.
+- A page that shows how past advice did: the app's lineups, claims and transfers
+  next to yours, on real points. FPL goes back to gameweek 7 and the Champions
+  League to matchday 2, from the points the app had saved then.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.

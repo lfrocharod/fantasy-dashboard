@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page */
+        get: operations["advice_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth": {
         parameters: {
             query?: never;
@@ -947,6 +964,56 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdviceLeague */
+        AdviceLeague: {
+            /**
+             * League
+             * @enum {string}
+             */
+            league: "UCL" | "FPL" | "NFL" | "NBA";
+            /** Lineups */
+            lineups: components["schemas"]["AdviceRound"][];
+            /** Moves */
+            moves: components["schemas"]["AdviceRound"][];
+        };
+        /** AdvicePage */
+        AdvicePage: {
+            /** Leagues */
+            leagues: components["schemas"]["AdviceLeague"][];
+        };
+        /** AdvicePlayer */
+        AdvicePlayer: {
+            /** Name */
+            name: string;
+            /** Points */
+            points: number | null;
+        };
+        /** AdviceRound */
+        AdviceRound: {
+            app: components["schemas"]["AdviceSide"];
+            /** Expected */
+            expected: number;
+            /** Gain */
+            gain: number | null;
+            /** Rebuilt */
+            rebuilt: boolean;
+            /** Round */
+            round: number;
+            you: components["schemas"]["AdviceSide"] | null;
+        };
+        /** AdviceSide */
+        AdviceSide: {
+            captain: components["schemas"]["AdvicePlayer"] | null;
+            /**
+             * Out
+             * @default []
+             */
+            out: components["schemas"]["AdvicePlayer"][];
+            /** Players */
+            players: components["schemas"]["AdvicePlayer"][];
+            /** Points */
+            points: number | null;
+        };
         /** Alert */
         Alert: {
             /** Href */
@@ -4502,6 +4569,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    advice_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvicePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     auth_login: {
         parameters: {
             query?: never;

@@ -142,6 +142,19 @@ def fetch_gw_lineup(client: httpx.Client, entry_id: str, gw: int) -> list[dict]:
     return _picks_to_lineup(d.get("picks", []), f"event/{gw}")
 
 
+def fetch_set_lineup(client: httpx.Client, entry_id: str, gw: int) -> tuple[list[str], list[str]]:
+    """(starters, bench) of a gameweek that's over, as they were set: FPL puts its
+    automatic substitutions into the lineup, and they're taken back here."""
+    d = _get(client, f"entry/{entry_id}/event/{gw}")
+    order = [str(p["element"]) for p in sorted(d.get("picks") or [], key=lambda p: p["position"])]
+    for s in reversed(d.get("subs") or []):
+        on, off = str(s["element_in"]), str(s["element_out"])
+        if on in order[:11] and off in order[11:]:
+            i, j = order.index(on), order.index(off)
+            order[i], order[j] = off, on
+    return order[:11], order[11:]
+
+
 def fetch_my_squad(client: httpx.Client, entry_id: str, next_gw: int) -> list[dict]:
     """The latest lineup you fielded.
 

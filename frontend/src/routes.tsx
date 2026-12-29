@@ -78,6 +78,7 @@ export const routes: RouteObject[] = [
     ErrorBoundary: PageError,
     children: guarded([
       { index: true, lazy: lazy(() => import("@/features/home/HomePage")) },
+      { path: "advice", lazy: lazy(() => import("@/features/advice/AdvicePage")) },
       { path: "settings", lazy: lazy(() => import("@/features/settings/SettingsPage")) },
       ucl,
       fpl,
