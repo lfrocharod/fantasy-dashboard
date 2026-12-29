@@ -49,9 +49,10 @@ class NbaPlayer:
     status: str  # FREEAGENT | WAIVERS | ONTEAM
     owner_team_id: int | None
     owner_name: str
-    slot: str  # current lineup slot for a rostered player (PG … UT, BE, IR)
+    slot: str  # lineup slot for a rostered player (PG … UT, BE, IR), on the day his team can still change
     droppable: bool
     adp: float
+    since: int = 0  # the first scoring period he can play for his fantasy team: tomorrow's after a late move
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property

@@ -89,7 +89,7 @@ at weekends. Every 15 minutes is the most the free plan allows, and a run can st
 15 minutes late, so news reaches the phone within about half an hour of ESPN
 having it.
 
-A check is one request to ESPN, for the rosters. Only when one of your starters is
+A check is one request to ESPN, for today's rosters. Only when one of your starters is
 newly out, and his game hasn't begun, does it sync the NBA and send the phone
 message: who to start instead, and who to pick up. After your last player's game
 has begun, it asks ESPN nothing. The phone hears of each player once a day.

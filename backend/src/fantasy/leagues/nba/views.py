@@ -11,11 +11,11 @@ import math
 import statistics
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from fantasy.api.schemas import nba as S
@@ -24,7 +24,7 @@ from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core.store import get_document
 from fantasy.leagues.nba import analysis as A
-from fantasy.leagues.nba.league import ET
+from fantasy.leagues.nba.league import ET, today_day
 from fantasy.leagues.nba.players import OUT_STATUS, NbaPlayer
 
 POSITIONS = ("PG", "SG", "SF", "PF", "C")
@@ -55,6 +55,9 @@ class League:
     trade_deadline: str | None
     warnings: list[str]
     tips: dict[int, dict[int, int]] = field(default_factory=dict)  # team → day → tip-off ms
+    # day → player → (fantasy team, slot): today's rosters, and tomorrow's with every move made so far
+    rosters: dict[int, dict[str, tuple[int, str]]] = field(default_factory=dict)
+    _look: int | None = None
     _days: dict[str, list[int]] = field(default_factory=dict)
     _coming: dict[int, dict[int, tuple[int, bool]]] | None = None
 
@@ -144,18 +147,40 @@ class League:
                 slots.remove(p.slot)
         return slots
 
+    def lineup_day(self, now: datetime | None = None) -> int:
+        """The day your lineup can still change: today, until the last of your
+        players' games has begun, then the next day of this matchup."""
+        later = [d for d in self.days_left if d > self.today]
+        if not later or not self.tipped(now):
+            return self.today
+        mine = self.roster_today()
+        locked = self.locked(mine, now)
+        to_come = any(p.ext_id not in locked and A.plays(p, self.today, self.games) for p in mine)
+        return self.today if to_come else later[0]
+
+    @property
+    def look(self) -> int:
+        """`lineup_day` as of this request, worked out once."""
+        if self._look is None:
+            self._look = self.lineup_day()
+        return self._look
+
     def plan_left(self, roster: Sequence[NbaPlayer], now: datetime | None = None) -> A.WeekPlan:
         """The best lineups over the games still to come in this matchup."""
         games = self.coming if now is None else self.unplayed(now)
         days = self.days_left
-        first = self.slots_today(roster, now) if self.today in days else None
-        return A.plan_days(roster, days, games, self.slots, first_slots=first)
+        if self.today not in days:
+            return A.plan_days(roster, days, games, self.slots)
+        team = next((p.owner_team_id for p in roster), None)
+        tonight = self.roster_today(team) if self.rosters else roster
+        return A.plan_days(roster, days, games, self.slots, first_slots=self.slots_today(tonight, now),
+                           first_roster=tonight)
 
     def streams(self) -> list[A.Stream]:
         """Pickups that add points over those games."""
-        roster, days = self.my_roster, self.days_left
-        return A.streams(roster, _free(self), days, self.coming, self.slots, _ros(self), self.limits,
-                         first_slots=self.slots_today(roster) if self.today in days else None)
+        days = self.days_left
+        return A.streams(self.my_roster, _free(self), days, self.coming, self.slots, _ros(self), self.limits,
+                         first_slots=self.slots_today(self.roster_today()) if self.today in days else None)
 
     def game_days(self, mp: int) -> int:
         """Days in matchup `mp` with at least one NBA game."""
@@ -166,7 +191,7 @@ class League:
         return self.day_dates.get(day)
 
     def tonight(self, p: NbaPlayer, day: int | None = None) -> str:
-        g = self.games.get(p.pro_team_id, {}).get(self.today if day is None else day)
+        g = self.games.get(p.pro_team_id, {}).get(self.look if day is None else day)
         if not g:
             return ""
         return f"{'vs' if g[1] else '@'} {self.abbrev.get(g[0], '?')}"
@@ -174,11 +199,40 @@ class League:
     # ---- teams ----
 
     def roster_of(self, team_id: int | None) -> list[NbaPlayer]:
+        """A team with every move made so far, also those that count from tomorrow."""
         return [p for p in self.players if team_id is not None and p.owner_team_id == team_id]
 
     @property
     def my_roster(self) -> list[NbaPlayer]:
         return self.roster_of(self.my_team_id)
+
+    def roster_today(self, team_id: int | None = None) -> list[NbaPlayer]:
+        """A team (yours by default) as it plays today, with today's slots. A player
+        dropped after his game began is still in it, one added since then isn't."""
+        team = self.my_team_id if team_id is None else team_id
+        today = self.rosters.get(self.today)
+        if today is None:
+            return self.roster_of(team)
+        return [replace(p, slot=today[p.ext_id][1], since=0) for p in self.players
+                if today.get(p.ext_id, (None, ""))[0] == team and team is not None]
+
+    def place(self, now: datetime | None = None) -> None:
+        """Give every player the slot he has on the day your lineup can still change.
+        `rosters` has two days: IR and who's on a team go by tomorrow's, since that's
+        what every later move builds on."""
+        today = self.rosters.get(self.today)
+        if today is None:
+            return
+        last = max(self.rosters)
+        ahead = last > self.today and self.lineup_day(now) > self.today
+        for p in self.players:
+            if p.owner_team_id is None:
+                continue
+            team, slot = today.get(p.ext_id, (None, ""))
+            if team != p.owner_team_id or (slot == "IR" and p.slot != "IR"):
+                p.since = last  # added, or taken off IR, from tomorrow
+            elif p.slot != "IR" and not ahead:
+                p.slot = slot
 
     def match_of(self, team_id: int | None, mp: int) -> M.Matchup | None:
         me = str(team_id)
@@ -190,29 +244,29 @@ def _int_keys(d: Any) -> dict[int, Any]:
     return {int(k): v for k, v in (d or {}).items() if str(k).lstrip("-").isdigit()}
 
 
-def today_day(day_dates: dict[int, date], now: datetime | None = None) -> int:
-    """The scoring period for today in US Eastern time (the next one with games
-    if today has none; day 1 before the season)."""
-    today = (now or datetime.now(UTC)).astimezone(ET).date()
-    later = [d for d, v in day_dates.items() if v >= today]
-    if later:
-        return min(later)
-    return max(day_dates) + 1 if day_dates else 1
+def day_dates(doc: dict[str, Any]) -> dict[int, date]:
+    return {k: date.fromisoformat(v) for k, v in _int_keys(doc.get("dayDates")).items()}
 
 
 def load(session: Session, now: datetime | None = None, *, mine_only: bool = False) -> League:
     doc: dict[str, Any] = get_document(session, Docs.NBA_LEAGUE) or {}
     wanted = select(M.DraftPlayer).where(M.DraftPlayer.sport == "nba")
+    rosters = {
+        day: {str(pid): (int(v[0]), str(v[1])) for pid, v in (r or {}).items()}
+        for day, r in _int_keys(doc.get("rosters")).items()
+    }
     if mine_only:
-        wanted = wanted.where(M.DraftPlayer.raw["ownerTeamId"].astext == str(doc.get("myTeamId")))
+        mine = {pid for r in rosters.values() for pid, (team, _) in r.items() if team == doc.get("myTeamId")}
+        wanted = wanted.where(or_(M.DraftPlayer.raw["ownerTeamId"].astext == str(doc.get("myTeamId")),
+                                  M.DraftPlayer.ext_id.in_(mine)))
     rows = session.scalars(wanted).all()
     players = sorted((NbaPlayer.from_row(r) for r in rows), key=lambda p: (-p.fppg, p.ext_id))
     entries = list(session.scalars(select(M.LeagueEntry).where(M.LeagueEntry.sport == "nba")))
-    day_dates = {k: date.fromisoformat(v) for k, v in _int_keys(doc.get("dayDates")).items()}
+    dates = day_dates(doc)
     pro = _int_keys(doc.get("proTeams"))
     pinned = doc.get("today")
     my_team = doc.get("myTeamId")
-    return League(
+    lg = League(
         name=str(doc.get("name") or ""),
         players=players,
         my_team_id=int(my_team) if my_team is not None else None,
@@ -222,13 +276,13 @@ def load(session: Session, now: datetime | None = None, *, mine_only: bool = Fal
         ir_slots=int(doc.get("ir") or 0),
         limits={str(k): int(v) for k, v in (doc.get("limits") or {}).items()},
         periods={k: (int(v[0]), int(v[1])) for k, v in _int_keys(doc.get("periods")).items()},
-        day_dates=day_dates,
+        day_dates=dates,
         games={k: {int(d): (int(g[0]), bool(g[1])) for d, g in (v.get("games") or {}).items()}
                for k, v in pro.items()},
         abbrev={k: str(v.get("abbrev") or "") for k, v in pro.items()},
         pro_names={k: str(v.get("name") or "") for k, v in pro.items()},
         team_names={int(e.entry_id): e.name for e in entries if e.entry_id.isdigit()},
-        today=int(pinned) if pinned else today_day(day_dates, now),
+        today=int(pinned) if pinned else today_day(dates, now),
         pinned=bool(pinned),
         reg_periods=int(doc.get("regPeriods") or 0),
         playoff_periods=[int(x) for x in doc.get("playoffPeriods") or []],
@@ -237,7 +291,10 @@ def load(session: Session, now: datetime | None = None, *, mine_only: bool = Fal
         trade_deadline=doc.get("tradeDeadline"),
         warnings=[str(w) for w in doc.get("warnings") or []],
         tips={k: {int(d): int(ms) for d, ms in (v.get("tips") or {}).items()} for k, v in pro.items()},
+        rosters=rosters,
     )
+    lg.place(now)
+    return lg
 
 
 # ---- players out --------------------------------------------------------------------------
@@ -330,13 +387,16 @@ def _today_moves(lg: League, roster: list[NbaPlayer],
     ESPN locks a player's slot when his game tips off: he stays where he is,
     and the rest are arranged in the slots left. One player is benched for each
     who starts, and only if no open slot fits: a starter without a game does no
-    harm where he is."""
-    if lg.today not in lg.days_left:
+    harm where he is. Once your last game today has begun, it's the next day's lineup."""
+    day = lg.lineup_day(now)
+    if day not in lg.days_left:
         return [], []
-    locked = lg.locked(roster, now)
-    slots = lg.slots_today(roster, now)
+    if day == lg.today and lg.rosters:
+        roster = lg.roster_today()
+    locked = lg.locked(roster, now) if day == lg.today else set()
+    slots = lg.slots_today(roster, now) if day == lg.today else list(lg.slots)
     playing = [p for p in roster
-               if p.slot != "IR" and p.ext_id not in locked and A.plays(p, lg.today, lg.games)]
+               if p.slot != "IR" and p.ext_id not in locked and A.plays(p, day, lg.games)]
     seats, _ = A.best_lineup(playing, A.game_value, slots)
     best = {s.player.ext_id for s in seats if s.player}
     start = [p for p in playing if p.ext_id in best and p.slot in ("BE", "")]
@@ -359,7 +419,7 @@ def _today_moves(lg: League, roster: list[NbaPlayer],
 def _when(lg: League, pinned: bool, now: datetime | None = None) -> str:
     """How to name the next scoring period: "Tonight", or its date when the
     next games are days away (preseason, the All-Star break)."""
-    d = lg.date(lg.today)
+    d = lg.date(lg.lineup_day(now))
     if d is None or pinned or d == (now or datetime.now(UTC)).astimezone(ET).date():
         return "Tonight"
     return f"{d:%a %b} {d.day}"
@@ -368,11 +428,13 @@ def _when(lg: League, pinned: bool, now: datetime | None = None) -> str:
 def _pickups(lg: League, moves: S.NbaMoves) -> tuple[list[A.Pickup], A.WeekPlan]:
     """The pickups worth making over the rest of this matchup, and the lineups
     they lead to."""
-    roster, days = lg.my_roster, lg.days_left
+    roster, days, tonight = lg.my_roster, lg.days_left, lg.roster_today()
+    # nobody can take the spot today of a player whose game has begun, or who only comes in tomorrow
+    held = lg.locked(tonight) | {p.ext_id for p in roster if p.since > lg.today}
     return A.pickup_plan(
         roster, _free(lg), days, lg.coming, lg.slots, _ros(lg),
         len(days) if moves.left is None else moves.left, lg.limits,
-        first_slots=lg.slots_today(roster) if lg.today in days else None, locked=lg.locked(roster))
+        first_slots=lg.slots_today(tonight) if lg.today in days else None, locked=held)
 
 
 def _plan_out(lg: League, picks: list[A.Pickup], before: A.WeekPlan, after: A.WeekPlan,
@@ -409,13 +471,13 @@ def _checklist(lg: League, roster: list[NbaPlayer], plan: A.WeekPlan,
                when: str) -> list[CheckItem]:
     items: list[CheckItem] = []
     start, bench = _today_moves(lg, roster)
-    if lg.today in lg.days_left:
+    if lg.look in lg.days_left:
         if start:
             text = f"{when}: start " + ", ".join(p.name for p in start)
             if bench:
                 text += " over " + ", ".join(p.name for p in bench)
             items.append(CheckItem(ok=False, text=text, href="/nba/lineup", link_text="open Lineup →"))
-        elif any(A.plays(p, lg.today, lg.games) for p in roster if p.slot != "IR"):
+        elif any(A.plays(p, lg.look, lg.games) for p in roster if p.slot != "IR"):
             items.append(CheckItem(ok=True, text=f"{when}: your lineup starts everyone it can"))
         else:
             items.append(CheckItem(ok=True, text=f"{when}: none of your players has a game"))
@@ -473,11 +535,11 @@ def overview(session: Session) -> S.NbaOverview:
     roster = lg.my_roster
     left = lg.days_left
     plan = lg.plan_left(roster)
-    locked = lg.locked(roster)
+    locked = lg.locked(lg.roster_today()) if lg.look == lg.today else set()
     score = _score(lg, lg.period)
     starts = Counter(s.player.ext_id for d in plan.days for s in d.seats if s.player)
     lost = Counter(p.ext_id for d in plan.days for p in d.benched)
-    today_plan = next((d for d in plan.days if d.day == lg.today), None)
+    today_plan = next((d for d in plan.days if d.day == lg.look), None)
     tonight = {s.player.ext_id for s in today_plan.seats if s.player} if today_plan else set()
 
     def call(p: NbaPlayer) -> S.TodayCall:
@@ -485,7 +547,7 @@ def overview(session: Session) -> S.NbaOverview:
             return "IR"
         if p.injury in OUT_STATUS:
             return "out"
-        if not A.plays(p, lg.today, lg.games) or today_plan is None:
+        if not A.plays(p, lg.look, lg.games) or today_plan is None:
             return "no game"
         if p.ext_id in locked:  # his game has begun: he stays where he is
             return "bench" if p.slot in ("BE", "") else "start"
@@ -501,7 +563,7 @@ def overview(session: Session) -> S.NbaOverview:
         league_name=lg.name, period=lg.period,
         first_date=first.isoformat() if first else None,
         last_date=last.isoformat() if last else None,
-        today_date=d.isoformat() if (d := lg.date(lg.today)) else None,
+        today_date=d.isoformat() if (d := lg.date(lg.look)) else None,
         days_left=len(left), is_playoffs=lg.period in lg.playoff_periods,
         season_over=lg.season_over, has_roster=bool(roster), score=score,
         checklist=_checklist(lg, roster, plan, picks, score, moves, when) if roster else [],
@@ -521,7 +583,7 @@ def overview(session: Session) -> S.NbaOverview:
 def lineup_page(session: Session) -> S.NbaLineup:
     lg = load(session)
     roster = lg.my_roster
-    plan = A.plan_days(roster, lg.days_left, lg.games, lg.slots)
+    plan = A.plan_days(roster, [d for d in lg.days_left if d >= lg.look], lg.games, lg.slots, today=lg.today)
     start, bench = _today_moves(lg, roster)
 
     def day_out(d: A.DayPlan) -> S.NbaDay:

@@ -36,9 +36,14 @@ def fetch_league(c: httpx.Client, season: int, league_id: str) -> dict[str, Any]
     return data
 
 
-def fetch_rosters(c: httpx.Client, season: int, league_id: str) -> dict[str, Any]:  # pragma: no cover - network
-    """Only who is on each fantasy team: lineup slot and injury tag."""
-    r = c.get(f"{BASE}/{season}/segments/0/leagues/{league_id}", params={"view": "mRoster"})
+def fetch_rosters(c: httpx.Client, season: int, league_id: str, day: int) -> dict[str, Any]:  # pragma: no cover - network
+    """Only who is on each fantasy team on scoring period `day`: lineup slot and injury tag.
+
+    ESPN keeps a roster per day. A move made once a player's game has begun counts
+    from the next day, so in the evening tomorrow's roster is the one that has it.
+    Without a day ESPN answers with the last one's until hours after midnight."""
+    r = c.get(f"{BASE}/{season}/segments/0/leagues/{league_id}",
+              params={"view": "mRoster", "scoringPeriodId": day})
     r.raise_for_status()
     data: dict[str, Any] = r.json()
     return data

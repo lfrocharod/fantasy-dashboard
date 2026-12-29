@@ -211,7 +211,7 @@ def nba(session: Session, now: datetime) -> list[Decision | Moves]:
     lg = V.load(session, now, mine_only=True)
     if lg.pinned or lg.season_over:
         return []
-    tonight = [p for p in lg.my_roster if A.plays(p, lg.today, lg.games)]
+    tonight = [p for p in lg.roster_today() if A.plays(p, lg.today, lg.games)]
     if not tonight:
         return []
     choice = Lineup([p.ext_id for p in tonight if p.slot not in ("BE", "IR", "")])
