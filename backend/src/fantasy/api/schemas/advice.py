@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from fantasy.api.schemas.common import Schema
@@ -21,6 +22,7 @@ class AdviceSide(Schema):
 
 class AdviceRound(Schema):
     round: int
+    day: date | None = None  # the NBA's rounds are nights
     expected: float  # what the app expected of its own side
     app: AdviceSide
     you: AdviceSide | None  # None: not known before the deadline

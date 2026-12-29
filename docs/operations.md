@@ -97,9 +97,15 @@ their data is more than 2 hours old. It's off until you switch it on: see
 advice can be judged on real points: the lineup, FPL's claims and free agents, and
 Champions League transfers. `fantasy sync all` writes it after each league
 (`src/fantasy/advice.py`). A lineup is final once the round begins, a claim or a
-transfer once your squad changes. FPL and the Champions League are settled when
-their points are in; FPL's automatic substitutions count for both lineups. If it
-can't be saved, the log says `advice not saved` and the sync carries on.
+transfer once your squad changes. A round is settled when its points are in; FPL's
+automatic substitutions count for both lineups. If it can't be saved, the log says
+`advice not saved` and the sync carries on.
+
+The NBA's rounds are nights. ESPN's player pool only has season totals, so a night
+is what they grew by between the last sync before its first game and the first one
+after its last (`src/fantasy/leagues/nba/nights.py`, document `nba.nights`). If no
+sync ran between two nights, a player who played in both has no points for either,
+and those rows wait for good. NFL weeks aren't settled yet.
 
 Home links to the page that shows it, `/advice`. FPL gameweeks and Champions
 League matchdays from before the log began are worked out from the predictions

@@ -45,6 +45,8 @@ class Docs:
     NBA_LEAGUE = "nba.league"
     # Season totals as the current matchup began, to grade its predictions with.
     NBA_GRADING = "nba.grading"
+    # Season totals before and after the last night, and what each one brought.
+    NBA_NIGHTS = "nba.nights"
 
 
 @dataclass(slots=True)

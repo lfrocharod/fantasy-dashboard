@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from fantasy import advice
 from fantasy.config import Env
 from fantasy.core.database import session_factory
 from fantasy.core.db import DB
@@ -148,3 +149,17 @@ def test_the_quick_check_asks_for_today(at: Callable[..., list[int]], migrated_d
     finally:
         db.close()
     assert days == [2]
+
+
+def test_the_advice_log_follows_the_evening(at: Callable[..., list[int]]) -> None:
+    def tonight(now: datetime) -> advice.Decision:
+        at(now)
+        with session_factory()() as s:
+            (d,) = advice.nba(s, now)
+        assert isinstance(d, advice.Decision) and d.round == 2 and d.choice
+        return d
+
+    before = tonight(TIP - timedelta(hours=1))
+    assert before.advice and before.advice.start and set(before.advice.start) <= before.names.keys()
+    after = tonight(EVENING)  # one game is on: only your side can still change, and the page needs its names
+    assert after.advice is None and after.choice and set(after.choice.start) <= after.names.keys()

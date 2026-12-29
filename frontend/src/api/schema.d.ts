@@ -1047,6 +1047,8 @@ export interface components {
         /** AdviceRound */
         AdviceRound: {
             app: components["schemas"]["AdviceSide"];
+            /** Day */
+            day: string | null;
             /** Expected */
             expected: number;
             /** Gain */
