@@ -8,9 +8,9 @@ fielded, which in the ESPN leagues you can change player by player after that.
 Once the points are in, the row gets the only number that matters: how many
 more (or fewer) the advice would have scored than your own lineup. Both sides
 are the sum of the starters, the captain's twice. In FPL both get their automatic
-substitutions too, because the advised lineup counts on them. FPL and the
-Champions League are settled here; ESPN's points per player and round aren't
-stored yet, so NFL and NBA rows wait.
+substitutions too, because the advised lineup counts on them. In the NBA a round
+is a night (nba/nights.py has its points). ESPN's points per NFL player and week
+aren't stored yet, so those rows wait.
 
 Transfers and claims are kept the same way until you change your squad: from then
 on the row says what was advised before your first move, and what you did.
@@ -214,14 +214,14 @@ def nba(session: Session, now: datetime) -> list[Decision | Moves]:
     tonight = [p for p in lg.roster_today() if A.plays(p, lg.today, lg.games)]
     if not tonight:
         return []
-    choice = Lineup([p.ext_id for p in tonight if p.slot not in ("BE", "IR", "")])
+    choice, names = Lineup([p.ext_id for p in tonight if p.slot not in ("BE", "IR", "")]), {p.ext_id: p.name for p in tonight}
     if lg.locked(tonight, now):
-        return [Decision(round=lg.today, advice=None, choice=choice)]
+        return [Decision(round=lg.today, advice=None, choice=choice, names=names)]
     seats, _ = A.best_lineup([p for p in tonight if p.slot != "IR"], A.game_value, lg.slots)
     return [Decision(
         round=lg.today, choice=choice,
         advice=Lineup([s.player.ext_id for s in seats if s.player]),
-        proj={p.ext_id: round(A.game_value(p), 2) for p in tonight}, names={p.ext_id: p.name for p in tonight},
+        proj={p.ext_id: round(A.game_value(p), 2) for p in tonight}, names=names,
     )]
 
 
@@ -322,6 +322,12 @@ def _ucl_points(session: Session, rnd: int, now: datetime) -> Result | None:
     return {str(i): float(points) for i, _, points in rows}, None
 
 
+def _nba_points(session: Session, rnd: int, now: datetime) -> Result | None:
+    nights = (get_document(session, Docs.NBA_NIGHTS) or {}).get("points") or {}
+    made = nights.get(str(rnd))
+    return ({k: float(v) for k, v in made.items()}, None) if made else None
+
+
 def _from_uefa(rnd: int) -> list[tuple[int, int, int]]:
     """(player, club, points) of a matchday that's over, from UEFA's list for it."""
     import httpx
@@ -338,7 +344,7 @@ def _from_uefa(rnd: int) -> list[tuple[int, int, int]]:
 
 
 POINTS: dict[str, Callable[[Session, int, datetime], Result | None]] = {
-    "fpl": _fpl_points, "ucl": _ucl_points}
+    "fpl": _fpl_points, "ucl": _ucl_points, "nba": _nba_points}
 
 
 def settle(session: Session, sport: str, season: int, now: datetime) -> int:
@@ -354,12 +360,16 @@ def settle(session: Session, sport: str, season: int, now: datetime) -> int:
         if row.round not in results:
             results[row.round] = points_of(session, row.round, now)
         result = results[row.round]
-        if result is None:
-            continue
+        if result is None or (sport == "nba" and not _involved(row) <= result[0].keys()):
+            continue  # in the NBA a player without points isn't a zero: his game isn't counted yet
         grade(row, *result)
         row.settled_at = now
         done += 1
     return done
+
+
+def _involved(row: M.AdviceLog) -> set[str]:
+    return {p for side in (row.advice, row.choice or {}) for k in ("start", "bench", "out", "in") for p in side.get(k) or []}
 
 
 def grade(row: M.AdviceLog, points: Mapping[str, float], played: Mapping[str, float] | None) -> None:
@@ -369,7 +379,7 @@ def grade(row: M.AdviceLog, points: Mapping[str, float], played: Mapping[str, fl
         row.actual_gain = round(balance(row.advice, points) - balance(choice, points), 2)
     else:
         row.actual_gain = _gain(Lineup.load(row.advice), Lineup.load(choice), points, played)
-    who = {p for side in (row.advice, choice) for k in ("start", "bench", "out", "in") for p in side.get(k) or []}
+    who = _involved(row)
     row.advice = {**row.advice, "points": {p: points.get(p, 0.0) for p in who},
                   **({"played": {p: played.get(p, 0.0) for p in who}} if played else {})}
 

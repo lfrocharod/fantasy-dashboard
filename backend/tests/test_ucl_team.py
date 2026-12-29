@@ -12,10 +12,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from fantasy import home, season
 from fantasy.config import Keys
 from fantasy.core import models as M
 from fantasy.core.database import session_factory
-from fantasy.core.store import get_setting, set_setting
+from fantasy.core.store import get_setting, put_document, set_setting
 from fantasy.leagues.ucl import pipeline
 from fantasy.leagues.ucl import team as T
 from fantasy.leagues.ucl.model import optimizer, xi
@@ -271,3 +272,20 @@ def test_when_it_is_updated() -> None:
     assert at(hours=25, minutes=5) == NEAR and at(hours=25, minutes=15) == CLOSE  # the second day's team sheets
     assert at(hours=27) == CLOSE and at(hours=30) == QUIET
     assert every(deadline, None, []) == QUIET
+
+
+def test_home_says_when_updates_are_daily(db: Session) -> None:
+    deadline = datetime(2027, 1, 19, 17, 30, tzinfo=UTC)
+    db.get(M.League, "ucl").deadline = deadline  # type: ignore[union-attr]
+    db.commit()
+
+    def says(phase: season.Phase = "active", by_hand: bool = False, sport: str = "ucl", **before: float) -> str | None:
+        return home._pace(db, sport, phase, by_hand, deadline - timedelta(**before))
+
+    assert says(days=20) == "updates daily until January 18"
+    assert says(hours=23) is None and says(sport="nba", days=20) is None
+    assert says(days=-9) == "updates daily"  # the next matchday isn't there yet
+    put_document(db, season.KEY, {"nfl": {"season": 2026, "over": "2027-01-05"}})
+    assert says("wrapup", sport="nfl") == "updates daily until January 12"
+    assert says("paused") == "no updates until the next season"
+    assert says("paused", by_hand=True) == "no updates until you resume it in Settings"

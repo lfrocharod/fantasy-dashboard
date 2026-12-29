@@ -82,6 +82,18 @@
           "app": {
             "$ref": "#/components/schemas/AdviceSide"
           },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
           "expected": {
             "title": "Expected",
             "type": "number"
@@ -118,6 +130,7 @@
         },
         "required": [
           "round",
+          "day",
           "expected",
           "app",
           "you",
@@ -2888,6 +2901,17 @@
             ],
             "title": "Note"
           },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
           "result": {
             "anyOf": [
               {
@@ -2930,6 +2954,7 @@
           "league",
           "updatedAt",
           "stale",
+          "pace",
           "note",
           "season",
           "byHand",

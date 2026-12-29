@@ -104,6 +104,7 @@ class Freshness(Schema):
     league: LeagueTag
     updated_at: str | None
     stale: bool
+    pace: str | None = None  # when updates aren't hourly: "updates daily until January 18"
     note: str | None = None  # a source behind some of the numbers that has gone quiet
     season: Literal["active", "wrapup", "paused", "next"] = "active"  # see fantasy/season.py
     by_hand: bool = False  # paused in Settings, not by the season's end

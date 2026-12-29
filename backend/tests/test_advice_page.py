@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 
 from fantasy import advice as X
 from fantasy import advice_page
+from fantasy.config import Docs
 from fantasy.core import models as M
+from fantasy.core.store import put_document
 from fantasy.leagues.fpl import league
 
 NOW = datetime(2027, 1, 10, 12, tzinfo=UTC)
@@ -119,10 +121,36 @@ def test_champions_league_matchdays_from_points_saved_in_time(session: Session, 
 
 
 @pytest.mark.db
+def test_nba_nights_have_a_date_and_wait_for_everyones_points(session: Session) -> None:
+    def espn(**points: float) -> None:
+        put_document(session, Docs.NBA_NIGHTS, {"points": {"70": points}})
+        session.commit()
+
+    put_document(session, Docs.NBA_LEAGUE, {"season": 2027, "dayDates": {"70": "2026-12-28", "71": "2026-12-29"}})
+    for night in (70, 71):
+        X.save(session, "nba", 2026, X.Decision(night, X.Lineup(["a", "b"]), X.Lineup(["a", "c"]), {"a": 30, "b": 20, "c": 10},
+                                                names={"a": "Ann", "b": "Bo", "c": "Cy"}))
+    espn(a=31, b=12)  # c's game isn't counted yet, which isn't a zero
+    assert X.settle(session, "nba", 2026, NOW) == 0
+    espn(a=31, b=12, c=0)
+    assert X.settle(session, "nba", 2026, NOW) == 1
+    session.commit()
+    (nba,) = advice_page.page(session).leagues
+    tonight, last = nba.lineups
+    assert nba.league == "NBA" and [r.day and r.day.isoformat() for r in nba.lineups] == ["2026-12-29", "2026-12-28"]
+    assert tonight.app.points is None and tonight.expected == 50
+    assert (last.app.points, last.you and last.you.points, last.gain) == (43, 31, 12)
+    assert [(p.name, p.points) for p in last.app.players] == [("Bo", 12)]
+
+    put_document(session, Docs.NBA_LEAGUE, {"season": 2028, "dayDates": {"70": "2027-12-28"}})  # the next season's calendar
+    assert [r.day for r in advice_page.page(session).leagues[0].lineups] == [None, None]
+
+
+@pytest.mark.db
 def test_the_page_before_and_after_the_points(session: Session) -> None:
     X.save(session, "fpl", 2026, X.Decision(20, X.Lineup(["a", "b"]), None, {"a": 5, "b": 4}, names={"a": "Ann", "b": "Bo"}))
     X.save(session, "fpl", 2026, X.Moves(20, ["a", "b"], ["b"], ["x"], {"b": 4, "x": 6}, {"b": "Bo", "x": "Xi"}))
-    X.save(session, "nba", 2026, X.Decision(70, X.Lineup(["a"]), X.Lineup(["b"]), {"a": 5}))  # never gets its points
+    X.save(session, "nfl", 2026, X.Decision(9, X.Lineup(["a"]), X.Lineup(["b"]), {"a": 5}))  # never gets its points
     session.commit()
     (fpl,) = advice_page.page(session).leagues
     assert fpl.league == "FPL" and fpl.lineups[0].expected == 9 and fpl.lineups[0].you is None

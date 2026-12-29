@@ -144,9 +144,9 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         <div className="grid gap-2 text-xs text-[var(--muted)]">
           {sum.freshness.map((f) => (
             <div key={f.league} className="flex min-h-9 items-center gap-2">
-              <span className="w-32 whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
+              <span className="min-w-0 flex-1 sm:w-80 sm:flex-none" style={f.stale ? { color: "var(--warn)" } : undefined}>
                 {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
-                {f.stale ? " ⚠" : ""}
+                {f.stale ? " ⚠" : f.pace ? `, ${f.pace}` : ""}
               </span>
               {f.updatedAt && !over.has(f.league) && session.data?.demo === false && <SyncButton league={f.league} />}
             </div>

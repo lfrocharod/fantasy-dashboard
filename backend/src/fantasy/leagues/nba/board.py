@@ -91,6 +91,7 @@ def build_rows(
         now, now_gp, now_avg = split(stats, f"{SEASON}{season}", rules.scoring)
         last, last_gp, last_avg = split(stats, f"{SEASON}{season - 1}", rules.scoring)
         l15, l15_gp, _ = split(stats, f"{LAST15}{season}", rules.scoring)
+        total = next((_num(s.get("appliedTotal")) for s in stats if s.get("id") == f"{SEASON}{season}"), 0.0)
         fppg = blend(proj, last, last_gp, now, now_gp, l15, l15_gp)
         if now_gp >= 5:
             line, source = _line(now_avg), "season"
@@ -123,7 +124,7 @@ def build_rows(
             raw={
                 "proTeamId": team_id, "slots": slots, "status": str(e.get("status") or ""),
                 "fppg": fppg, "fppgProj": proj, "projGames": proj_gp,
-                "fppgNow": now, "gpNow": now_gp, "fppgLast": last, "gpLast": last_gp,
+                "fppgNow": now, "gpNow": now_gp, "totalNow": round(total or now * now_gp, 1), "fppgLast": last, "gpLast": last_gp,
                 "fppgL15": l15, "gpL15": l15_gp,
                 "line": line, "lineSource": source, "injury": injury,
                 "pctOwned": round(_num(own.get("percentOwned")), 1),

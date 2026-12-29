@@ -22,10 +22,10 @@ OFF = {"start": 1.0, "bench": -1.0, "out": -2.0}
 
 @pytest.fixture
 def matchday(db: Session) -> Session:  # noqa: F811
-    """Clubs 1 to 4 play first, 5 to 8 a day later. The app wants P115 for P15."""
+    """Clubs 1 to 4 play first, 5 to 8 later, the last two on another day whatever the time is now. The app wants P115 for P15."""
     first = NOW + timedelta(hours=1)
     for n, (home, away, at) in enumerate([(1, 2, first), (3, 4, first), (5, 6, first + timedelta(hours=2)),
-                                          (7, 8, first + timedelta(days=1))]):
+                                          (7, 8, first + timedelta(days=2))]):
         db.add(M.Fixture(uefa_match_id=n, matchday=7, home_team_id=home, away_team_id=away, kickoff=at, status="upcoming"))
     db.get(M.League, "ucl").deadline = first  # type: ignore[union-attr]
     for i in MINE:

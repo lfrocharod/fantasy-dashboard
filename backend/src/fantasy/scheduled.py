@@ -89,19 +89,11 @@ def run() -> str:
 
 def _ucl_gap() -> timedelta:
     """How far apart Champions League updates may be right now."""
-    from sqlalchemy import select
-
-    from fantasy.core import models as M
     from fantasy.core.database import session_factory
     from fantasy.leagues.ucl import timing
 
     with session_factory()() as session:
-        league = session.get(M.League, "ucl")
-        if league is None or league.current_round is None:
-            return timing.QUIET
-        kickoffs = session.scalars(select(M.Fixture.kickoff).where(
-            M.Fixture.matchday == league.current_round, M.Fixture.kickoff.is_not(None)))
-        return timing.every(datetime.now(UTC), league.deadline, [k for k in kickoffs if k])
+        return timing.pace(session, datetime.now(UTC))[0]
 
 
 def _ucl_after() -> float:
