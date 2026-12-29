@@ -42,5 +42,5 @@ def test_a_refused_team_sheet_ends_the_round() -> None:
     transport = httpx.MockTransport(lambda r: asked.append(r.url.path) or httpx.Response(403))  # type: ignore[func-returns-value]
     fixtures = [Fixture(uefa_match_id=i, matchday=1, home_team_id=1, away_team_id=2) for i in (1, 2, 3)]
     with httpx.Client(transport=transport) as c:
-        assert confirmed_xi.fetch_confirmed_xi(fixtures, client=c, log=lambda _: None) == {}
+        assert confirmed_xi.fetch_confirmed_xi(fixtures, client=c, log=lambda _: None) == []
     assert len(asked) == 1

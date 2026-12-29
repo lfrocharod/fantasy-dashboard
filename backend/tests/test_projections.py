@@ -59,6 +59,13 @@ def test_confirmed_lineup_overrides_the_model():
     assert starting.components["confirmed"] == 1.0
     assert starting.xpts > benched.xpts
 
+    # not even on the bench: he can't come on either
+    absent = project_player(nailed, _stat(minutes=1400, matches=16), STRONG, WEAK, True, 5, PARAMS, confirmed="out")
+    assert absent.p_start == absent.xpts == absent.exp_minutes == 0 and absent.components["confirmed"] == -2.0
+    # and a flag UEFA forgot to take off doesn't count once he's named
+    back = project_player(_player("MID", status=2), _stat(), STRONG, WEAK, True, 5, PARAMS, confirmed="start")
+    assert back.p_start >= 0.95 and back.xpts > 1
+
 
 def test_a_player_who_is_out_wont_start():
     out = project_player(_player("MID", status=2), _stat(), STRONG, WEAK, True, 5, PARAMS)

@@ -383,6 +383,29 @@ def test_one_phone_message_for_each_advice(monkeypatch: pytest.MonkeyPatch):
     assert evening() == 3  # and now he starts after all
 
 
+def test_the_next_line_ups_are_told_too(monkeypatch: pytest.MonkeyPatch):
+    sent: list[str] = []
+    monkeypatch.setattr("fantasy.core.notify.notify", lambda title, text: sent.append(text) or True)
+    db, fx = _Settings(), _fx("finished", "finished", "upcoming")
+
+    def evening(points: dict[int, int], xpts: dict[int, float], roles: dict[int, str]) -> str:
+        players, proj = _evening(points, xpts)
+        named = {players[i].uefa_player_id: role for i, role in roles.items()}
+        pipeline._maybe_alert(db, build_live_state(players, TEAMS, fx, proj, _picks(players), 1, confirmed=named, reprojected=proj))
+        return sent[-1]
+
+    waits = evening({4: 1}, {13: 5.0}, {})
+    assert waits.startswith("P14 off for P23") and "wait for the line-ups" in waits
+    now = evening({4: 1}, {13: 5.0}, {13: "start"})  # the same advice, but now it's certain
+    assert len(sent) == 2 and now.startswith("The line-ups are out. P14 off for P23") and "wait" not in now
+    evening({4: 1}, {13: 5.0}, {13: "start"})
+    assert len(sent) == 2
+    # a starter of tomorrow's isn't in the squad, and the bench has nobody better than the automatic subs
+    late = next(i for i, p in enumerate(_squad_players()) if p.team_id > 4 and _picks(_squad_players())[i].is_starter)
+    alone = evening({}, {late: 0.0, **{i: 0.1 for i in range(11, 15)}}, {late: "out"})
+    assert len(sent) == 3 and "is not in the squad. Leave your team as it is: UEFA's automatic subs" in alone
+
+
 def test_early_means_before_the_last_day():
     context = {1: ("A", True, 3, 1), 2: ("B", False, 3, 2), 3: ("C", True, 3, 3)}
     assert pipeline._early(context, {10: 1, 20: 2, 30: 3, 40: 9}) == {10, 20}

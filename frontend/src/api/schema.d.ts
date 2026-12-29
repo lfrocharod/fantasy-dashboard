@@ -2241,7 +2241,7 @@ export interface components {
              */
             benchOrder: number;
             /** Confirmed */
-            confirmed: ("start" | "bench") | null;
+            confirmed: ("start" | "bench" | "out") | null;
             /**
              * Dnp
              * @default false
@@ -3735,7 +3735,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Confirmed */
-            confirmed: ("start" | "bench") | null;
+            confirmed: ("start" | "bench" | "out") | null;
             /** Expminutes */
             expMinutes: number | null;
             /** Hotscore */
@@ -3981,7 +3981,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Confirmed */
-            confirmed: ("start" | "bench") | null;
+            confirmed: ("start" | "bench" | "out") | null;
             /** Expminutes */
             expMinutes: number | null;
             /** Hotscore */
@@ -4485,7 +4485,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Confirmed */
-            confirmed: ("start" | "bench") | null;
+            confirmed: ("start" | "bench" | "out") | null;
             /** Expminutes */
             expMinutes: number | null;
             /** Hotscore */

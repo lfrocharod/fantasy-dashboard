@@ -6,6 +6,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **UCL:** your phone hears when an official lineup leaves out one of your starters:
+  who isn't starting, who to put in, and the new captain if it's him. On a matchday
+  whose matches all start together the message has the whole plan instead, because
+  every lineup is out before the deadline: transfers, bench and captain.
 - **FPL:** Team watch places each club's lineup where the players really play: full-backs
   and wingers on their side, holding midfielders behind attacking ones, with the
   formation that makes (4-2-3-1, say). FPL itself only says defender or midfielder.
@@ -80,6 +84,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- **UCL:** a player who isn't in his club's official squad for a match counts as out.
+  He kept his usual start chance, so the advice in the last hour could still have him.
 - **UCL:** official line-ups of a matchday's second and third day could arrive an hour
   late. Updates now run every 15 minutes from 80 minutes before each day's first kickoff.
 - **NBA:** moves made in the evening show with the next sync. ESPN keeps a roster

@@ -1,48 +1,87 @@
 """Confirmed starting XIs for the matchday, from UEFA's own match centre.
 
 uefa.com publishes each side's starting XI and bench about an hour before
-kick-off, under the same match and player ids UEFA Fantasy uses, so nothing
-has to be matched by name. Once a lineup is out it's ground truth: the
-projection model defers to it completely (a nailed 95%-start player who's on
-the bench is a 0, not a 0.95).
+kick-off, under the same match and player ids UEFA Fantasy uses. Only the odd
+player has another id there, and is found by his name. Once a lineup is out it's
+ground truth: the projection model defers to it completely (a nailed 95%-start
+player who's on the bench is a 0, not a 0.95).
 
-`fetch_confirmed_xi` returns `{uefa_player_id: "start" | "bench"}` for every
-player named in a published lineup. Players in matches whose lineups aren't
-out yet are simply absent (the model keeps its own number for them).
+`fetch_confirmed_xi` returns the published team sheets, and `roles` turns them into
+`{uefa_player_id: "start" | "bench" | "out"}`. "out" is everyone else at a club
+whose lineup is out: he isn't in the squad for this match, so he can't even come
+on. Players in matches whose lineups aren't out yet are simply absent (the model
+keeps its own number for them).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import unicodedata
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
 from fantasy.leagues.ucl.client import HEADERS
+from fantasy.leagues.ucl.types import Official, Player
 
 MATCH_API = "https://match.uefa.com/v5/matches"
 # `lineupStatus` before a team sheet is out; anything else names the real XI
 _NOT_OUT = frozenset({"", "NOT_AVAILABLE"})
 
 
-def parse_lineups(data: dict[str, Any]) -> dict[int, str]:
-    """{player id: "start" | "bench"} from one match's lineups payload, or {}
-    while the team sheets aren't out. A side without a full XI is skipped."""
+@dataclass(frozen=True, slots=True)
+class Sheet:
+    """One side's team sheet."""
+
+    club: int
+    named: dict[int, tuple[str, Official]]  # {player id: (name, "start" | "bench")}
+
+
+def parse_lineups(data: dict[str, Any]) -> list[Sheet]:
+    """The team sheets of one match, none while they aren't out. A side without a
+    full XI is skipped."""
     if str(data.get("lineupStatus") or "") in _NOT_OUT:
-        return {}
-    out: dict[int, str] = {}
+        return []
+    out: list[Sheet] = []
     for side in ("homeTeam", "awayTeam"):
         team = data.get(side) or {}
         field = team.get("field") or []
         if len(field) < 11:
             continue
-        for rows, role in ((field, "start"), (team.get("bench") or [], "bench")):
+        named: dict[int, tuple[str, Official]] = {}
+        sides: tuple[tuple[list[Any], Official], ...] = ((field, "start"), (team.get("bench") or [], "bench"))
+        for rows, role in sides:
             for row in rows:
-                pid = str((row.get("player") or {}).get("id") or "")
-                if pid.isdigit():
-                    out[int(pid)] = role
+                player = row.get("player") or {}
+                if (pid := str(player.get("id") or "")).isdigit():
+                    named[int(pid)] = (str(player.get("internationalName") or ""), role)
+        club = str((team.get("team") or {}).get("id") or "")
+        out.append(Sheet(int(club) if club.isdigit() else 0, named))
     return out
+
+
+def roles(sheets: Iterable[Sheet], players: Sequence[Player]) -> dict[int, Official]:
+    """What the team sheets say of each player, under UEFA Fantasy's ids. Whoever
+    isn't named is "out", but only once all eleven starters are known: otherwise he
+    could be the one who's missing."""
+    out: dict[int, Official] = {}
+    for sheet in sheets:
+        club = {p.uefa_player_id: p for p in players if p.team_id == sheet.club}
+        got: dict[int, Official] = {i: role for i, (_, role) in sheet.named.items() if i in club or not club}
+        by_name = {_plain(p.name): i for i, p in club.items() if i not in got}
+        for i, (name, role) in sheet.named.items():
+            if i not in got and (known := by_name.get(_plain(name))):
+                got[known] = role
+        if sum(role == "start" for role in got.values()) == 11:
+            got = {**dict.fromkeys(club, "out"), **got}  # type: ignore[dict-item]
+        out |= got
+    return out
+
+
+def _plain(name: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c)).casefold().strip()
 
 
 def fetch_confirmed_xi(
@@ -50,12 +89,11 @@ def fetch_confirmed_xi(
     *,
     client: httpx.Client | None = None,
     log: Callable[[str], None] = print,
-) -> dict[int, str]:
+) -> list[Sheet]:
     """`fixtures`: the matchday's Fixture rows still to finish (their
     `uefa_match_id` is uefa.com's match id)."""
     c = client or httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
-    out: dict[int, str] = {}
-    published = 0
+    out: list[Sheet] = []
     try:
         for f in fixtures:
             try:
@@ -68,15 +106,11 @@ def fetch_confirmed_xi(
             except (httpx.HTTPError, ValueError) as e:
                 log(f"  confirmed XI: match {f.uefa_match_id} unavailable ({type(e).__name__})")
                 continue
-            if got:
-                published += 1
-                out.update(got)
+            out += got
     finally:
         if client is None:
             c.close()
-    starters = sum(1 for v in out.values() if v == "start")
-    log(f"  confirmed XI: {published} lineup(s) out — {starters} starters, "
-        f"{len(out) - starters} on the bench")
+    log(f"  confirmed XI: {len(out)} team sheets out")
     return out
 
 

@@ -37,7 +37,7 @@ def test_an_update_without_a_login(migrated_db: str, monkeypatch: pytest.MonkeyP
         return httpx.Response(200, json={"data": {"value": {}}})
 
     monkeypatch.setattr(pipeline, "UefaClient", functools.partial(client.UefaClient, transport=httpx.MockTransport(uefa)))
-    monkeypatch.setattr(confirmed_xi, "fetch_confirmed_xi", lambda *_a, **_k: {})
+    monkeypatch.setattr(confirmed_xi, "fetch_confirmed_xi", lambda *_a, **_k: [])
     with session_factory()() as s:  # what the last login left behind changes nothing
         set_setting(s, "ucl.uefa_token_enc", "x")
         set_setting(s, Keys.MATCHDAY_OVERRIDE, "2")
