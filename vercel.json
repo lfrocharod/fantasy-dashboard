@@ -8,6 +8,24 @@
       "timezone": "America/Mexico_City",
       "service": "sync",
       "function": "fastapi"
+    },
+    "nba-check": {
+      "schedule": "20,35,50 15-21 * * 1-5",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
+    "nba-check-weekend": {
+      "schedule": "20,35,50 10-21 * * 0,6",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
+    "fpl-model": {
+      "schedule": "35 21 * * *",
+      "timezone": "America/Mexico_City",
+      "service": "model",
+      "function": "fastapi"
     }
   },
   "services": {
@@ -46,6 +64,17 @@
       "functions": {
         "sync_asgi.py": {
           "excludeFiles": "{src/**,tests/**,samples/**}",
+          "maxDuration": 300,
+          "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+        }
+      }
+    },
+    "model": {
+      "root": "model/",
+      "framework": "fastapi",
+      "entrypoint": "model_asgi:app",
+      "functions": {
+        "model_asgi.py": {
           "maxDuration": 300,
           "experimentalTriggers": [{ "type": "schedule/v1beta" }]
         }

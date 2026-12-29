@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from fantasy import season
 from fantasy.api.schemas import home as S
 from fantasy.config import Keys
 from fantasy.core import models as M
@@ -39,7 +40,7 @@ def _hours_until(iso: str | None) -> float | None:
     return (datetime.fromisoformat(iso) - datetime.now(UTC)).total_seconds() / 3600
 
 
-def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
+def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHome:
     opt = ucl_views.optimizer_output(session)
     d = ucl_views.dashboard_summary(session, opt)
     captain = d["captain"]
@@ -88,7 +89,8 @@ def _ucl(session: Session, alerts: list[S.Alert]) -> S.UclHome:
             text=f"Bench your late-day options ({', '.join(late)}) — you can sub them in after the early games.",
         ))
     auth = get_settings(session, [Keys.UEFA_TOKEN, Keys.UEFA_AUTH_STATE])
-    if auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":
+    # the demo has no real login to renew, so there's nothing to warn about
+    if not demo and auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":
         alerts.append(S.Alert(
             league="UCL", tone="bad", href="/settings",
             text="Your UEFA login has expired — paste a fresh cookie in Settings. Your squad, "
@@ -104,11 +106,11 @@ def _in(hours: float) -> str:
 def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     b = fpl_views.load_board(session)
     squad = b.my_squad
-    xi = FA.best_xi(squad) if len(squad) >= 11 else None
+    lineup = fpl_views.recommend(squad)
     injured = sum(1 for p in squad if p.unavailable)
     mine = {p.ext_id for p in squad}
     free = [p for p in b.players if p.available and p.ext_id not in mine]
-    move = FA.best_pickup(squad, free) if xi else None
+    move = FA.best_pickup(squad, free) if lineup else None
     claim = S.Claim(name=move.in_.name, gain=js_round(move.gain), drop=move.out.name) if move else None
     live_doc = session.scalar(select(M.Document.payload).where(M.Document.key == "fpl.live"))
     lv = (fpl_views.live_view(live_doc, b, fpl_views.gw_projections(session, int(live_doc.get("gw") or 0)))
@@ -117,7 +119,7 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
     out = S.FplHome(
         active=bool(squad),
         gw=b.gws[0] if b.gws else None,
-        xi_proj=js_round(sum(p.proj for p in xi.xi)) if xi else 0,
+        xi_proj=js_round(lineup.points) if lineup else 0,
         rank=me.rank if me else None,
         top_claim=claim,
         injured=injured,
@@ -142,8 +144,10 @@ def _fpl(session: Session, alerts: list[S.Alert]) -> S.FplHome:
             text=f"FPL waivers for GW{out.gw} close in {_in(closes)}" + (f": {upgrade}" if claim else "."),
         ))
     elif claim:
+        now_free = closes is not None and locks is not None and closes <= 0 < locks
         alerts.append(S.Alert(
-            league="FPL", tone="accent", href="/fpl/optimizer", text=f"Waiver upgrade: {upgrade}",
+            league="FPL", tone="accent", href="/fpl/optimizer",
+            text=f"{'Free agent upgrade' if now_free else 'Waiver upgrade'}: {upgrade}",
         ))
     if locks is not None and 0 < locks < 24:
         alerts.append(S.Alert(
@@ -278,8 +282,11 @@ def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
     }
 
 
-def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool]) -> list[S.Freshness]:
+def _freshness(
+    session: Session, alerts: list[S.Alert], active: dict[str, bool], demo: bool = False
+) -> list[S.Freshness]:
     now = datetime.now(UTC)
+    phases, by_hand = season.phases(session, now), season.by_hand(session)
     quiet = _quiet_sources(session, now)
     ucl_at = session.scalar(select(func.max(M.Player.updated_at)))
     board = {
@@ -291,9 +298,13 @@ def _freshness(session: Session, alerts: list[S.Alert], active: dict[str, bool])
     out = []
     for tag, at in (("UCL", ucl_at), ("FPL", board.get("fpl")), ("NFL", board.get("nfl")),
                     ("NBA", board.get("nba"))):
-        stale = bool(active[tag] and at and now - at > STALE_AFTER)
+        phase = phases[tag.lower()]
+        # the demo's dataset is frozen on purpose: old data there isn't a fault
+        stale = bool(not demo and phase == "active" and active[tag] and at and now - at > STALE_AFTER)
         out.append(S.Freshness(
-            league=tag, updated_at=at.isoformat() if at else None, stale=stale, note=quiet.get(tag),  # type: ignore[arg-type]
+            league=tag, updated_at=at.isoformat() if at else None, stale=stale,  # type: ignore[arg-type]
+            note=quiet.get(tag) if phase == "active" else None, season=phase, by_hand=tag.lower() in by_hand,
+            result=season.result(session, tag.lower()) if phase != "active" else None,
         ))
         if stale and at:
             hours = js_round((now - at).total_seconds() / 3600)
@@ -309,14 +320,21 @@ def data_age(session: Session) -> list[S.Freshness]:
     return _freshness(session, [], dict.fromkeys(("UCL", "FPL", "NFL", "NBA"), True))
 
 
-def summary(session: Session) -> S.HomeSummary:
+def summary(session: Session, demo: bool = False) -> S.HomeSummary:
+    """In demo mode (a frozen, read-only dataset) the stale-data and
+    expired-login alerts are left out: neither is something a visitor can act on."""
     alerts: list[S.Alert] = []
-    ucl = _ucl(session, alerts)
+    ucl = _ucl(session, alerts, demo)
     fpl = _fpl(session, alerts)
     nfl = _nfl(session, alerts)
     nba = _nba(session, alerts)
     fresh = _freshness(session, alerts, {"UCL": ucl.active, "FPL": fpl.active, "NFL": nfl.active,
-                                         "NBA": nba.active})
+                                         "NBA": nba.active}, demo)
+    # a finished season asks nothing of you, except to start the next one
+    phase = {f.league: f.season for f in fresh}
+    alerts = [a for a in alerts if phase[a.league] == "active"] + [
+        S.Alert(league=lg, tone="accent", href="/settings", text=f"The new {lg} season is open. Start it in Settings.")
+        for lg, p in phase.items() if p == "next"]
     # most urgent first; stable within a tone so the order above still reads
     alerts.sort(key=lambda a: TONE_ORDER[a.tone])
     return S.HomeSummary(ucl=ucl, fpl=fpl, nfl=nfl, nba=nba, alerts=alerts, freshness=fresh)

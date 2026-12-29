@@ -3,10 +3,16 @@
 import type { Api } from "@/api/client";
 
 export type BoardPlayer = Api["BoardPlayer"];
-export type SortKey = "vbd" | "projPoints" | "adp" | "ecrRank";
+export type SortKey = "vbd" | "projPoints" | "adp" | "providerRank";
 
 export const POS_FILTERS = ["ALL", "QB", "RB", "WR", "TE", "FLEX", "K", "DST"] as const;
 export type PosFilter = (typeof POS_FILTERS)[number];
+
+/** Leagues draft in the weeks before the season starts in early September. */
+export function draftSeason(now: Date): boolean {
+  const day = (now.getMonth() + 1) * 100 + now.getDate();
+  return day >= 715 && day <= 915;
+}
 
 const FLEX = new Set(["RB", "WR", "TE"]);
 
@@ -16,14 +22,14 @@ export function matchesPos(p: BoardPlayer, f: PosFilter): boolean {
   return p.primaryPos === f || p.positions.split(",").includes(f);
 }
 
-/** Best first: high VBD / projection, low ADP / expert rank; ties by expert rank. */
+/** Best first: high VBD / projection, low ADP / ESPN rank; ties by ESPN rank. */
 export function sortBoard(list: readonly BoardPlayer[], key: SortKey): BoardPlayer[] {
-  const asc = key === "adp" || key === "ecrRank";
+  const asc = key === "adp" || key === "providerRank";
   const missing = asc ? 9999 : -9999;
   return [...list].sort((a, b) => {
     const av = a[key] ?? missing;
     const bv = b[key] ?? missing;
-    if (av === bv) return (a.ecrRank ?? 9999) - (b.ecrRank ?? 9999);
+    if (av === bv) return (a.providerRank ?? 9999) - (b.providerRank ?? 9999);
     return asc ? av - bv : bv - av;
   });
 }
@@ -72,14 +78,4 @@ export function rosterNeeds(filled: readonly SlotFill[]): Record<string, number>
     if (open > 0 && r.slot !== "BE") needs[r.slot] = open;
   }
   return needs;
-}
-
-/** Mark the rows where the expert tier steps down, for tier headers. */
-export function withTierBreaks(list: readonly BoardPlayer[]): { p: BoardPlayer; tierBreak: boolean }[] {
-  let last: number | null = null;
-  return list.map((p) => {
-    const tierBreak = p.ecrTier != null && p.ecrTier !== last;
-    if (p.ecrTier != null) last = p.ecrTier;
-    return { p, tierBreak };
-  });
 }

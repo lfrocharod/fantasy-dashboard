@@ -142,6 +142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fpl/squads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Squads
+         * @description Asks FPL who owns whom now, at most once a minute.
+         */
+        post: operations["fpl_read_squads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fpl/standings": {
         parameters: {
             query?: never;
@@ -151,6 +171,23 @@ export interface paths {
         };
         /** Standings */
         get: operations["fpl_standings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fpl/starts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starts */
+        get: operations["fpl_starts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -606,6 +643,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Season
+         * @description Pause a league, go on with its season, or begin the next one. Last season's
+         *     rows are kept apart, not deleted.
+         */
+        post: operations["settings_start_season"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/ucl": {
         parameters: {
             query?: never;
@@ -618,6 +676,26 @@ export interface paths {
         put?: never;
         /** Save Ucl */
         post: operations["settings_save_ucl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/{league}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Now
+         * @description Update one league right away: the button on Home.
+         */
+        post: operations["home_sync_now"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1101,20 +1179,22 @@ export interface components {
         ClubDossier: {
             /** Avgfdr */
             avgFdr: number;
-            /** Bench */
-            bench: components["schemas"]["FplPlayer"][];
             /** Doubts */
             doubts: components["schemas"]["FplPlayer"][];
             /** Fixtures */
             fixtures: components["schemas"]["ClubCell"][];
             /** Keyplayers */
             keyPlayers: components["schemas"]["FplPlayer"][];
+            /** Others */
+            others: components["schemas"]["FplPlayer"][];
             /** Probablexi */
             probableXi: components["schemas"]["FplPlayer"][];
             /** Setpieces */
             setPieces: {
                 [key: string]: components["schemas"]["FplPlayer"][];
             };
+            /** Shapes */
+            shapes: components["schemas"]["Shape"][];
             /** Team */
             team: string;
         };
@@ -1266,14 +1346,10 @@ export interface components {
             awayGoals: number | null;
             /** Awayteam */
             awayTeam: string;
-            /** Awayxg */
-            awayXg: number;
             /** Homegoals */
             homeGoals: number | null;
             /** Hometeam */
             homeTeam: string;
-            /** Homexg */
-            homeXg: number;
             /** Kickoff */
             kickoff: string | null;
             /** Matchid */
@@ -1302,16 +1378,6 @@ export interface components {
             mean: number;
             player: components["schemas"]["FplPlayer"];
         };
-        /** FplEffectiveOwnership */
-        FplEffectiveOwnership: {
-            /** Mine */
-            mine: boolean;
-            /** Owners */
-            owners: number;
-            /** Pct */
-            pct: number;
-            player: components["schemas"]["FplPlayer"];
-        };
         /** FplFixturesResponse */
         FplFixturesResponse: {
             /** Clubs */
@@ -1333,6 +1399,31 @@ export interface components {
             topClaim: components["schemas"]["Claim"] | null;
             /** Xiproj */
             xiProj: number;
+        };
+        /**
+         * FplLineup
+         * @description The lineup to set for the next gameweek.
+         */
+        FplLineup: {
+            /** Cover */
+            cover: components["schemas"]["LineupCover"][];
+            /** Deadline */
+            deadline: string | null;
+            /** Formation */
+            formation: string;
+            /**
+             * Gone
+             * @default []
+             */
+            gone: string[];
+            /** Gw */
+            gw: number;
+            /** Points */
+            points: number;
+            /** Rows */
+            rows: components["schemas"]["FplSquadRow"][];
+            /** Sincegw */
+            sinceGw: number | null;
         };
         /** FplLiveHome */
         FplLiveHome: {
@@ -1392,11 +1483,8 @@ export interface components {
             bestXiTotals: number[];
             /** Gws */
             gws: number[];
-            /**
-             * Horizon
-             * @enum {string}
-             */
-            horizon: "short" | "medium" | "season";
+            lineup: components["schemas"]["FplLineup"] | null;
+            lineupAfter: components["schemas"]["FplLineup"] | null;
             /** Squad */
             squad: components["schemas"]["FplPlayer"][];
             /** Stash */
@@ -1405,8 +1493,6 @@ export interface components {
             targets: {
                 [key: string]: components["schemas"]["FplPlayer"][];
             };
-            /** Upgrades */
-            upgrades: components["schemas"]["Upgrade"][];
             waivers: components["schemas"]["WaiverPlan"];
         };
         /** FplOverview */
@@ -1414,14 +1500,13 @@ export interface components {
             /** Checklist */
             checklist: components["schemas"]["CheckItem"][];
             fixtureRun: components["schemas"]["FixtureRun"] | null;
-            /** Formation */
-            formation: string;
             /** Gws */
             gws: number[];
             /** Hassquad */
             hasSquad: boolean;
             /** Leaguesize */
             leagueSize: number;
+            lineup: components["schemas"]["FplLineup"] | null;
             live: components["schemas"]["FplLiveView"] | null;
             /** Modelcheck */
             modelCheck: components["schemas"]["ModelCheckRow"][];
@@ -1429,12 +1514,8 @@ export interface components {
             myRank: number | null;
             /** Nextgw */
             nextGw: number;
-            /** Nextgwproj */
-            nextGwProj: number;
             /** Rospergw */
             rosPerGw: number;
-            /** Squad */
-            squad: components["schemas"]["FplSquadRow"][];
             /** Teams */
             teams: number;
         };
@@ -1509,6 +1590,13 @@ export interface components {
             rosPpg: number;
             /** Setpiece */
             setPiece: string;
+            /** Startwas */
+            startWas: number | null;
+            /**
+             * Startwhy
+             * @default
+             */
+            startWhy: string;
             /** Starts */
             starts: number;
             /** Status */
@@ -1538,10 +1626,6 @@ export interface components {
         FplRivalsResponse: {
             /** Claims */
             claims: components["schemas"]["ClaimPrediction"][];
-            /** Effectiveownership */
-            effectiveOwnership: components["schemas"]["FplEffectiveOwnership"][];
-            /** Leaguesize */
-            leagueSize: number;
             /** Managers */
             managers: components["schemas"]["Manager"][];
             /** Myproj */
@@ -1551,6 +1635,11 @@ export interface components {
         };
         /** FplSquadRow */
         FplSquadRow: {
+            /**
+             * New
+             * @default false
+             */
+            new: boolean;
             player: components["schemas"]["FplPlayer"];
             /** Starting */
             starting: boolean;
@@ -1602,10 +1691,27 @@ export interface components {
             /** Simulated */
             simulated: boolean;
         };
+        /** FplStartsResponse */
+        FplStartsResponse: {
+            /** Compared */
+            compared: boolean;
+            /** Fallers */
+            fallers: components["schemas"]["FplPlayer"][];
+            /** Free */
+            free: components["schemas"]["FplPlayer"][];
+            /** Gw */
+            gw: number | null;
+            /** Risers */
+            risers: components["schemas"]["FplPlayer"][];
+            /** Squad */
+            squad: components["schemas"]["FplPlayer"][];
+        };
         /** FplTeamsResponse */
         FplTeamsResponse: {
             /** Clubs */
             clubs: components["schemas"]["ClubDossier"][];
+            /** Myids */
+            myIds: string[];
         };
         /** FplTradeEvaluation */
         FplTradeEvaluation: {
@@ -1680,12 +1786,25 @@ export interface components {
          */
         Freshness: {
             /**
+             * Byhand
+             * @default false
+             */
+            byHand: boolean;
+            /**
              * League
              * @enum {string}
              */
             league: "UCL" | "FPL" | "NFL" | "NBA";
             /** Note */
             note: string | null;
+            /** Result */
+            result: string | null;
+            /**
+             * Season
+             * @default active
+             * @enum {string}
+             */
+            season: "active" | "wrapup" | "paused" | "next";
             /** Stale */
             stale: boolean;
             /** Updatedat */
@@ -1829,6 +1948,20 @@ export interface components {
             mode: "protect" | "hold" | "chase" | "free";
             /** Text */
             text: string;
+        };
+        /**
+         * LineupCover
+         * @description Why someone who may not play starts: the man who'd come on for him.
+         */
+        LineupCover: {
+            /** Starter */
+            starter: string;
+            /** Starterpoints */
+            starterPoints: number;
+            /** Sub */
+            sub: string;
+            /** Subpoints */
+            subPoints: number;
         };
         /** LiveCaptain */
         LiveCaptain: {
@@ -3481,14 +3614,10 @@ export interface components {
         };
         /** PlayerRow */
         PlayerRow: {
-            /** Avgrating */
-            avgRating: number | null;
             /** Components */
             components: {
                 [key: string]: unknown;
             } | null;
-            /** Comps */
-            comps: string | null;
             /** Confirmed */
             confirmed: ("start" | "bench") | null;
             /** Expminutes */
@@ -3497,8 +3626,6 @@ export interface components {
             hotScore: number | null;
             /** Leveragerole */
             leverageRole: string | null;
-            /** Matches14D */
-            matches14D: number | null;
             /** Name */
             name: string;
             /** Npxg90 */
@@ -3702,12 +3829,43 @@ export interface components {
              */
             out: components["schemas"]["OptPlayer"][];
         };
+        /** SeasonStart */
+        SeasonStart: {
+            /**
+             * Action
+             * @default start
+             * @enum {string}
+             */
+            action?: "start" | "pause" | "resume";
+            /**
+             * Entryid
+             * @default
+             */
+            entryId?: string;
+            /**
+             * Leagueid
+             * @default
+             */
+            leagueId?: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "ucl" | "fpl" | "nfl" | "nba";
+        };
         /** SessionInfo */
         SessionInfo: {
             /** Authenticated */
             authenticated: boolean;
             /** Demo */
             demo: boolean;
+        };
+        /** Shape */
+        Shape: {
+            /** Chance */
+            chance: number;
+            /** Name */
+            name: string;
         };
         /** SlotRow */
         SlotRow: {
@@ -3761,16 +3919,12 @@ export interface components {
         };
         /** SquadTableRow */
         SquadTableRow: {
-            /** Avgrating */
-            avgRating: number | null;
             /** Benchorder */
             benchOrder: number;
             /** Components */
             components: {
                 [key: string]: unknown;
             } | null;
-            /** Comps */
-            comps: string | null;
             /** Confirmed */
             confirmed: ("start" | "bench") | null;
             /** Expminutes */
@@ -3785,8 +3939,6 @@ export interface components {
             isVice: boolean;
             /** Leveragerole */
             leverageRole: string | null;
-            /** Matches14D */
-            matches14D: number | null;
             /** Name */
             name: string;
             /** Npxg90 */
@@ -3871,6 +4023,15 @@ export interface components {
             /** Xptslow */
             xptsLow: number | null;
         };
+        /** SquadsRead */
+        SquadsRead: {
+            /** Answered */
+            answered: boolean;
+            /** At */
+            at: string | null;
+            /** Changed */
+            changed: boolean;
+        };
         /** StartSitRow */
         StartSitRow: {
             /**
@@ -3913,6 +4074,14 @@ export interface components {
             player: components["schemas"]["NflPlayer"];
             /** Tag */
             tag: string;
+        };
+        /** SyncNow */
+        SyncNow: {
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "synced" | "fresh" | "failed";
         };
         /** TeamDossier */
         TeamDossier: {
@@ -4160,7 +4329,6 @@ export interface components {
             modelParams: string;
             /** Tokensavedat */
             tokenSavedAt: string | null;
-            xgCoverage: components["schemas"]["XgCoverage"] | null;
         };
         /** UclSettingsUpdate */
         UclSettingsUpdate: {
@@ -4205,15 +4373,6 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["TeamDossier"][];
         };
-        /** Upgrade */
-        Upgrade: {
-            /** Gain */
-            gain: number;
-            in: components["schemas"]["FplPlayer"];
-            out: components["schemas"]["FplPlayer"];
-            /** Outvalue */
-            outValue: number;
-        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -4248,6 +4407,7 @@ export interface components {
             deadline: string | null;
             /** Gw */
             gw: number | null;
+            later: components["schemas"]["WaiverClaim"] | null;
             /**
              * Managers
              * @default 0
@@ -4266,64 +4426,6 @@ export interface components {
             opp: string;
             /** Week */
             week: number;
-        };
-        /** XgCoverage */
-        XgCoverage: {
-            /**
-             * Byreason
-             * @default {}
-             */
-            byReason: {
-                [key: string]: number;
-            };
-            /**
-             * Generatedat
-             * @default
-             */
-            generatedAt: string;
-            /**
-             * Matched
-             * @default 0
-             */
-            matched: number;
-            /**
-             * Notablemissing
-             * @default []
-             */
-            notableMissing: components["schemas"]["XgMiss"][];
-            /**
-             * Source
-             * @default
-             */
-            source: string;
-            /**
-             * Topmissing
-             * @default []
-             */
-            topMissing: components["schemas"]["XgMiss"][];
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-            /**
-             * Unmatched
-             * @default 0
-             */
-            unmatched: number;
-        };
-        /** XgMiss */
-        XgMiss: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Price */
-            price: number;
-            /** Reason */
-            reason: string;
-            /** Team */
-            team: string;
         };
     };
     responses: never;
@@ -4553,9 +4655,7 @@ export interface operations {
     };
     fpl_optimizer: {
         parameters: {
-            query?: {
-                horizon?: "short" | "medium" | "season";
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: {
@@ -4646,6 +4746,37 @@ export interface operations {
             };
         };
     };
+    fpl_read_squads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fpl_standings: {
         parameters: {
             query?: never;
@@ -4664,6 +4795,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplStandingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fpl_starts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FplStartsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5514,6 +5676,41 @@ export interface operations {
             };
         };
     };
+    settings_start_season: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     settings_get_ucl: {
         parameters: {
             query?: never;
@@ -5567,6 +5764,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_sync_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                league: "fpl" | "nfl" | "nba";
+            };
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncNow"];
                 };
             };
             /** @description Validation Error */

@@ -47,9 +47,6 @@ class PlayerRow(Schema):
     team_ok: bool | None = None
     start_prob: float | None = None
     hot_score: float | None = None
-    avg_rating: float | None = None
-    matches14d: int | None = None
-    comps: str | None = None
     recent_goals: float | None = None
     recent_assists: float | None = None
     recent_starts: int | None = None
@@ -111,8 +108,6 @@ class FixtureRow(Schema):
     status: str
     home_team: str
     away_team: str
-    home_xg: float
-    away_xg: float
     home_goals: int | None
     away_goals: int | None
 
@@ -660,25 +655,3 @@ class LeagueResponse(Schema):
     mds_left: int
     finish: list[FinishOdds]
     calibration: Calibration | None
-
-
-# ---- settings ----------------------------------------------------------------------------
-
-
-class XgMiss(Schema):
-    id: int
-    name: str
-    team: str
-    price: float
-    reason: str
-
-
-class XgCoverage(Schema):
-    generated_at: str = ""
-    source: str = ""
-    total: int = 0
-    matched: int = 0
-    unmatched: int = 0
-    by_reason: dict[str, int] = {}
-    notable_missing: list[XgMiss] = []
-    top_missing: list[XgMiss] = []

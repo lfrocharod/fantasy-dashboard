@@ -6,8 +6,24 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the hourly sync on Vercel can collect team news from before each
+  deadline (a free search service, off without its key). Nothing uses it yet:
+  it's what a model of our own will be trained and tested on.
+- **FPL:** the main reason behind every start chance, and a page with the ones
+  that matter: your squad, free agents likely to start, and who moved since the
+  last gameweek.
+- **FPL:** Team watch draws each club's likely lineup on a pitch, with how
+  likely its shape is and who else might start. A doubtful player can be in it.
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
+- **FPL:** opening an FPL page or Home asks FPL who owns whom, so a player you
+  have just added or dropped counts at once, without a login and without waiting
+  for the next sync. The page opens with next gameweek's lineup and says who is
+  new; the gameweek that's over has moved to the bottom.
+- **FPL:** the recommended lineup counts automatic substitutions. Someone who may
+  not play can start if the first man on the bench would come on for him and he
+  is worth more when he does play, and the page says so. The Optimizer shows
+  that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
 - **UCL:** when all matches of the next matchday start together, the Optimizer
@@ -18,12 +34,30 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. It comes from whichever machine
   syncs first after 8:00. An NBA starter ruled out later in the day is told once.
+- Home has a "Sync now" button for FPL, NFL and NBA.
+- The daily phone message covers the NFL lineup too. A league that misses two
+  updates in a row is told once, and once more when it works again.
+- **NBA:** on game evenings the app checks every 15 minutes whether one of your
+  starters was ruled out, and tells your phone who to start instead and who to
+  pick up.
+- The FPL model's predictions come from the website's host once a day, with the
+  model in the database, so they no longer need the home machine.
+- A finished season rests: updates, phone messages and warnings stop a week after
+  a league's final, and its pages say how it ended. Once a week the app looks
+  whether the next season is open, tells your phone, and Settings starts it with
+  last season's numbers kept apart.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.
 
 
 ### Fixed
+- **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
+  player's usual chance to start; over two seasons such regulars started about
+  half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.
+- **FPL:** once the claims have run, the app still knows when the lineup locks.
+  Until then the waiver plan, Home and the phone message show the free agents
+  worth adding, without the players dropped that day: nobody can add those yet.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.
@@ -93,9 +127,28 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   follow this season's goals.
 - You stay signed in for 30 days after your last visit, not after signing in.
 - Vercel builds only `main`. Preview links on pull requests are gone.
+- **NFL:** projections are ESPN's alone. FantasyPros' expert ranks are gone from
+  them and from the draft board, which shows ESPN's own draft rank instead: in
+  this season's weeks they changed the average miss by 0.05 points a player.
+- Vercel's hourly sync covers the NFL too, saves how much processor time each
+  league took, and tells your phone which league keeps failing.
 - GitHub tries to sync three times an hour, because it drops some scheduled runs.
   The home machine also syncs FPL, NFL or NBA when its data is more than two
   hours old.
+- **FPL:** the waiver plan also names a swap that adds little next gameweek and a
+  lot over six. "Weak starters", a second list with other numbers for the same
+  swaps, is gone.
+- Team watch opens one club at a time. On a phone it was up to 43 screens long.
+- **NFL:** the draft board's tab shows from mid-July to mid-September. The league's
+  setup is on the overview all year.
+- Settings keeps the model's parameters under "Advanced".
+
+### Removed
+- **FPL:** effective ownership. In a draft only one manager can own a player, so
+  everyone showed the same percentage.
+- **UCL:** two expected-goals columns that were always 0, the match ratings and
+  the list of players without data. The last two came from Sofascore, which has
+  refused the app since October; its reader is gone too.
 
 ## [2.1.5] — 2026-10-15
 

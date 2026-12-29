@@ -21,9 +21,9 @@ def artifact_path() -> Path:
     return H.cache_dir().parent / "ml" / "fpl_points.joblib"
 
 
-def _frame() -> pd.DataFrame:
-    H.download(max_age_days=7)
-    return F.build(H.load())
+def _frame(seasons: tuple[str, ...] = H.SEASONS) -> pd.DataFrame:
+    H.download(seasons, max_age_days=7)
+    return F.build(H.load(seasons))
 
 
 def backtest(block: int, out: Path, report_only: bool = False) -> None:
@@ -43,10 +43,14 @@ def backtest(block: int, out: Path, report_only: bool = False) -> None:
     print(f"wrote {out} and {out.with_suffix('.json')}")
 
 
+def fitted(seasons: tuple[str, ...] = H.SEASONS) -> M.Artifact:
+    feats = _frame(seasons)
+    return M.Artifact(estimator=M.fit(feats), features=list(F.FEATURES),
+                      seasons=list(seasons), trained_rows=len(feats))
+
+
 def train() -> Path:
-    feats = _frame()
-    art = M.Artifact(estimator=M.fit(feats), features=list(F.FEATURES),
-                     seasons=list(H.SEASONS), trained_rows=len(feats))
+    art = fitted()
     path = artifact_path()
     M.save(art, path)
     print(f"saved {path} ({art.trained_rows:,} rows)")

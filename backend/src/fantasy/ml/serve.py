@@ -183,6 +183,16 @@ def run(db: Any, boot: Mapping[str, Any], next_gw: int,
     if not path.is_file():
         say(f"no trained FPL model at {path} — run `fantasy ml train`")
         return
+    try:
+        predict(db, M.load(path), boot, next_gw, client, say)
+    except Exception as e:  # noqa: BLE001 — a model hiccup must not fail the sync
+        print_exception(e)
+        say("FPL model predictions skipped")
+
+
+def predict(db: Any, artifact: M.Artifact, boot: Mapping[str, Any], next_gw: int,
+            client: httpx.Client | None = None, say: Callable[[str], None] = print) -> None:
+    """Predict the gameweeks ahead and store them."""
     own = client is None
     c = client or httpx.Client(timeout=30, follow_redirects=True,
                                headers={"User-Agent": "fantasy-dashboard"})
@@ -197,16 +207,12 @@ def run(db: Any, boot: Mapping[str, Any], next_gw: int,
         market = classic_market(classic)
         prev = previous_season(season)
         H.download([prev])
-        artifact = M.load(path)
         ml = predict_ahead(artifact, boot, fixtures, lives, market, next_gw, H.load_season(prev))
 
         for gw, points in ml.items():
             db.put_predictions("fpl", gw, "ml", points)
         db.put_predictions("fpl", next_gw, "fpl_ep", fpl_ep(boot, classic))
         say(f"ML predictions for {len(ml)} gameweeks from GW{next_gw} (model trained {artifact.trained_at})")
-    except Exception as e:  # noqa: BLE001 — a model hiccup must not fail the sync
-        print_exception(e)
-        say("FPL model predictions skipped")
     finally:
         if own:
             c.close()

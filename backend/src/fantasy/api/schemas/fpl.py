@@ -66,6 +66,8 @@ class FplPlayer(Schema):
     gws: list[GwCell]
     return_note: str = ""  # "back around 2 Jan", or what we assume without a date
     return_assumed: bool = False
+    start_why: str = ""  # the main reason for his start chance
+    start_was: float | None = None  # his chance for the gameweek before
     ml: float | None = None  # the learned model's next-GW expected points
     # derived
     opp_tag: str = ""  # "value" | "output-led" | ""
@@ -119,6 +121,29 @@ class FplLiveView(Schema):
 class FplSquadRow(Schema):
     player: FplPlayer
     starting: bool
+    new: bool = False  # came in after the squad this one is compared with
+
+
+class LineupCover(Schema):
+    """Why someone who may not play starts: the man who'd come on for him."""
+
+    starter: str
+    sub: str
+    starter_points: float  # if he plays
+    sub_points: float
+
+
+class FplLineup(Schema):
+    """The lineup to set for the next gameweek."""
+
+    gw: int
+    deadline: datetime | None = None  # when it locks
+    formation: str
+    points: float  # projected, automatic substitutions included
+    rows: list[FplSquadRow]  # the XI by position, then the bench in the order to put it in
+    cover: list[LineupCover]
+    since_gw: int | None = None  # compared with the squad you had in this gameweek
+    gone: list[str] = []  # who has left it since
 
 
 class FixtureRunRow(Schema):
@@ -146,19 +171,23 @@ class ModelCheckRow(Schema):
     fpl_ep: float | None
 
 
+class SquadsRead(Schema):
+    at: datetime | None  # when the owners were last read from FPL
+    answered: bool  # False: FPL didn't answer, what's stored stays
+    changed: bool  # someone has moved: load the pages again
+
+
 class FplOverview(Schema):
     teams: int
     gws: list[int]
     next_gw: int
     has_squad: bool
-    formation: str
-    next_gw_proj: float
+    lineup: FplLineup | None
     ros_per_gw: float
     my_rank: int | None
     league_size: int
     live: FplLiveView | None
     checklist: list[CheckItem]
-    squad: list[FplSquadRow]
     fixture_run: FixtureRun | None
     model_check: list[ModelCheckRow]
 
@@ -181,12 +210,18 @@ class ClubFix(Schema):
     avg_fdr: float
 
 
+class Shape(Schema):
+    name: str  # "4-5-1", by FPL's positions
+    chance: float
+
+
 class ClubDossier(Schema):
     team: str
     fixtures: list[ClubCell]
     avg_fdr: float
+    shapes: list[Shape]  # likeliest first; the lineup is drawn in the first
     probable_xi: list[FplPlayer]
-    bench: list[FplPlayer]
+    others: list[FplPlayer]  # might start instead, or a regular who is missing
     set_pieces: dict[str, list[FplPlayer]]
     doubts: list[FplPlayer]
     key_players: list[FplPlayer]
@@ -197,18 +232,21 @@ class FplFixturesResponse(Schema):
     clubs: list[ClubFix]
 
 
+class FplStartsResponse(Schema):
+    gw: int | None = None
+    compared: bool  # last gameweek's chances were kept, so changes can be shown
+    squad: list[FplPlayer]
+    risers: list[FplPlayer]
+    fallers: list[FplPlayer]
+    free: list[FplPlayer]  # free agents likely to start, best projection first
+
+
 class FplTeamsResponse(Schema):
+    my_ids: list[str]
     clubs: list[ClubDossier]
 
 
 # ---- optimizer -------------------------------------------------------------------------
-
-
-class Upgrade(Schema):
-    out: FplPlayer
-    in_: FplPlayer = Field(alias="in")
-    gain: float
-    out_value: float  # the dropped player's value over the window
 
 
 class WaiverClaim(Schema):
@@ -226,17 +264,18 @@ class WaiverPlan(Schema):
     place: int | None = None  # yours in the order, 1 = first
     managers: int = 0
     claims: list[WaiverClaim]
+    later: WaiverClaim | None = None  # adds little next gameweek and a lot over all of them
 
 
 class FplOptimizerResponse(Schema):
-    horizon: Horizon
     gws: list[int]
     squad: list[FplPlayer]  # by position, then 6-GW total
     best_xi_totals: list[float]  # best legal XI total per GW
     best_xi_horizon: float
     targets: dict[str, list[FplPlayer]]  # top free agents by 6-GW total: ALL / GKP / DEF / MID / FWD
-    upgrades: list[Upgrade]
     waivers: WaiverPlan
+    lineup: FplLineup | None  # from the squad you have
+    lineup_after: FplLineup | None  # and with the pickups in `waivers`
     stash: list[FplPlayer]
 
 
@@ -268,20 +307,11 @@ class ClaimPrediction(Schema):
     gain: int
 
 
-class FplEffectiveOwnership(Schema):
-    player: FplPlayer
-    owners: int
-    pct: int
-    mine: bool
-
-
 class FplRivalsResponse(Schema):
     my_proj: float
     rivals: list[RivalProjection]
     claims: list[ClaimPrediction]
-    effective_ownership: list[FplEffectiveOwnership]
     managers: list[Manager]
-    league_size: int
 
 
 # ---- standings ------------------------------------------------------------------------

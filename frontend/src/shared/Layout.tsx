@@ -86,7 +86,7 @@ export function Layout() {
 }
 
 /** When this league's data last landed. The demo's is frozen on purpose, so it says nothing there. */
-function DataAge({ league }: { league: string }) {
+function DataAge({ league, note }: { league: string; note?: string }) {
   const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
   const ages = $api.useQuery("get", "/api/freshness");
   const age = ages.data?.find((f) => f.league === league);
@@ -95,13 +95,35 @@ function DataAge({ league }: { league: string }) {
     <p className="mt-2 text-xs text-[var(--muted)]" style={age.stale ? { color: "var(--warn)" } : undefined}>
       Data updated {relTime(age.updatedAt)}
       {age.stale && " ⚠ The sync may be off or a login expired, so check before you act on this."}
+      {note && ` · ${note}`}
       {age.note && ` · ${age.note}`}
     </p>
   );
 }
 
+/** What a finished season looks like: how it ended, and when updates come back. */
+function SeasonOver({ league }: { league: string }) {
+  const f = $api.useQuery("get", "/api/freshness").data?.find((x) => x.league === league);
+  if (!f || f.season === "active") return null;
+  return (
+    <div className="card mt-3 p-3 text-sm">
+      <b>{f.byHand ? "Paused in Settings." : "Season over."}</b> {!f.byHand && f.result}{" "}
+      {f.byHand && f.season === "paused" ? (
+        "The numbers stay as they were until you resume it there."
+      ) : f.season === "wrapup" ? (
+        "The numbers can still be corrected this week. After that, updates pause until the new season."
+      ) : f.season === "next" ? (
+        <Link to="/settings" className="text-[var(--accent)]">The new season is open: start it in Settings.</Link>
+      ) : (
+        "These are the final numbers. Updates start again with the new season."
+      )}
+    </div>
+  );
+}
+
 /** Tabs inside a league (Overview, Players & FA, Team watch, …), and how old its data is. */
-export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string][] }) {
+export function LeagueTabs({ base, tabs, note }: { base: string; tabs: [string, string][]; note?: string }) {
+  const { pathname } = useLocation();
   return (
     <div>
       <nav className="flex flex-wrap border-b border-[var(--border)] sm:gap-1" aria-label="sections">
@@ -122,7 +144,9 @@ export function LeagueTabs({ base, tabs }: { base: string; tabs: [string, string
           </NavLink>
         ))}
       </nav>
-      <DataAge league={base.slice(1).toUpperCase()} />
+      {/* as fresh as the page under it: a new page asks again */}
+      <DataAge key={pathname} league={base.slice(1).toUpperCase()} note={note} />
+      <SeasonOver league={base.slice(1).toUpperCase()} />
     </div>
   );
 }

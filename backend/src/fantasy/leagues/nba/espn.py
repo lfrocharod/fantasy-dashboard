@@ -36,6 +36,14 @@ def fetch_league(c: httpx.Client, season: int, league_id: str) -> dict[str, Any]
     return data
 
 
+def fetch_rosters(c: httpx.Client, season: int, league_id: str) -> dict[str, Any]:  # pragma: no cover - network
+    """Only who is on each fantasy team: lineup slot and injury tag."""
+    r = c.get(f"{BASE}/{season}/segments/0/leagues/{league_id}", params={"view": "mRoster"})
+    r.raise_for_status()
+    data: dict[str, Any] = r.json()
+    return data
+
+
 def fetch_players(
     c: httpx.Client, season: int, league_id: str | None = None, limit: int = 500
 ) -> list[dict[str, Any]]:  # pragma: no cover - network

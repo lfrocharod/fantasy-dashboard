@@ -22,6 +22,7 @@ from fantasy.leagues.ucl.types import (
     Team,
 )
 
+LOCK_LASTS = "6min"  # of a sync that was cut off
 
 class DB:
     def __init__(self, url: str):
@@ -68,6 +69,9 @@ class DB:
             held = True
             try:
                 c.execute("select set_config('lock_timeout', %s, true)", (f"{wait}s",))
+                # A host that freezes the process keeps the connection open. The database
+                # then ends it itself, a little after the longest run Vercel allows.
+                c.execute("select set_config('idle_in_transaction_session_timeout', %s, true)", (LOCK_LASTS,))
                 c.execute("select pg_advisory_xact_lock(hashtext('fantasy-sync'), hashtext(%s))", (sport,))
             except psycopg.errors.LockNotAvailable:
                 held = False
@@ -149,8 +153,8 @@ class DB:
             """insert into players
                (uefa_player_id, name, display_name, team_id, position, price,
                 uefa_total_points, uefa_form, selected_pct, price_momentum, status_code,
-                status_detail, set_piece, fbref_id, understat_id, updated_at)
-               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
+                status_detail, set_piece, updated_at)
+               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
                on conflict (uefa_player_id) do update set
                  name=excluded.name, display_name=excluded.display_name,
                  team_id=excluded.team_id, position=excluded.position,
@@ -158,37 +162,13 @@ class DB:
                  uefa_form=excluded.uefa_form, selected_pct=excluded.selected_pct,
                  price_momentum=excluded.price_momentum,
                  status_code=excluded.status_code, status_detail=excluded.status_detail,
-                 set_piece=excluded.set_piece,
-                 fbref_id=coalesce(excluded.fbref_id, players.fbref_id),
-                 understat_id=coalesce(excluded.understat_id, players.understat_id),
-                 updated_at=now()""",
+                 set_piece=excluded.set_piece, updated_at=now()""",
             [
                 (p.uefa_player_id, p.name, p.name, p.team_id, p.position, p.price,
                  p.uefa_total_points, p.uefa_form, p.selected_pct, p.price_momentum,
-                 p.status_code, p.status_detail, p.set_piece, p.fbref_id, p.understat_id)
+                 p.status_code, p.status_detail, p.set_piece)
                 for p in players
             ],
-        )
-
-    def load_set_piece_overrides(self) -> dict[int, dict]:
-        """player_id -> {pen_rank, fk_rank, ck_rank, note} from the hand-edited
-        override table (wins over the computed guess)."""
-        try:
-            with self._connect().cursor() as cur:
-                cur.execute(
-                    "select player_id, pen_rank, fk_rank, ck_rank, note from set_piece_roles"
-                )
-                return {
-                    r[0]: {"pen_rank": r[1], "fk_rank": r[2], "ck_rank": r[3], "note": r[4]}
-                    for r in cur.fetchall()
-                }
-        except psycopg.Error:
-            return {}
-
-    def set_player_external_ids(self, mapping: dict[int, tuple[str | None, str | None]]) -> None:
-        self._many(
-            "update players set fbref_id=%s, understat_id=%s, updated_at=now() where uefa_player_id=%s",
-            [(fb, us, pid) for pid, (fb, us) in mapping.items()],
         )
 
     def upsert_player_stats(self, stats: list[PlayerStat]) -> None:
@@ -213,29 +193,20 @@ class DB:
             "player_id, source, source_team, team_ok, role, role_note, recent_matches, "
             "recent_starts, recent_minutes, recent_goals, recent_assists, recent_npxg, "
             "recent_xa, recent_shots, season_minutes, season_npxg90, season_xa90, "
-            "start_prob, hot_score, avg_rating, matches_14d, comps"
+            "start_prob, hot_score"
         )
         upd = ", ".join(f"{c}=excluded.{c}" for c in cols.split(", ") if c != "player_id")
         self._many(
             f"""insert into player_form ({cols}, updated_at)
-                values ({",".join(["%s"] * 22)}, now())
+                values ({",".join(["%s"] * 19)}, now())
                 on conflict (player_id) do update set {upd}, updated_at=now()""",
             [
                 (f.player_id, f.source, f.source_team, f.team_ok, f.role, f.role_note,
                  f.recent_matches, f.recent_starts, f.recent_minutes, f.recent_goals,
                  f.recent_assists, f.recent_npxg, f.recent_xa, f.recent_shots,
-                 f.season_minutes, f.season_npxg90, f.season_xa90, f.start_prob, f.hot_score,
-                 f.avg_rating, f.matches_14d, f.comps)
+                 f.season_minutes, f.season_npxg90, f.season_xa90, f.start_prob, f.hot_score)
                 for f in rows
             ],
-        )
-
-    def delete_player_form(self, player_ids: list[int]) -> None:
-        """Drop stored form for these players (used to evict stale youth/reserve
-        rows once a fresher, more complete scrape supersedes their club)."""
-        self._many(
-            "delete from player_form where player_id = %s",
-            [(pid,) for pid in player_ids],
         )
 
     def load_player_form(self) -> dict[int, PlayerForm]:
@@ -244,8 +215,7 @@ class DB:
                 """select player_id, source, source_team, team_ok, role, role_note,
                           recent_matches, recent_starts, recent_minutes, recent_goals,
                           recent_assists, recent_npxg, recent_xa, recent_shots,
-                          season_minutes, season_npxg90, season_xa90, start_prob, hot_score,
-                          avg_rating, matches_14d, comps
+                          season_minutes, season_npxg90, season_xa90, start_prob, hot_score
                    from player_form"""
             ).fetchall()
         return {
@@ -254,8 +224,7 @@ class DB:
                 role_note=r[5], recent_matches=r[6], recent_starts=r[7], recent_minutes=r[8],
                 recent_goals=r[9], recent_assists=r[10], recent_npxg=r[11], recent_xa=r[12],
                 recent_shots=r[13], season_minutes=r[14], season_npxg90=r[15],
-                season_xa90=r[16], start_prob=r[17], hot_score=r[18], avg_rating=r[19],
-                matches_14d=r[20], comps=r[21],
+                season_xa90=r[16], start_prob=r[17], hot_score=r[18],
             )
             for r in rows
         }
@@ -264,17 +233,16 @@ class DB:
         self._many(
             """insert into fixtures
                (uefa_match_id, matchday, home_team_id, away_team_id, kickoff, status,
-                home_goals, away_goals, home_xg_est, away_xg_est, updated_at)
-               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
+                home_goals, away_goals, updated_at)
+               values (%s,%s,%s,%s,%s,%s,%s,%s, now())
                on conflict (uefa_match_id) do update set
                  matchday=excluded.matchday, home_team_id=excluded.home_team_id,
                  away_team_id=excluded.away_team_id, kickoff=excluded.kickoff,
                  status=excluded.status, home_goals=excluded.home_goals,
-                 away_goals=excluded.away_goals, home_xg_est=excluded.home_xg_est,
-                 away_xg_est=excluded.away_xg_est, updated_at=now()""",
+                 away_goals=excluded.away_goals, updated_at=now()""",
             [
                 (f.uefa_match_id, f.matchday, f.home_team_id, f.away_team_id, f.kickoff,
-                 f.status, f.home_goals, f.away_goals, f.home_xg_est, f.away_xg_est)
+                 f.status, f.home_goals, f.away_goals)
                 for f in fixtures
             ],
         )
@@ -422,14 +390,14 @@ class DB:
         with self.conn() as c:
             rows = c.execute(
                 """select uefa_player_id, name, team_id, position, price, uefa_total_points,
-                          uefa_form, selected_pct, status_code, status_detail, fbref_id, understat_id
+                          uefa_form, selected_pct, status_code, status_detail
                    from players"""
             ).fetchall()
         return [
             Player(
                 uefa_player_id=r[0], name=r[1], team_id=r[2], position=r[3], price=r[4],
                 uefa_total_points=r[5], uefa_form=r[6], selected_pct=r[7], status_code=r[8],
-                status_detail=r[9], fbref_id=r[10], understat_id=r[11],
+                status_detail=r[9],
             )
             for r in rows
         ]
@@ -446,7 +414,7 @@ class DB:
 
     def load_fixtures(self, matchday: int | None = None) -> list[Fixture]:
         q = """select uefa_match_id, matchday, home_team_id, away_team_id, kickoff, status,
-                      home_goals, away_goals, home_xg_est, away_xg_est from fixtures"""
+                      home_goals, away_goals from fixtures"""
         params: tuple = ()
         if matchday is not None:
             q += " where matchday=%s"
@@ -457,7 +425,6 @@ class DB:
             Fixture(
                 uefa_match_id=r[0], matchday=r[1], home_team_id=r[2], away_team_id=r[3],
                 kickoff=r[4], status=r[5], home_goals=r[6], away_goals=r[7],
-                home_xg_est=r[8], away_xg_est=r[9],
             )
             for r in rows
         ]
@@ -628,6 +595,13 @@ class DB:
                 [(sport, round_, ext, model, float(v)) for ext, v in values.items()],
             )
 
+    def predictions_age(self, sport: str, model: str) -> float | None:
+        """Hours since the model last made any."""
+        with self.conn() as c:
+            row = c.execute("select extract(epoch from now() - max(made_at)) / 3600 from model_predictions "
+                            "where sport=%s and model=%s", (sport, model)).fetchone()
+        return float(row[0]) if row and row[0] is not None else None
+
     def predictions(self, sport: str, model: str, since: int) -> dict[int, dict[str, float]]:
         """{round: {ext_id: predicted}} for the rounds from `since` on."""
         with self.conn() as c:
@@ -728,6 +702,17 @@ class DB:
             atomic_delete="delete from draft_players where sport=%s",
             delete_args=(sport,),
         )
+
+    def fpl_owners(self) -> dict[str, tuple[str, str, bool]]:
+        """{player: (owner, owner's name, can be added)} as last stored, or
+        nothing if nobody was owned then either."""
+        with self.conn() as c:
+            rows = c.execute(
+                """select ext_id, coalesce(raw->>'owner', ''), coalesce(raw->>'owner_name', ''),
+                          coalesce(raw->>'available', 'true') <> 'false'
+                   from draft_players where sport='fpl'""",
+            ).fetchall()
+        return {str(i): (o, n, a) for i, o, n, a in rows} if any(r[1] for r in rows) else {}
 
     def replace_draft_picks(self, sport: str, picks: list[dict], source: str = "espn") -> None:
         self._many(

@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { DraftSetup } from "@/features/draft/DraftSetup";
 import { fmt } from "@/shared/format";
 import { Legend, PosBadge, QueryView } from "@/shared/ui";
 import {
-  fillRoster, matchesPos, myPickNumbers, POS_FILTERS, rosterNeeds, sortBoard, withTierBreaks, type PosFilter, type SortKey,
+  fillRoster, matchesPos, myPickNumbers, POS_FILTERS, rosterNeeds, sortBoard, type PosFilter, type SortKey,
 } from "./draftBoard";
 
 const BOARD = { params: { query: { sport: "nfl" as const } } };
@@ -50,9 +50,7 @@ function Board({ b }: { b: Api["DraftBoard"] }) {
       (p) => !drafted.has(p.extId) && matchesPos(p, pos) && !(hideKD && pos === "ALL" && (p.primaryPos === "K" || p.primaryPos === "DST")) &&
         (!s || p.name.toLowerCase().includes(s)),
     );
-    const rows = sortBoard(list, sort).slice(0, 200);
-    // tier headers only mean something when sorted by value or expert rank
-    return sort === "ecrRank" || sort === "vbd" ? withTierBreaks(rows) : rows.map((p) => ({ p, tierBreak: false }));
+    return sortBoard(list, sort).slice(0, 200);
   }, [b.players, drafted, pos, hideKD, search, sort]);
   const filled = useMemo(() => fillRoster(mine, b.roster), [mine, b.roster]);
   const needs = rosterNeeds(filled);
@@ -103,7 +101,7 @@ function Board({ b }: { b: Api["DraftBoard"] }) {
             <option value="vbd">Sort: VBD</option>
             <option value="projPoints">Sort: Proj pts</option>
             <option value="adp">Sort: ADP</option>
-            <option value="ecrRank">Sort: Expert rank</option>
+            <option value="providerRank">Sort: ESPN rank</option>
           </select>
           <input className="input w-40" placeholder="search" value={search} onChange={(e) => setSearch(e.target.value)} />
           <label className="flex items-center gap-1 text-xs">
@@ -121,51 +119,35 @@ function Board({ b }: { b: Api["DraftBoard"] }) {
                 <th className="num">Proj</th>
                 <th className="num">VBD</th>
                 <th className="num hide-sm">ADP</th>
-                <th className="num">ECR</th>
-                <th className="hide-sm">±</th>
+                <th className="num">Rank</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {available.map(({ p, tierBreak }) => {
-                return (
-                  <Fragment key={p.extId}>
-                    {tierBreak && (
-                      <tr>
-                        <td colSpan={9} className="bg-[var(--surface-2)] text-xs font-semibold text-[var(--muted)]">
-                          Tier {p.ecrTier}
-                        </td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td>
-                        <PosBadge position={p.primaryPos} />
-                      </td>
-                      <td>
-                        <span className="font-medium">{p.name}</span> <span className="text-[var(--muted)]">{p.team}</span>
-                        {p.injuryStatus && <span className="ml-1 text-[var(--bad)]" title={p.injuryStatus}>●</span>}
-                        {p.ecrPosRank && <span className="ml-1 text-xs text-[var(--muted)]">{p.ecrPosRank}</span>}
-                      </td>
-                      <td className="hide-sm">{p.byeWeek ?? "–"}</td>
-                      <td className="num">{fmt(p.projPoints, 0)}</td>
-                      <td className="num font-semibold">{fmt(p.vbd, 0)}</td>
-                      <td className="num hide-sm">{p.adp ? fmt(p.adp, 1) : "–"}</td>
-                      <td className="num">{p.ecrRank ?? "–"}</td>
-                      <td className="hide-sm" title={`expert disagreement (std ${fmt(p.ecrStd, 1)})`}>
-                        {p.ecrStd >= 12 ? "⚠︎" : p.ecrStd >= 7 ? "~" : ""}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => pick(p.extId, true)}>
-                          Me
-                        </button>{" "}
-                        <button type="button" className="btn" disabled={busy} onClick={() => pick(p.extId, false)}>
-                          gone
-                        </button>
-                      </td>
-                    </tr>
-                  </Fragment>
-                );
-              })}
+              {available.map((p) => (
+                <tr key={p.extId}>
+                  <td>
+                    <PosBadge position={p.primaryPos} />
+                  </td>
+                  <td>
+                    <span className="font-medium">{p.name}</span> <span className="text-[var(--muted)]">{p.team}</span>
+                    {p.injuryStatus && <span className="ml-1 text-[var(--bad)]" title={p.injuryStatus}>●</span>}
+                  </td>
+                  <td className="hide-sm">{p.byeWeek ?? "–"}</td>
+                  <td className="num">{fmt(p.projPoints, 0)}</td>
+                  <td className="num font-semibold">{fmt(p.vbd, 0)}</td>
+                  <td className="num hide-sm">{p.adp ? fmt(p.adp, 1) : "–"}</td>
+                  <td className="num">{p.providerRank ?? "–"}</td>
+                  <td className="whitespace-nowrap">
+                    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => pick(p.extId, true)}>
+                      Me
+                    </button>{" "}
+                    <button type="button" className="btn" disabled={busy} onClick={() => pick(p.extId, false)}>
+                      gone
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -175,9 +157,7 @@ function Board({ b }: { b: Api["DraftBoard"] }) {
             ["Proj", "projected fantasy points for the full season"],
             ["VBD", "value over replacement — projected points above a waiver-level starter at that position"],
             ["ADP", "average draft position (ESPN)"],
-            ["ECR", "expert consensus rank (FantasyPros)"],
-            ["±", "how much the experts disagree — ⚠︎ high, ~ some"],
-            ["Tier", "FantasyPros tier — a break marks a real talent drop-off"],
+            ["Rank", "ESPN's preseason draft rank (PPR)"],
           ]}
         />
       </div>

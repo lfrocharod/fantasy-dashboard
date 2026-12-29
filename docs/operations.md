@@ -9,7 +9,7 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine; optionally GitHub Actions for FPL, NFL and NBA | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
+| **Syncs** | systemd user timers on a home machine; FPL, NFL and NBA also on [Vercel's scheduler](vercel-sync.md), or optionally GitHub Actions | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
 | **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 
@@ -42,9 +42,10 @@ gets one more try a minute later.
 home page also flags any league whose data is going stale.
 
 **One message a day** goes to the same topic, and only when there is something to
-do: FPL waivers or a deadline coming up, an NBA pickup or a lineup to fix, the
-Champions League deadline. The first sync after 8:00 that finds something sends
-it, on whichever machine. After that only an NBA starter ruled out later is told.
+do: FPL waivers, free agents or a deadline coming up, an NFL or NBA lineup to
+fix, an NBA pickup, the Champions League deadline. The first sync after 8:00 that finds
+something sends it for every league, on whichever machine. After that only an NFL
+or NBA starter ruled out later is told.
 `DAILY_MESSAGE=0` in the env file stops it at home; a repository variable of that
 name stops it on GitHub, and an environment variable on Vercel.
 
@@ -56,6 +57,32 @@ happened; at home the journal has the full text (`core/joblog.py`).
 wakes (`Persistent=true`); live ticks during the outage are simply lost. For
 match nights, keep the machine awake — or install the runner on anything
 always-on (a Raspberry Pi works: `infra/home/install.sh` is all it needs).
+
+## Between seasons
+
+`backend/src/fantasy/season.py` decides where each league's season stands, for
+every sync, message and page. It ends when the stored data says so, never by the
+calendar alone:
+
+| League | Over when |
+|---|---|
+| NFL, NBA | every matchup of the last playoff round has a result, a tie included, and none is missing |
+| FPL | FPL calls gameweek 38 finished |
+| Champions League | matchday 17 (the final) is finished |
+
+A round that isn't stored yet, a postponed match and an undecided one all keep the
+season going, and so does a source that answers with an error or with nothing. Once
+a season is over it stays over: in summer the sources empty themselves for the new
+one, and that wakes nothing. Only in the first week can an undecided last round take
+the end back. After the end comes a week with one update a day, then none. While
+a league rests, once a week one request from Vercel asks whether the next season
+is open. If so, the phone gets one message and **Settings** shows a button to start
+it. Starting moves last season's rows to `documents`, under
+`archive.<league>.<year>.<table>`, and empties the league.
+
+**Settings → Updates by league** pauses a league at once, or resumes one the app
+paused wrongly. After you resume, the app doesn't look for the end again for a week.
+`fantasy sync <league>` still syncs a resting league by hand.
 
 ## Cloud sync (optional): FPL, NFL and NBA without the home machine
 
@@ -69,8 +96,9 @@ their data is more than 2 hours old. It's off until you switch it on: see
 `advice_log` keeps the lineup each league's page advised beside the one you
 fielded, so the advice can be judged on real points. `fantasy sync all` writes it
 after each league (`src/fantasy/advice.py`); the advice is final once the round
-begins. FPL and the Champions League are settled when their points are in. If it
-can't be saved, the log says `advice not saved` and the sync carries on.
+begins. FPL and the Champions League are settled when their points are in; FPL's
+automatic substitutions count for both lineups. If it can't be saved, the log
+says `advice not saved` and the sync carries on.
 
 To undo it, revert the change; the unused table can stay. To remove it too, after
 the revert is live: `drop table advice_log` and `update alembic_version set
@@ -80,7 +108,7 @@ downgrade does.
 ## What does need a human
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
-  `SWID` cookies (NFL → Draft board → Setup; basketball uses the same ones
+  `SWID` cookies (NFL → Setup; basketball uses the same ones
   unless it has its own) expire every few weeks. Settings shows the UEFA
   state; the home page flags a league that stops updating. Re-paste in the app —
   the next sync uses it. FPL needs no login.
@@ -128,7 +156,7 @@ later release).
    Add `NTFY_TOPIC=…` to that env file for phone alerts.
 4. **Leagues.** Sign in and connect each one: the UEFA login in Settings, the
    FPL Draft league and entry on the FPL overview, the ESPN league and cookies
-   in NFL → Draft board → Setup, and basketball in NBA → Setup (paste your
+   in NFL → Setup, and basketball in NBA → Setup (paste your
    ESPN team page URL; it reuses the NFL cookies). The next sync pulls them.
 
 ## Public demo

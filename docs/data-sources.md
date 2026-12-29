@@ -8,14 +8,14 @@ independent sources, merged by `fantasy/leagues/ucl/sources/blend.py`:
 from fantasy.leagues.ucl.sources.blend import Signal, compose
 
 c = compose([
-    Signal("sofascore_form",  0.88, confidence=0.7),
+    Signal("recent_form",     0.88, confidence=0.7),
     Signal("uefa_minutes",    0.80, confidence=0.55),
     Signal("official_club",   0.30, confidence=0.85),   # presser: "late fitness test"
 ], prior=0.70, prior_weight=0.18, lo=0.05, hi=0.98)
 
 c.value          # 0.61  -> the number the model uses
 c.disagreement   # 0.41  -> sources conflict: treat as a rotation / fitness risk
-c.why()          # "official_club 0.30, sofascore_form 0.88, ... · sources disagree"
+c.why()          # "official_club 0.30, recent_form 0.88, ... · sources disagree"
 ```
 
 `disagreement` is a first-class output: when a stats feed says "nailed" and the
@@ -30,12 +30,11 @@ club says "doubt", that gap **is** the signal a point estimate would hide.
 | **UCL** | UEFA UCL Fantasy feed | prices, ownership, availability (`pStatus`/`qStatus`), **minutes played** (→ `minutes_prior`), season points | public JSON |
 | UCL | UEFA match centre (`match.uefa.com`) | **confirmed XIs and benches** ~1h before each kickoff, under the same match and player ids as UEFA Fantasy | public JSON |
 | UCL | Understat (via `soccerdata`) | **recent form**: last-N domestic match logs (starts / minutes / goals / xG / xA) and season xG / xA / minutes, big-five leagues | scrape, best-effort |
-| UCL | Sofascore (opt-in: `RECENT_FORM_SOURCE=sofascore\|both`) | last-N starts / minutes / goals / xG / rating across all competitions, season xG for every club | public JSON, TLS-impersonated; refuses this app since 2026-10 |
 | UCL | Club-strength priors | attack / defence ratings → fixture difficulty, clean-sheet model | static table, self-tunes on results |
 | **FPL Draft** | FPL / FPL-Draft API | prices, ownership, `chance_of_playing`, **editor news string** (aggregated presser notes), form, xG/xA, set-piece order, DefCon | public JSON |
 | FPL | FPL official FDR + club-strength priors | position-aware fixture difficulty | public JSON + static table |
+| FPL | [Tavily](https://tavily.com) search | what was written about each club before a deadline; collected to train on, not used yet | free API key, 1,000 searches a month |
 | **NFL** | ESPN Fantasy API | rosters, matchups, standings, **injury designations**, % started / rostered | cookie-auth JSON |
-| NFL | FantasyPros | weekly + rest-of-season expert-consensus ranks | scrape (`var ecrData`) |
 | NFL | ESPN public scoreboard | pro schedule, opponent, bye weeks | public JSON |
 | NFL | Defensive-matchup table | pass- vs rush-defence strength → position matchup rating | static, self-tunes |
 | **NBA** | ESPN Fantasy API (basketball) | league rules and scoring, rosters and daily lineup slots, matchups and live scores, standings, pickup limits | cookie-auth JSON (the NFL login works) |
@@ -84,7 +83,6 @@ the blend degrades gracefully.
 |---|---|---|
 | **Official team injury reports** (NFL.com / club sites) | Wed/Thu/Fri practice status, game-day actives | standard league format — most reliable of the set |
 | Rotowire / RotoWorld player news | beat-writer snaps / target / touch trends | per-player news feed |
-| FantasyPros start/sit + snap-count pages | expert start/sit %, snap share | same scrape pattern already used |
 | Vegas team totals / spreads | game environment → boom/bust, garbage-time | free-ish odds pages |
 | ESPN `kona_playercard` weekly | opponent-adjusted projection, matchup rank | already reachable via the ESPN client |
 | Weather (kickoff conditions) | wind/precip → passing & kicking downgrades | free weather APIs, stadium lat/long table |

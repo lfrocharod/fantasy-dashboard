@@ -1,7 +1,6 @@
 """Match UEFA players to external stat rows by fuzzy name + team.
 
-Returns per-player `PlayerStat` plus a list of unmatched players so the run can
-print a report you resolve with the `player_id_overrides` table.
+Returns per-player `PlayerStat` plus the players nobody matched.
 """
 
 from __future__ import annotations
@@ -51,9 +50,7 @@ def build_stats(
     team_names: dict[int, str],
     fbref_rows: list[SourceRow],
     understat_rows: list[SourceRow],
-    overrides: dict[int, tuple[str, str]] | None = None,
 ) -> MatchReport:
-    overrides = overrides or {}
     by_source = {"fbref": fbref_rows, "understat": understat_rows}
     matched: dict[int, PlayerStat] = {}
     unmatched: list[tuple[int, str, str]] = []
@@ -64,18 +61,15 @@ def build_stats(
         picks: dict[str, SourceRow] = {}
         for source, rows in by_source.items():
             best_row, best_score = None, 0.0
-            ov = overrides.get(p.uefa_player_id)
             for row in rows:
-                if ov and (normalise(ov[0]) != row.norm_name or (ov[1] and normalise(ov[1]) != row.norm_team)):
-                    continue
                 ns = _name_score(p.name, row)
-                if ns * 100 < NAME_FLOOR and not ov:
+                if ns * 100 < NAME_FLOOR:
                     continue
                 ts = _team_score(team_name, "", row)
-                combined = 1.0 if ov else 0.68 * ns + 0.32 * ts
+                combined = 0.68 * ns + 0.32 * ts
                 if combined > best_score:
                     best_row, best_score = row, combined
-            if best_row and best_score >= (0.0 if overrides.get(p.uefa_player_id) else ACCEPT):
+            if best_row and best_score >= ACCEPT:
                 picks[source] = best_row
                 if best_score < ACCEPT + 0.06:
                     low.append((p.uefa_player_id, p.name, team_name, round(best_score, 3)))
