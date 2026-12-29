@@ -53,9 +53,12 @@ function Clubs({ clubs, mine }: { clubs: Api["ClubDossier"][]; mine: Set<string>
             {d.probableXi.length > 0 && (
               <>
                 <div className="text-center text-sm">
-                  <span className="font-semibold">{shapesText(d.shapes)}</span>
+                  <span className="font-semibold">{d.formation || shapesText(d.shapes)}</span>
+                  {d.formation && (
+                    <div className="text-xs text-[var(--muted)]">in FPL&apos;s positions: {shapesText(d.shapes)}</div>
+                  )}
                 </div>
-                <Pitch xi={d.probableXi} mine={mine} />
+                <Pitch xi={d.probableXi} rows={d.pitch} mine={mine} />
                 <BandKey />
               </>
             )}

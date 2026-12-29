@@ -215,12 +215,19 @@ class Shape(Schema):
     chance: float
 
 
+class PitchSpot(Schema):
+    ext_id: str
+    x: float  # -1 (left) to 1 (right)
+
+
 class ClubDossier(Schema):
     team: str
     fixtures: list[ClubCell]
     avg_fdr: float
     shapes: list[Shape]  # likeliest first; the lineup is drawn in the first
     probable_xi: list[FplPlayer]
+    formation: str = ""  # "4-2-3-1", by where the lineup really plays
+    pitch: list[list[PitchSpot]]  # the lineup's rows, attack first
     others: list[FplPlayer]  # might start instead, or a regular who is missing
     set_pieces: dict[str, list[FplPlayer]]
     doubts: list[FplPlayer]

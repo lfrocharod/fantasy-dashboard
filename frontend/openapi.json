@@ -1060,6 +1060,11 @@
             "title": "Fixtures",
             "type": "array"
           },
+          "formation": {
+            "default": "",
+            "title": "Formation",
+            "type": "string"
+          },
           "keyPlayers": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -1072,6 +1077,16 @@
               "$ref": "#/components/schemas/FplPlayer"
             },
             "title": "Others",
+            "type": "array"
+          },
+          "pitch": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/PitchSpot"
+              },
+              "type": "array"
+            },
+            "title": "Pitch",
             "type": "array"
           },
           "probableXi": {
@@ -1109,6 +1124,8 @@
           "avgFdr",
           "shapes",
           "probableXi",
+          "formation",
+          "pitch",
           "others",
           "setPieces",
           "doubts",
@@ -7544,6 +7561,24 @@
           "extId"
         ],
         "title": "PickRequest",
+        "type": "object"
+      },
+      "PitchSpot": {
+        "properties": {
+          "extId": {
+            "title": "Extid",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          }
+        },
+        "required": [
+          "extId",
+          "x"
+        ],
+        "title": "PitchSpot",
         "type": "object"
       },
       "PlanRow": {

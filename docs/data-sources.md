@@ -37,7 +37,7 @@ club says "doubt", that gap **is** the signal a point estimate would hide.
 | **NFL** | ESPN Fantasy API | rosters, matchups, standings, **injury designations**, % started / rostered | cookie-auth JSON |
 | NFL | ESPN public scoreboard | pro schedule, opponent, bye weeks | public JSON |
 | NFL | Defensive-matchup table | pass- vs rush-defence strength → position matchup rating | static, self-tunes |
-| **NBA** | ESPN Fantasy API (basketball) | league rules and scoring, rosters and daily lineup slots, matchups and live scores, standings, pickup limits | cookie-auth JSON (the NFL login works) |
+| **NBA** | ESPN Fantasy API (basketball) | league rules and scoring, today's and tomorrow's rosters and lineup slots (a move made after a game has begun is only in tomorrow's), matchups and live scores, standings, pickup limits | cookie-auth JSON (the NFL login works) |
 | NBA | ESPN player pool (`kona_player_info`) | per-game averages in the league's scoring (ESPN projection, this season, last season, last 15 days), injury tags, % rostered and its trend | public JSON; league-scored when fetched in the league |
 | NBA | ESPN pro schedule (`proTeamSchedules_wl`) | every NBA game by scoring period → games per matchup, light days, playoff-round games | public JSON |
 | **ML (FPL)** | [vaastav/Fantasy-Premier-League](https://github.com/vaastav/Fantasy-Premier-League) | seven seasons of per-fixture player history (training + backtest) | public CSV (code MIT, data © Premier League); downloaded at run time, never committed |

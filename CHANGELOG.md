@@ -6,6 +6,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** Team watch places each club's lineup where the players really play: full-backs
+  and wingers on their side, holding midfielders behind attacking ones, with the
+  formation that makes (4-2-3-1, say). FPL itself only says defender or midfielder.
 - **FPL:** the Start chances page shows how the chances turned out: after every
   gameweek, how many starters they named, next to simply expecting the same
   lineup again, and the biggest misses.
@@ -71,6 +74,12 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- **NBA:** moves made in the evening show with the next sync. ESPN keeps a roster
+  for each day, and a move made after a player's game has begun counts from the
+  next one. The app read today's only, so players already taken were still
+  suggested and a new IR player didn't show. It now goes by tomorrow's roster,
+  and by today's for tonight's lineup. Once your last game of the day has begun,
+  the page shows the next day's lineup.
 - A page left open while a new version went live could miss buttons. It now looks
   for one when it opens and when you come back to it, and reloads by itself, or
   asks you to tap if you were in the middle of something.

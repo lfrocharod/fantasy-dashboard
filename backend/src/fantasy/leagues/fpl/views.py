@@ -26,6 +26,7 @@ from fantasy.leagues.draft.types import FPL_ROSTER
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl import club_lineups as L
 from fantasy.leagues.fpl.lineup import Lineup, best_lineup
+from fantasy.leagues.fpl.pitch import arrange
 from fantasy.leagues.fpl.players import FplPlayer
 from fantasy.leagues.fpl.start_record import BANDS
 
@@ -408,11 +409,13 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
     clubs = []
     for d in A.club_dossiers(b.players):
         lineup = L.predict([p for p in b.players if p.team == d.team])
+        pitch = arrange(lineup.xi)
         clubs.append(S.ClubDossier(
             team=d.team, fixtures=[S.ClubCell.model_validate(c) for c in d.fixtures],
             avg_fdr=d.avg_fdr,
             shapes=[S.Shape(name=name, chance=chance) for name, chance in lineup.shapes],
-            probable_xi=outs(lineup.xi), others=outs(lineup.others),
+            probable_xi=outs(lineup.xi), others=outs(lineup.others), formation=pitch.formation,
+            pitch=[[S.PitchSpot(ext_id=p.ext_id, x=x) for p, x in row] for row in pitch.rows],
             set_pieces={k: outs(v) for k, v in d.set_pieces.items()},
             doubts=outs(d.doubts), key_players=outs(d.key_players),
         ))
