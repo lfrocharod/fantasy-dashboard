@@ -1,5 +1,8 @@
 from datetime import UTC, datetime
 
+import pytest
+
+from fantasy.leagues.ucl import pipeline
 from fantasy.leagues.ucl.model.live import build_live_state
 from fantasy.leagues.ucl.types import (
     Fixture,
@@ -350,3 +353,38 @@ def test_only_the_changes_you_have_left():
         return len(build_live_state(players, TEAMS, fx, proj, _picks(players), 1, sheet=sheet)["manualSubs"])
 
     assert (off(0), off(3), off(4)) == (2, 1, 0)
+
+
+class _Settings(dict):
+    """The two calls the alert makes of the database."""
+
+    def get_settings(self, keys):
+        return {k: self[k] for k in keys if k in self}
+
+    def set_setting(self, key, value):
+        self[key] = value
+
+
+def test_one_phone_message_for_each_advice(monkeypatch: pytest.MonkeyPatch):
+    sent: list[str] = []
+    monkeypatch.setattr("fantasy.core.notify.notify", lambda title, text: sent.append(text) or True)
+    db, fx = _Settings(), _fx("finished", "finished", "upcoming")
+
+    def evening(**kw):
+        players, proj = _evening({4: 1}, {13: kw.pop("on", 5.0)})
+        pipeline._maybe_alert(db, build_live_state(players, TEAMS, fx, proj, _picks(players), 1, **kw))
+        return len(sent)
+
+    assert evening() == 1 and "P14 off for P23 (+4.0)" in sent[0] and "Together +3" in sent[0]
+    assert evening(on=5.5) == 1  # the same advice with another number
+    assert evening(on=0.5, sheet=TeamSheet(in_play_subs=1)) == 1  # you made it, and nothing is left
+    assert evening(on=0.5) == 2 and "leave your team as it is" in sent[-1]  # the line-ups say he's on the bench
+    assert evening(on=0.5) == 2
+    assert evening() == 3  # and now he starts after all
+
+
+def test_early_means_before_the_last_day():
+    context = {1: ("A", True, 3, 1), 2: ("B", False, 3, 2), 3: ("C", True, 3, 3)}
+    assert pipeline._early(context, {10: 1, 20: 2, 30: 3, 40: 9}) == {10, 20}
+    assert pipeline._early({1: ("A", True, 3, 1)}, {10: 1}) == set()  # all at once
+    assert pipeline._early({}, {10: 1}) == set()

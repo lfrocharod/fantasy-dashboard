@@ -23,6 +23,7 @@ from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
 from fantasy.football.jsmath import round1
 from fantasy.leagues.ucl import rules, start_reasons
+from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
@@ -405,8 +406,13 @@ def captaincy_verdict(
         return c if c and c.player_id in squad_ids else None
 
     diff = in_squad(captains.differential_pick)
-    pick = max(cands, key=lambda c: c.ev)
-    why = "highest expected points"
+    def worth(c: S.CaptainCandidate) -> float:
+        return c.ev + (2 * EARLY_CAPTAIN if c.early else 0.0)
+
+    pick = max(cands, key=worth)
+    top = max(cands, key=lambda c: c.ev)
+    why = "highest expected points" if pick.ev >= top.ev else (
+        f"he plays first: if it goes badly, {top.name} can still take the armband")
     current = next((c for c in cands if c.player_id == current_captain_id), None)
     if current is None and current_captain_id is not None and current_captain is not None:
         # a captain is set but the model didn't shortlist him: still judge the move
@@ -414,7 +420,7 @@ def captaincy_verdict(
     rec: Literal["keep", "change", "set"]
     if current is None:
         rec = "set"
-    elif pick.player_id != current.player_id and round(pick.ev - current.ev, 2) >= 0.6:
+    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 0.6:
         rec = "change"
     else:
         rec = "keep"

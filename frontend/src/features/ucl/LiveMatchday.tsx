@@ -137,6 +137,32 @@ export function LiveMatchday({
         <StatCard label="Captain" value={lastName(cap?.name)} sub={captainSub} />
       </div>
 
+      {live.changesBy && !final && <Changes live={live} />}
+
+      {(live.autoSubs.length > 0 || cap?.note) && (
+        <div className="card space-y-1 p-3 text-sm">
+          {cap?.note && (
+            <div>
+              <Pill tone={cap.recommendation === "switch" ? "warn" : cap.recommendation === "keep" ? "good" : "accent"}>
+                {cap.recommendation === "switch" ? "CHANGE (C)" : cap.recommendation === "keep" ? "KEEP (C)" : "CAPTAIN"}
+              </Pill>{" "}
+              {cap.note}
+            </div>
+          )}
+          {live.autoSubs.map((s, i) => (
+            <div key={i}>
+              <Pill tone="good">AUTO-SUB</Pill> {s.outName} ({s.outPos}) → <b>{s.inName}</b> ({s.inPos})
+              {s.reason ? ` — ${s.reason}` : ""}
+            </div>
+          ))}
+          {live.autoSubs.length > 0 && !final && (
+            <div className="text-xs text-[var(--muted)]">
+              UEFA only makes auto-subs if you make no manual change (a sub or a new captain) this matchday.
+            </div>
+          )}
+        </div>
+      )}
+
       {history.length >= 2 && (
         <div className="card p-3">
           <div className="mb-1 flex items-center justify-between text-xs text-[var(--muted)]">
@@ -169,30 +195,6 @@ export function LiveMatchday({
         </div>
       )}
 
-      {(live.autoSubs.length > 0 || cap?.note) && (
-        <div className="card space-y-1 p-3 text-sm">
-          {cap?.note && (
-            <div>
-              <Pill tone={cap.recommendation === "switch" ? "warn" : cap.recommendation === "keep" ? "good" : "accent"}>
-                {cap.recommendation === "switch" ? "CHANGE (C)" : cap.recommendation === "keep" ? "KEEP (C)" : "CAPTAIN"}
-              </Pill>{" "}
-              {cap.note}
-            </div>
-          )}
-          {live.autoSubs.map((s, i) => (
-            <div key={i}>
-              <Pill tone="good">AUTO-SUB</Pill> {s.outName} ({s.outPos}) → <b>{s.inName}</b> ({s.inPos})
-              {s.reason ? ` — ${s.reason}` : ""}
-            </div>
-          ))}
-          {live.autoSubs.length > 0 && !final && (
-            <div className="text-xs text-[var(--muted)]">
-              UEFA only makes auto-subs if you make no manual change (a sub or a new captain) this matchday.
-            </div>
-          )}
-        </div>
-      )}
-
       {live.autoSubsOff && !final && (
         <div className="card p-3 text-sm text-[var(--muted)]">
           You've changed your team in play
@@ -207,8 +209,6 @@ export function LiveMatchday({
           under way.
         </div>
       )}
-
-      {live.changesBy && !final && <Changes live={live} />}
 
       <div className="card table-wrap">
         <table className="dtable">

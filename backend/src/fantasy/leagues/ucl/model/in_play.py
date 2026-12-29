@@ -24,6 +24,13 @@ MAX_SWAPS = 4
 # together once the automatic subs they switch off are counted.
 WORTH_A_CHANGE, WORTH_IT = 0.5, 1.0
 
+# Before the matchday, all this makes an early match worth something by itself: if
+# it goes badly, someone on the bench can still come on. So a player whose match
+# isn't on the last day starts even if he's projected this much lower, and gets
+# the armband, which can be handed on, this much sooner. On matchdays 2 to 6 of
+# 2026/27 it brought made-up squads a point a matchday; more than 2 changed nothing.
+EARLY_START, EARLY_CAPTAIN = 2.0, 1.0
+
 
 @dataclass(frozen=True, slots=True)
 class Man:

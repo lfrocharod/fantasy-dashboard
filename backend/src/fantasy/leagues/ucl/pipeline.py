@@ -636,6 +636,12 @@ def _fixture_context(db, teams, matchday: int) -> dict[int, tuple[str, bool, int
     return out
 
 
+def _early(context: dict[int, tuple[str, bool, int, int]], club_of: Mapping[int, int]) -> set[int]:
+    """Players whose match is over before the matchday's last day begins."""
+    last = max((day for *_, day in context.values()), default=1)
+    return {pid for pid, club in club_of.items() if club in context and context[club][3] < last}
+
+
 def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
     """{uefa_player_id: "start"|"bench"} from UEFA's published team sheets for
     the matchday's unfinished games. Empty outside the matchday window or
@@ -784,6 +790,7 @@ def _form_from_sample(db, samples, players, teams, dry):
 def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
+    from fantasy.leagues.ucl.model.in_play import EARLY_START
     from fantasy.leagues.ucl.model.optimizer import best_xi, suggest_initial_squad
 
     picks, bank, free_transfers, sure, played = (
@@ -828,6 +835,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     # opponent + fixture-difficulty for this matchday, so every squad row the UI
     # renders can be sanity-checked ("why this defender, who do they play?").
     fx_by_club = _fixture_context(db, teams, matchday)
+    early = _early(fx_by_club, {pid: p.team_id for pid, p in pmap.items()})
 
     def decorate(rows):
         for row in rows or []:
@@ -886,7 +894,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
                 "team": teams.get(p.team_id).name if teams.get(p.team_id) else "",
                 "position": p.position, "xpts": pr.xpts,
                 "xptsHigh": pr.xpts_high, "xptsLow": pr.xpts_low,
-                "selectedPct": p.selected_pct,
+                "selectedPct": p.selected_pct, "early": pid in early,
             })
         target["captains"] = analyse_captains(cap_rows)
 
@@ -916,7 +924,9 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
         for md in plan_mds[: min(5, len(plan_mds))]:
             fx_md = _fixture_context(db, teams, md)
             s_md = sorted((op for pid in owned if (op := mk(pid, True, md))), key=lambda o: -o.xpts)
-            xi = sorted(best_xi(s_md)[0], key=lambda o: -o.xpts) if len(s_md) >= 11 else s_md
+            first = _early(fx_md, club_of)
+            xi = sorted(best_xi(s_md, lambda o, first=first: o.xpts + EARLY_START * (o.player_id in first))[0],
+                        key=lambda o: -o.xpts) if len(s_md) >= 11 else s_md
             targets = sorted(
                 (op for p in players
                  if p.uefa_player_id not in owned and eligible(p.uefa_player_id)
@@ -950,8 +960,11 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
             })
         if timing:
             n_days = max((t["mdDay"] or 1) for t in timing)
+            # who can still come on: those of the last day on the recommended bench
+            benched = {r["playerId"] for r in target.get("bench") or target.get("squad") or [] if not r.get("isStarter")}
             late = sorted(
-                (t for t in timing if (t["mdDay"] or 1) >= n_days and t["xpts"] > 0),
+                (t for t in timing if t["mdDay"] == n_days and t["xpts"] > 0 and t["playerId"] in benched
+                 and t["position"] != "GK"),
                 key=lambda t: -t["xpts"],
             )
             target["matchdayTiming"] = {
@@ -985,7 +998,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     captain = next((pk.player_id for pk in picks if pk.is_captain), None)
     out = optimise(
         squad, pool, matchday=matchday, bank=bank, free_transfers=ft_effective,
-        horizon=horizon, current_starter_ids=starters or None, current_captain_id=captain,
+        horizon=horizon, current_starter_ids=starters or None, current_captain_id=captain, early=early,
     )
     out["preSeason"] = False
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change

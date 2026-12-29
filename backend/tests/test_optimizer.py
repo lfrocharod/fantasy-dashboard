@@ -132,3 +132,24 @@ def test_the_number_in_uefas_app_wins() -> None:
     squads[8] = squads[7]
     assert transfers_left(squads, 8, told=(7, 2, squads[7])) == (3, True)  # and it carries on
     assert transfers_left(squads, 8, told=(7, 0, squads[7])) == (2, True)
+
+
+def test_an_early_match_counts_when_picking_the_eleven():
+    """He can still go off for someone who plays on the last day, not the other way round."""
+    squad = _squad()  # defenders 6.0 to 2.4, midfielders the same, forwards 6.0 to 4.2
+    by_name = {p.name: p for p in squad}
+    plain = optimise(squad, squad, matchday=5)
+    assert plain["waiting"] == [] and plain["optimisedXpts"] == plain["highestXpts"]
+    on_paper = {p["name"] for p in plain["bestXI"]}
+    assert "DEF3" in on_paper and "DEF4" not in on_paper  # 3.3 and 2.4
+
+    early = {by_name["DEF4"].player_id, by_name["FWD1"].player_id}
+    out = optimise(squad, squad, matchday=5, early=early)
+    assert "DEF4" in {p["name"] for p in out["bestXI"]} and len(out["bestXI"]) == 11
+    assert out["waiting"] == ["DEF3"]
+    # the totals stay what the players are projected for
+    assert out["highestXpts"] == plain["optimisedXpts"]
+    # 0.9 less for the defender and 0.9 less for the captain: 5.1 and the armband
+    # can still move, or 6.0 on the last day
+    assert next(p["name"] for p in out["bestXI"] if p["isCaptain"]) == "FWD1"
+    assert out["optimisedXpts"] == pytest.approx(out["highestXpts"] - 1.8)

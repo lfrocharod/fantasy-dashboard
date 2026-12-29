@@ -177,6 +177,7 @@ class CaptainCandidate(Schema):
     ceiling: float = 0.0
     floor: float = 0.0
     owned: float = 0.0
+    early: bool = False  # his match isn't on the last day: the armband can still be handed on
 
 
 class CaptainAnalysis(Schema):
@@ -462,6 +463,8 @@ class OptimizerOutput(Schema):
     formation: str = ""
     baseline_xpts: float = 0.0
     optimised_xpts: float = 0.0
+    highest_xpts: float | None = None  # with the highest projections in the eleven
+    waiting: list[str] = []  # who'd start then, but plays on the last day and can still come on
     best_xi: list[OptPlayer] = Field(default=[], alias="bestXI")
     bench: list[OptPlayer] = []
     transfers: list[Transfer] = []

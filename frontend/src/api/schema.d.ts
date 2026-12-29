@@ -1183,6 +1183,11 @@ export interface components {
              */
             ceiling: number;
             /**
+             * Early
+             * @default false
+             */
+            early: boolean;
+            /**
              * Ev
              * @default 0
              */
@@ -3477,6 +3482,8 @@ export interface components {
              * @default
              */
             generatedAt: string;
+            /** Highestxpts */
+            highestXpts: number | null;
             /**
              * Horizon
              * @default 1
@@ -3523,6 +3530,11 @@ export interface components {
              * @default []
              */
             transfers: components["schemas"]["Transfer"][];
+            /**
+             * Waiting
+             * @default []
+             */
+            waiting: string[];
             /** Xixpts */
             xiXpts: number | null;
         };

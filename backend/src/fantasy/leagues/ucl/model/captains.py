@@ -8,10 +8,13 @@ ahead and aggressive when behind.
 
 from __future__ import annotations
 
+from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
+
 
 def analyse_captains(rows: list[dict], *, top_n: int = 6) -> dict:
     """`rows`: current-squad players with keys playerId, name, team, position,
-    xpts, xptsHigh, xptsLow, selectedPct (0-100)."""
+    xpts, xptsHigh, xptsLow, selectedPct (0-100), and early: his match isn't on
+    the matchday's last day, so the armband can still be handed on afterwards."""
     cands = []
     for r in rows:
         xp = r.get("xpts") or 0.0
@@ -23,6 +26,7 @@ def analyse_captains(rows: list[dict], *, top_n: int = 6) -> dict:
             continue
         hi = r.get("xptsHigh") or xp
         lo = r.get("xptsLow") or xp
+        early = 2 * EARLY_CAPTAIN if r.get("early") else 0.0
         cands.append(
             {
                 "playerId": r["playerId"],
@@ -34,12 +38,13 @@ def analyse_captains(rows: list[dict], *, top_n: int = 6) -> dict:
                 "floor": round(2 * lo, 2),
                 "owned": round(r.get("selectedPct") or 0.0, 1),
                 # blended score: mostly EV, some upside
-                "score": round(0.72 * (2 * xp) + 0.28 * (2 * hi), 2),
+                "score": round(0.72 * (2 * xp) + 0.28 * (2 * hi) + early, 2),
+                "early": bool(early),
             }
         )
     cands.sort(key=lambda c: -c["score"])
     shortlist = cands[:top_n]
-    safe = max(shortlist, key=lambda c: (0.6 * c["ev"] + 0.4 * c["floor"]), default=None)
+    safe = max(shortlist, key=lambda c: 0.6 * c["ev"] + 0.4 * c["floor"] + 2 * EARLY_CAPTAIN * c["early"], default=None)
     # a differential captain still has to be a *plausible* captain — within ~65%
     # of the best pick's EV — not a low-owned lottery ticket.
     top_ev = shortlist[0]["ev"] if shortlist else 0.0

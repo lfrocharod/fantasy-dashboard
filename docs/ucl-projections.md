@@ -35,6 +35,35 @@ of matchdays 1 to 6, each matchday predicted from the ones before it.
 * **Cards and penalties**: nobody's own record said anything about his next match,
   so everyone gets the average. That can change with more matches.
 
+## Between the match days
+
+A matchday runs over two or three days. Once a day's matches are over, UEFA lets you
+take off up to four starters, whether they've played or not, for bench players still to
+play, and give the armband to a starter still to play. The points of whoever goes off
+are lost, nothing can be undone, and after any change there are no automatic
+substitutions. None of it works when all matches start together (matchday 8, the final).
+
+* **During the matchday** the Overview compares your team left alone, with what the
+  automatic substitutions are worth, with the best team you can make of it. It only
+  speaks up for a point or more, and never while the day's matches are on.
+* **Before it** the recommended eleven starts players of the earlier days even if they're
+  projected up to 2 points lower, and gives them the armband up to 1 point sooner. If
+  they do badly, the others can still come on.
+
+Tested on matchdays 2 to 6 with real points: 2,000 made-up squads that cost at most
+€100m, with likely starters and at most three from a club.
+
+| Points a matchday, against the highest projections left alone | |
+|---|---|
+| Moving the armband only, as the app did before | +0.2 |
+| Swaps and armband between the match days | +1.0 |
+| The same, with the earlier days' players first | **+2.0** |
+| Earlier days' players first, then nothing changed | −0.3 |
+
+Every row but the last was better on all five matchdays. When it advised a change it
+expected 3.2 points from it and got 4.0; two in three paid off and one in five cost
+points. Any lead for the early players from 2 points up did as well.
+
 ## Is it better?
 
 On matchdays 2 to 6, against the version that gave everyone the average for his
