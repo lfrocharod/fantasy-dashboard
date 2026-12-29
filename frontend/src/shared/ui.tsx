@@ -157,6 +157,22 @@ export function Section({ title, children, right }: { title: string; children: R
   );
 }
 
+/** A card that stays shut until it's tapped, for long lists where you want one or two. */
+export function Fold({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return (
+    <details className="card group">
+      <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-3 py-2.5 text-sm">
+        <span aria-hidden className="text-[var(--muted)] group-open:rotate-90">
+          ▸
+        </span>
+        <h2 className="font-semibold">{title}</h2>
+        <span className="ml-auto flex items-center gap-2 text-right">{right}</span>
+      </summary>
+      <div className="space-y-3 border-t border-[var(--border)] p-3">{children}</div>
+    </details>
+  );
+}
+
 /** Small heading used inside a league page for sub-sections. */
 export function SubHeading({ children }: { children: ReactNode }) {
   return <h2 className="text-sm font-semibold uppercase text-[var(--muted)]">{children}</h2>;

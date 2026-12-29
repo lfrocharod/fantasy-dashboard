@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 @dataclass(slots=True)
 class Signal:
-    source: str  # "uefa_feed", "sofascore_form", "fpl_bootstrap", "official_club", …
+    source: str  # "uefa_feed", "recent_form", "fpl_bootstrap", "official_club", …
     value: float
     confidence: float = 0.6  # 0..1, how much this source is worth for this metric
     asof: float = field(default_factory=time.time)  # unix seconds

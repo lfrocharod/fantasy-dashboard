@@ -98,7 +98,6 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
               <th className="num hide-sm">L5 G+A</th>
               <th className="num hide-sm">xGI90</th>
               <th className="num hide-sm">Sh90</th>
-              <th className="num hide-sm">Rtg</th>
               <th className="num">Start%</th>
               <th className="num">xPts</th>
               <th className="num hide-sm">Range</th>
@@ -143,7 +142,6 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
                   {fmt(p.xgi90, 2)}
                 </td>
                 <td className="num hide-sm">{fmt(p.shots90, 1)}</td>
-                <td className="num hide-sm">{p.avgRating ? fmt(p.avgRating, 1) : "–"}</td>
                 <td className="num">
                   {p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–"}
                   {p.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
@@ -164,9 +162,8 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
       </div>
       <Legend
         items={[
-          ["L5 G+A", "goals + assists over the last 5 matches (all competitions) / matches counted"],
+          ["L5 G+A", "goals + assists over his last 5 league matches / matches counted"],
           ["xGI90 / Sh90", "expected goal involvements and shots per 90 this domestic-league season — shown once the sample clears ~200 minutes"],
-          ["Rtg", "average match rating over those games (Sofascore, ~10 scale)"],
           ["Start%", "chance of starting — the same composed number the projection uses"],
           ["⚠", "the start-probability sources disagree — a rotation or fitness question"],
           ["Range", "~15th–85th percentile outcome (blank · mean · haul)"],
