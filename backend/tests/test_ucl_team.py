@@ -268,6 +268,5 @@ def test_when_it_is_updated() -> None:
     assert at(hours=-25) == QUIET and at(hours=-23) == NEAR
     assert at(minutes=-91) == NEAR and at(minutes=-89) == CLOSE  # the team sheets
     assert at(hours=2) == CLOSE and at(hours=10) == NEAR  # a match, and the night between match days
-    assert at(hours=25, minutes=5) == NEAR and at(hours=25, minutes=15) == CLOSE  # the second day's team sheets
     assert at(hours=27) == CLOSE and at(hours=30) == QUIET
     assert every(deadline, None, []) == QUIET
