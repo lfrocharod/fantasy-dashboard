@@ -18,7 +18,9 @@ export default function HomePage() {
 }
 
 function Home({ sum }: { sum: Api["HomeSummary"] }) {
+  // The demo's dataset is frozen on purpose, so "data 60d ago" is noise there.
   const session = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 });
+  const demo = session.data?.demo ?? false;
   const anyActive = sum.ucl.active || sum.fpl.active || sum.nfl.active || sum.nba.active;
   const { ucl, fpl, nfl, nba } = sum;
   const over = new Map(sum.freshness.filter((f) => f.season !== "active").map((f) => [f.league, f.byHand ? "paused" : "season over"]));
@@ -83,7 +85,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Mini-league", ucl.rank ? `#${ucl.rank} of ${ucl.leagueSize}` : "after MD1"],
                 ]
           }
-          foot={ucl.ingestAt ? `data ${relTime(ucl.ingestAt)} · ${ucl.ingestOk ? "ok" : "last run failed"}` : undefined}
+          foot={!demo && ucl.ingestAt ? `data ${relTime(ucl.ingestAt)} · ${ucl.ingestOk ? "ok" : "last run failed"}` : undefined}
         />
         <LeagueCard
           to="/fpl"
@@ -139,17 +141,19 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
-        {sum.freshness.map((f) => (
-          <span key={f.league} className="flex items-center gap-2">
-            <span className="whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
-              {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
-              {f.stale ? " ⚠" : ""}
+      {!demo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
+          {sum.freshness.map((f) => (
+            <span key={f.league} className="flex items-center gap-2">
+              <span className="whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
+                {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
+                {f.stale ? " ⚠" : ""}
+              </span>
+              {f.updatedAt && !over.has(f.league) && f.league !== "UCL" && session.data?.demo === false && <SyncButton league={f.league} />}
             </span>
-            {f.updatedAt && !over.has(f.league) && f.league !== "UCL" && session.data?.demo === false && <SyncButton league={f.league} />}
-          </span>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <Section title="Jump to">
         <div className="flex flex-wrap gap-2 text-sm">
