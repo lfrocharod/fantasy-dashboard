@@ -6,6 +6,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the hourly sync on Vercel can collect team news from before each
+  deadline (a free search service, off without its key). Nothing uses it yet:
+  it's what a model of our own will be trained and tested on.
 - **FPL:** the main reason behind every start chance, and a page with the ones
   that matter: your squad, free agents likely to start, and who moved since the
   last gameweek.

@@ -1,0 +1,173 @@
+"""Team news from before each FPL deadline, found through Tavily's search.
+
+FPL flags only about a third of the regular starters who then don't start. This
+keeps what was written about each club before a deadline: the played gameweeks
+once, to train and test on, and the next one twice, when its deadline comes near.
+Nothing reads it yet.
+
+Free: Tavily gives 1,000 searches a month without a card, and one search per club
+costs one. `MONTH` stops well before that. Without TAVILY_API_KEY nothing happens.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from typing import Any, Protocol
+
+import httpx
+
+from fantasy.core.joblog import reason
+
+SEARCH = "https://api.tavily.com/search"
+MONTH = 800  # searches; the free plan has 1,000
+LOOK_BACK = timedelta(days=4)  # news older than this has reached FPL's own flags
+# How long before a deadline to look. The syncs rest at night, so the last look
+# for a Saturday 5:00 deadline, Mexico City time, is the evening before.
+LOOKS = (timedelta(hours=36), timedelta(hours=9))
+RESULTS = 10
+KEEP_CHARS = 1500  # of the extract of one article
+OFF = "team news: off"  # what `run` says without a key
+USED = "fpl.news.used"  # {month: searches}, in `documents`
+
+# Their terms rule out automated or computer analysis, or anything but reading
+SKIP = ("fantasyfootballscout.co.uk", "sportsmole.co.uk", "bbc.co.uk", "bbc.com")
+FULL = {"Man City": "Manchester City", "Man Utd": "Manchester United", "Newcastle": "Newcastle United",
+        "Nott'm Forest": "Nottingham Forest", "Spurs": "Tottenham Hotspur", "Wolves": "Wolverhampton Wanderers"}
+
+
+class Documents(Protocol):
+    def get_document(self, key: str) -> Any: ...
+    def put_document(self, key: str, payload: Any) -> None: ...
+
+
+Search = Callable[[dict[str, Any]], list[dict[str, Any]]]
+
+
+def key(gw: int) -> str:
+    return f"fpl.news.{gw}"
+
+
+def tavily(api_key: str) -> Search:  # pragma: no cover - network
+    def search(body: dict[str, Any]) -> list[dict[str, Any]]:
+        r = httpx.post(SEARCH, json=body, headers={"Authorization": f"Bearer {api_key}"}, timeout=20)
+        r.raise_for_status()
+        return r.json().get("results") or []
+
+    return search
+
+
+def published(value: object) -> datetime | None:
+    """When an article came out. One with a day but no time counts from the end
+    of that day: it may have been written after a deadline that afternoon."""
+    s = str(value or "").strip()
+    try:
+        at = datetime.fromisoformat(s)
+    except ValueError:
+        try:
+            at = parsedate_to_datetime(s)
+        except ValueError:
+            return None
+    if len(s) == 10:
+        at += timedelta(days=1)
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def _articles(found: list[dict[str, Any]], deadline: datetime) -> list[dict[str, str]]:
+    """Those that were surely out before the deadline."""
+    out = []
+    for r in found:
+        at = published(r.get("published_date"))
+        if at and deadline - LOOK_BACK <= at < deadline and r.get("url"):
+            out.append({"url": str(r["url"]), "title": str(r.get("title") or ""), "at": at.isoformat(),
+                        "text": str(r.get("content") or "")[:KEEP_CHARS]})
+    return out
+
+
+def _request(club: str, deadline: datetime) -> dict[str, Any]:
+    return {
+        "query": f"{FULL.get(club, club)} team news: injuries, training, press conference, expected lineup",
+        "topic": "news", "max_results": RESULTS, "include_published_date": True,
+        "start_date": (deadline - LOOK_BACK).date().isoformat(),
+        "end_date": (deadline + timedelta(days=1)).date().isoformat(),
+        "exclude_domains": list(SKIP),
+    }
+
+
+def due(events: list[dict[str, Any]], kept: Callable[[int], Mapping[str, Any] | None],
+        now: datetime) -> tuple[int, datetime] | None:
+    """The gameweek to look up now: the next one if its deadline is near, or
+    else the latest played one that hasn't been looked up."""
+    deadlines = sorted(((int(e["id"]), datetime.fromisoformat(str(e["deadline_time"]).replace("Z", "+00:00")))
+                        for e in events if e.get("deadline_time")), reverse=True)
+    ahead = [(gw, at) for gw, at in deadlines if at > now]
+    if ahead:
+        gw, at = ahead[-1]
+        looks = sum(at - now <= before for before in LOOKS)
+        if looks > int((kept(gw) or {}).get("looks", 0)):
+            return gw, at
+    return next(((gw, at) for gw, at in deadlines if at <= now and not kept(gw)), None)
+
+
+def collect(db: Documents, data: Mapping[str, Any], search: Search, now: datetime,
+            pause: Callable[[float], None] = time.sleep) -> str:
+    """Look up one gameweek, if one is due. Returns what happened, without names."""
+    events = (data.get("events") or {}).get("data") or []
+    season = min((str(e["deadline_time"])[:4] for e in events if e.get("deadline_time")), default="")
+
+    def kept(gw: int) -> Mapping[str, Any] | None:
+        doc = db.get_document(key(gw))
+        return doc if doc and doc.get("season") == season else None
+
+    clubs = {str(t["short_name"]): str(t["name"]) for t in data.get("teams") or []}
+    todo = due(events, kept, now)
+    if not todo or not clubs:
+        return "nothing due"
+    gw, deadline = todo
+    month = f"{now:%Y-%m}"
+    used = int((db.get_document(USED) or {}).get(month, 0))
+    if used + len(clubs) > MONTH:
+        return "this month's searches are used up"
+
+    before = (kept(gw) or {}).get("clubs") or {}
+    found: dict[str, list[dict[str, str]]] = {}
+    failed = ""
+    for short, name in clubs.items():
+        used += 1
+        try:
+            new = _articles(search(_request(name, deadline)), deadline)
+        except Exception as e:  # noqa: BLE001 - the sync itself is done
+            failed = reason(e)
+            break
+        known = {a["url"]: a for a in before.get(short, [])}
+        found[short] = list((known | {a["url"]: a for a in new}).values())
+        pause(0.2)
+    db.put_document(USED, {month: used})
+    if failed:
+        return f"stopped after {len(found)} clubs: {failed}"
+    # a played gameweek needs no second look
+    looks = sum(deadline - now <= x for x in LOOKS)
+    db.put_document(key(gw), {"season": season, "looks": looks, "clubs": found})
+    return f"gameweek {gw}: {sum(map(len, found.values()))} articles, {used} searches this month"
+
+
+def run(now: datetime | None = None) -> str:
+    """For the hourly sync. Never raises, and never says what the key is."""
+    api_key = os.environ.get("TAVILY_API_KEY")
+    if not api_key:
+        return OFF
+    try:
+        from fantasy.config import Env
+        from fantasy.core.db import DB
+        from fantasy.leagues.fpl.board import bootstrap
+
+        db = DB(Env.load().database_url)
+        try:
+            return "team news: " + collect(db, bootstrap(), tavily(api_key), now or datetime.now(UTC))
+        finally:
+            db.close()
+    except Exception as e:  # noqa: BLE001 - the sync itself is done
+        return f"team news: failed ({type(e).__name__})"
