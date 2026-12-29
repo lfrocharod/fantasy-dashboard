@@ -4,47 +4,31 @@ board's pick tracker."""
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from fantasy.api.schemas import home as S
-from fantasy.config import Docs, Keys
+from fantasy.config import Keys
 from fantasy.core import models as M
 from fantasy.core.secretbox import encrypt
-from fantasy.core.store import get_document, get_settings, set_setting
+from fantasy.core.store import get_settings, set_setting
 from fantasy.leagues.draft.types import DEFAULT_ROSTER, FPL_ROSTER
 from fantasy.leagues.nba.league import default_season
 
 
 def ucl_settings(session: Session) -> S.UclSettings:
-    s = get_settings(session, [
-        Keys.LEAGUE_ID, Keys.LEAGUE_CODE, Keys.ENTRY_ID, Keys.MATCHDAY_OVERRIDE,
-        Keys.UEFA_AUTH_STATE, Keys.UEFA_TOKEN_SAVED_AT, Keys.MODEL_PARAMS,
-    ])
+    s = get_settings(session, [Keys.MATCHDAY_OVERRIDE, Keys.MODEL_PARAMS])
     league = session.get(M.League, "ucl")
     return S.UclSettings(
-        league_id=s.get(Keys.LEAGUE_ID, ""),
-        league_code=s.get(Keys.LEAGUE_CODE, ""),
-        entry_id=s.get(Keys.ENTRY_ID, ""),
         matchday_override=s.get(Keys.MATCHDAY_OVERRIDE, ""),
         deadline_iso=league.deadline.isoformat() if league and league.deadline else "",
-        auth_state=s.get(Keys.UEFA_AUTH_STATE, "unknown"),
-        token_saved_at=s.get(Keys.UEFA_TOKEN_SAVED_AT) or None,
-        has_token=bool(s.get(Keys.UEFA_TOKEN_SAVED_AT)),
         model_params=s.get(Keys.MODEL_PARAMS, ""),
     )
 
 
 def update_ucl_settings(session: Session, body: S.UclSettingsUpdate) -> None:
-    if body.league_id is not None:
-        set_setting(session, Keys.LEAGUE_ID, body.league_id.strip())
-    if body.league_code is not None:
-        set_setting(session, Keys.LEAGUE_CODE, body.league_code.strip().upper())
-    if body.entry_id is not None:
-        set_setting(session, Keys.ENTRY_ID, body.entry_id.strip())
     if body.matchday_override is not None:
         set_setting(session, Keys.MATCHDAY_OVERRIDE,
                     str(body.matchday_override) if body.matchday_override else "")
@@ -52,26 +36,7 @@ def update_ucl_settings(session: Session, body: S.UclSettingsUpdate) -> None:
         if body.model_params.strip():
             json.loads(body.model_params)  # reject malformed JSON (ValueError -> 400)
         set_setting(session, Keys.MODEL_PARAMS, body.model_params)
-    if body.free_transfers is not None:
-        _save_free_transfers(session, body.free_transfers)
-    if body.uefa_token:
-        set_setting(session, Keys.UEFA_TOKEN, encrypt(body.uefa_token.strip()))
-        set_setting(session, Keys.UEFA_TOKEN_SAVED_AT, datetime.now(UTC).isoformat())
-        # the next sync verifies it and sets "authed" / "public_only"
-        set_setting(session, Keys.UEFA_AUTH_STATE, "unverified")
     session.commit()
-
-
-def _save_free_transfers(session: Session, left: int) -> None:
-    """Kept with the matchday and squad it was true for: the next sync takes off
-    the transfers made since, and counts on from there."""
-    doc = get_document(session, Docs.UCL_OPTIMIZER)
-    latest = session.scalar(select(func.max(M.MySquad.matchday)))
-    if not isinstance(doc, dict) or not doc.get("matchday") or latest is None:
-        return
-    squad = session.scalars(select(M.MySquad.player_id).where(M.MySquad.matchday == latest)).all()
-    set_setting(session, Keys.FREE_TRANSFERS, json.dumps(
-        {"matchday": doc["matchday"], "left": left, "squad": sorted(squad)}))
 
 
 def draft_config(session: Session, sport: str) -> S.DraftConfig:

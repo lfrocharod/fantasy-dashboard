@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from fastapi import APIRouter, Depends, HTTPException
 
 from fantasy import home, scheduled, season
 from fantasy.api.deps import DB, require_user, writable
-from fantasy.api.schemas.home import Freshness, HomeSummary, SyncNow
+from fantasy.api.schemas.home import Freshness, HomeSummary, LeagueSport, SyncNow
 from fantasy.api.security import demo_mode
 
 router = APIRouter(prefix="/api", tags=["home"], dependencies=[Depends(require_user)])
@@ -25,7 +23,7 @@ def freshness(session: DB) -> list[Freshness]:
 
 
 @router.post("/sync/{league}", response_model=SyncNow, dependencies=[Depends(writable)])
-def sync_now(league: Literal["fpl", "nfl", "nba"], session: DB) -> SyncNow:
+def sync_now(league: LeagueSport, session: DB) -> SyncNow:
     """Update one league right away: the button on Home."""
     if season.resting(season.phases(session)[league]):
         raise HTTPException(409, "this season is over")

@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
-from fantasy.config import Docs, Keys
-from fantasy.leagues.ucl.pipeline import _live_stage
-from fantasy.leagues.ucl.types import Fixture, Player, SquadPick, Team
+from fantasy.config import Docs
+from fantasy.leagues.ucl import pipeline
+from fantasy.leagues.ucl.types import Fixture, Player, SquadPick, Team, TeamSheet
 
 TEAMS = {i: Team(uefa_team_id=i, name=f"C{i}", code=f"C{i}") for i in range(1, 7)}
 # 11 starters, then the bench
@@ -55,17 +56,11 @@ class _DB:
         self.archived: list[tuple[int, int, int, bool, bool]] = []
         self.snapshots: list[tuple[object, ...]] = []
 
-    def load_my_squad(self, md: int) -> list[SquadPick]:
-        return self.squads.get(md, [])
-
     def load_projections(self, md: int) -> list[object]:
         return []
 
     def load_player_scores(self, md: int) -> dict[int, tuple[int, bool, bool]]:
         return self.scores.get(md, {})
-
-    def load_league_standings(self, league_id: str, md: int) -> list[object]:
-        return []
 
     def upsert_player_scores(self, rows: list[tuple[int, int, int, bool, bool]]) -> None:
         self.archived = rows
@@ -81,9 +76,7 @@ class _DB:
 
 
 class _QuietFeeds:
-    """UEFA's live scoring feeds with nothing new in them, and no login."""
-
-    auth_state = "public_only"
+    """UEFA's live scoring feeds with nothing new in them."""
 
     def get_live_player_points(self) -> dict[str, object]:
         return {"data": {"value": {"totalPoints": {}, "scores": {}}}}
@@ -96,8 +89,9 @@ def _sync_after_the_roll_over(squads: dict[int, list[SquadPick]], feeds=None,
                               md1_hours_ago: float = 5) -> _DB:
     db = _DB(squads)
     # `picks` is what this sync fetched for MD2: a new captain, P10
-    _live_stage(db, SimpleNamespace(dry_run=False), feeds or _QuietFeeds(), _players(), TEAMS,
-                _fixtures(md1_hours_ago), [], _squad(captain=10), 2, "L1", "me", [])
+    with mock.patch.object(pipeline, "_squad", lambda md: (squads.get(md, []), TeamSheet())):
+        pipeline._live_stage(db, SimpleNamespace(dry_run=False), feeds or _QuietFeeds(), _players(), TEAMS,
+                             _fixtures(md1_hours_ago), [], _squad(captain=10), 2, [])
     return db
 
 
@@ -139,42 +133,6 @@ def test_a_result_missing_from_the_feed_isnt_saved_as_zero() -> None:
 
 
 @pytest.mark.db
-def test_league_tables_count_only_matchdays_that_have_kicked_off(migrated_db: str) -> None:
-    from fantasy.core import models as M
-    from fantasy.core.database import session_factory
-    from fantasy.leagues.ucl import views
-
-    with session_factory()() as s:
-        s.add_all([M.Team(uefa_team_id=i, name=f"C{i}") for i in (1, 2)])
-        s.flush()
-        s.add_all([
-            M.Fixture(uefa_match_id=1, matchday=1, home_team_id=1, away_team_id=2,
-                      status="finished"),
-            M.Fixture(uefa_match_id=2, matchday=2, home_team_id=2, away_team_id=1,
-                      status="upcoming"),
-        ])
-        for row in (M.League(sport="ucl", current_round=2),
-                    M.Setting(key=Keys.LEAGUE_ID, value="L1"),
-                    M.Setting(key=Keys.ENTRY_ID, value="me")):
-            s.merge(row)
-        # the sync files a table under MD2 as soon as it's current, before a ball is kicked
-        for md, points in ((1, {"me": 60, "you": 40}), (2, {"me": 0, "you": 0})):
-            for rank, (entry, total) in enumerate((("me", 60), ("you", 40)), start=1):
-                s.add(M.LeagueStanding(league_id="L1", entry_id=entry, manager_name=entry,
-                                       matchday=md, points=points[entry], total_points=total,
-                                       rank=rank))
-        s.commit()
-        page = views.league_page(s)
-
-    assert page.matchday == 1  # "standings after matchday 1"
-    assert [r.points for r in page.standings] == [60, 40]
-    assert page.mds_left == 7
-    assert {a.entry_id: (a.matchdays, a.avg) for a in page.power_ranking} == {
-        "me": (1, 60.0), "you": (1, 40.0),
-    }
-
-
-@pytest.mark.db
 def test_the_matchday_graph_ends_at_the_final_whistle(migrated_db: str) -> None:
     from fantasy.core import models as M
     from fantasy.core.database import session_factory
@@ -200,36 +158,3 @@ def test_transfer_advice_moves_on_once_the_matchday_is_locked() -> None:
     assert _plan_matchday(2, False, projected) == 2  # deadline still ahead
     assert _plan_matchday(2, True, projected) == 3  # MD2 under way: plan MD3
     assert _plan_matchday(8, True, {8: []}) == 8  # nothing projected after it
-
-
-class _UefaSettled(_QuietFeeds):
-    """Logged in: UEFA has scored MD1, the captain's 12 doubled and a Player of
-    the Match bonus our archive never saw (P10: 5)."""
-
-    auth_state = "authed"
-
-    def get_my_team(self, guid: str, md: int) -> dict[str, object]:
-        rows = [{"id": 10 + i, "benchposition": 0 if i < 11 else i - 10,
-                 "iscaptain": int(i == 8), "overallpoints": 24.0 if i == 8 else 5.0 if i == 0 else 2.0}
-                for i in range(15)]
-        return {"data": {"value": {"gdPoints": 47.0, "mdSubstitutions": 0, "playerid": rows}}}
-
-
-def test_a_settled_matchday_shows_uefas_own_result() -> None:
-    db = _sync_after_the_roll_over({1: _squad(captain=18)}, feeds=_UefaSettled(), md1_hours_ago=10)
-    live = db.docs[Docs.UCL_LIVE_STATE]
-    assert isinstance(live, dict)
-    assert live["official"] == live["securedPoints"] == 47.0
-    # hours after the whistle but before UEFA has scored it, ours stands
-    db = _sync_after_the_roll_over({1: _squad(captain=18)}, feeds=_UefaSettled(), md1_hours_ago=5)
-    live = db.docs[Docs.UCL_LIVE_STATE]
-    assert isinstance(live, dict) and live["official"] is None and live["securedPoints"] == 44.0
-
-
-def test_before_a_matchday_kicks_off_the_table_settles_the_last_one() -> None:
-    from fantasy.leagues.ucl.pipeline import _settled_md
-
-    fixtures = _fixtures()
-    assert _settled_md(fixtures, 2) == 1  # MD2 to come: UEFA's table is MD1's
-    fixtures[3].status = "live"
-    assert _settled_md(fixtures, 2) is None  # MD2 under way: the table is MD2's

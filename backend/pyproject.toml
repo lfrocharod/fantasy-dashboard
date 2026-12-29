@@ -20,15 +20,14 @@ dependencies = [
     "cryptography>=43",
     "httpx>=0.27",
     "numpy>=2.0",
+    # the solver that builds Champions League squads, inside the process
+    "highspy>=1.11",
+    "python-dateutil>=2.9",
 ]
 
 [project.optional-dependencies]
 jobs = [
-    # 4.x rewrote the core in Rust with a new variable API (no `cat=` on
-    # LpVariable); the optimizer targets the 3.x API.
-    "pulp>=3.3,<4",
     "rapidfuzz>=3.9",
-    "python-dateutil>=2.9",
 ]
 # Training and predicting; `ml` adds what the backtest needs. The `model` service
 # on Vercel installs only this (model/pyproject.toml), to stay under its size limit.

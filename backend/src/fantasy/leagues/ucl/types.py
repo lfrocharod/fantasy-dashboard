@@ -6,7 +6,7 @@ from the package, so the projection maths stays unit-testable in isolation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
@@ -91,45 +91,19 @@ class SquadPick:
     is_vice: bool = False
     bench_order: int = 0
     purchase_price: float = 0.0
-    # live: has this pick featured in the matchday yet (UEFA `isplayed`)
-    is_played: bool = False
-    # UEFA's own matchday points for the pick, the captain's already doubled
-    # (`overallpoints`); only final once the team's matchday score is
-    points: float | None = None
-    # in-play changes UEFA records (`autosubflag`): subbed into the XI (1) or
-    # out of it (2) between match days, 0 untouched
-    sub_flag: int = 0
-    # the armband moved this matchday (`capchgflag`): off this pick (1), onto it (2)
-    cap_flag: int = 0
 
 
 @dataclass(slots=True)
 class TeamSheet:
-    """UEFA's own account of a fantasy team's matchday, from the squad payload."""
+    """What you changed between a matchday's match days."""
 
-    points: float | None = None  # `gdPoints`: the official score, once UEFA has scored it
-    in_play_subs: int = 0  # `mdSubstitutions`: subs made between match days (max 4)
-    captain_moved: bool = False  # the armband moved mid-matchday
+    in_play_subs: int = 0  # max 4
+    captain_moved: bool = False
 
     @property
     def changed(self) -> bool:
         """A manual change this matchday: UEFA then makes no automatic subs."""
         return self.in_play_subs > 0 or self.captain_moved
-
-
-@dataclass(slots=True)
-class LeagueEntry:
-    entry_id: str
-    manager_name: str
-    team_name: str
-    matchday: int
-    points: int
-    total_points: int
-    rank: int
-    prev_rank: int = 0
-    # [{"id": int, "c": bool captain, "s": bool starter, "b": int bench_order}, …]
-    # (older rows may still be a bare list[int]; the reader handles both)
-    squad: list = field(default_factory=list)
 
 
 @dataclass(slots=True)

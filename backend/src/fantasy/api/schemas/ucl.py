@@ -158,14 +158,7 @@ class UclTeamsResponse(Schema):
     teams: list[TeamDossier]
 
 
-# ---- league position strategy + captaincy ------------------------------------------------
-
-
-class LeagueStrategy(Schema):
-    mode: Literal["protect", "hold", "chase", "free"]
-    text: str
-    mds_left: int
-    captain: Literal["safe", "match", "differential", "best"]
+# ---- captaincy ---------------------------------------------------------------------------
 
 
 class CaptainCandidate(Schema):
@@ -186,7 +179,7 @@ class CaptainAnalysis(Schema):
 
 
 class CaptaincyVerdict(Schema):
-    """KEEP / CHANGE / SET the armband, given the league position."""
+    """KEEP / CHANGE / SET the armband."""
 
     recommendation: Literal["keep", "change", "set"]
     pick: CaptainCandidate
@@ -282,38 +275,14 @@ class LiveState(Schema):
     bench_slots: int = 0
     in_play_open: bool = True  # false on a single-slot matchday: no subs, no armband move
     max_manual_subs: int = 0
-    # UEFA's own: subs made in play this matchday, which (as does moving the
-    # armband) switch its automatic subs off; its result once it has scored it
+    # subs you made in play, which (as does moving the armband) switch UEFA's automatic subs off
     in_play_subs: int = 0
     auto_subs_off: bool = False
-    official: float | None = None
     fixtures: list[LiveFixture] = []
     squad: list[LiveSquadRow] = []
     auto_subs: list[LiveSub] = []
     manual_subs: list[LiveSub] = []
     captain: LiveCaptain | None = None
-
-
-class LiveRivalRow(Schema):
-    entry_id: str
-    manager_name: str = ""
-    team_name: str = ""
-    rank: int = 0
-    total_points: float = 0.0
-    mine: bool = False
-    secured: float = 0.0
-    projected: float = 0.0
-    played: int = 0
-    live_gap_vs_me: float | None = None
-    official: bool = False  # UEFA's own points for the settled matchday
-
-
-class LiveRivals(Schema):
-    ready: bool = True
-    matchday: int
-    state: Literal["live", "finished"] = "live"
-    my_entry_id: str | None = None
-    rows: list[LiveRivalRow] = []
 
 
 class LiveSnapshotPoint(Schema):
@@ -332,8 +301,6 @@ class OverviewCards(Schema):
     captain_pick_name: str | None
     captain_pick_xpts: float | None
     squad_value: float
-    rank: int | None
-    league_size: int
 
 
 class UclOverview(Schema):
@@ -343,8 +310,6 @@ class UclOverview(Schema):
     cards: OverviewCards | None
     live: LiveState | None
     live_history: list[LiveSnapshotPoint]
-    live_rivals: LiveRivals | None
-    strategy: LeagueStrategy | None
     captaincy: CaptaincyVerdict | None
     checklist: list[CheckItem]
     squad: list[SquadTableRow]
@@ -513,118 +478,6 @@ class OptimizerOutput(Schema):
     keep_from_current: int | None = None
 
 
-class UclOptimizerResponse(Schema):
-    available: bool
-    output: OptimizerOutput | None = None
-
-
-# ---- rivals + league -------------------------------------------------------------------------
-
-
-class RivalPlayer(Schema):
-    player_id: int
-    name: str
-    position: str
-    team: str
-    xpts: float
-    mine: bool
-
-
-class RivalRow(Schema):
-    entry_id: str
-    manager_name: str
-    team_name: str
-    rank: int
-    total_points: int
-    projected_points: float
-    gap_vs_me: float  # rival projected − mine (positive: they out-project me)
-    overlap: int  # shared players out of 15
-    their_differentials: list[RivalPlayer]
-    my_edges: list[RivalPlayer]
-
-
-class OwnedPlayer(Schema):
-    player_id: int
-    name: str
-    xpts: float
-    owned_by_rivals: int
-
-
-class UclEffectiveOwnership(Schema):
-    player_id: int
-    name: str
-    team: str
-    xpts: float
-    owned_pct: int
-    mine: bool
-
-
-class CaptainCount(Schema):
-    player_id: int
-    name: str
-    count: int
-    mine: bool
-
-
-class RivalReport(Schema):
-    ready: bool
-    my_projected_points: float
-    my_rank: int | None
-    rivals: list[RivalRow]
-    template_risk: list[OwnedPlayer]
-    common_threats: list[OwnedPlayer]
-    effective_ownership: list[UclEffectiveOwnership]
-    captain_picks: list[CaptainCount]
-    strategy: LeagueStrategy | None
-    rival_count: int
-    squads_as_of: str | None
-    squads_matchday: int | None
-    stale: bool
-
-
-class UclRivalsResponse(Schema):
-    matchday: int
-    report: RivalReport
-    live: LiveRivals | None
-
-
-class UclStandingRow(Schema):
-    entry_id: str
-    manager_name: str
-    team_name: str
-    rank: int
-    prev_rank: int
-    points: int
-    total_points: int
-    mine: bool
-
-
-class EntryAggregate(Schema):
-    entry_id: str
-    name: str
-    team: str
-    matchdays: int
-    total: int
-    avg: float
-    best: int
-    worst: int
-    stdev: float
-    form3: int
-    last_rank: int
-    mine: bool
-
-
-class FinishOdds(Schema):
-    entry_id: str
-    name: str
-    now: int
-    proj_points: int
-    mean_rank: float
-    first_pct: float
-    top_half_pct: float
-    mine: bool
-
-
 class CalStat(Schema):
     n: int = 0
     mae: float | None = None
@@ -646,12 +499,7 @@ class Calibration(Schema):
     verdict: str = ""
 
 
-class LeagueResponse(Schema):
-    matchday: int
-    league_id: str | None
-    standings: list[UclStandingRow]
-    leader_points: int
-    power_ranking: list[EntryAggregate]
-    mds_left: int
-    finish: list[FinishOdds]
-    calibration: Calibration | None
+class UclOptimizerResponse(Schema):
+    available: bool
+    output: OptimizerOutput | None = None
+    calibration: Calibration | None = None  # how the projections did so far

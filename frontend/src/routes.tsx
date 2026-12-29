@@ -20,8 +20,6 @@ const ucl: RouteObject = {
     { path: "teams", lazy: lazy(() => import("@/features/ucl/TeamsPage")) },
     { path: "fixtures", lazy: lazy(() => import("@/features/ucl/FixturesPage")) },
     { path: "optimizer", lazy: lazy(() => import("@/features/ucl/OptimizerPage")) },
-    { path: "rivals", lazy: lazy(() => import("@/features/ucl/RivalsPage")) },
-    { path: "league", lazy: lazy(() => import("@/features/ucl/LeaguePage")) },
   ]),
 };
 

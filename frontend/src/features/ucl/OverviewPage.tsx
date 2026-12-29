@@ -1,10 +1,10 @@
+import { Link } from "react-router";
 import { $api, type Api } from "@/api/client";
 import { FDR_TEXT } from "@/shared/fdr";
 import { dateTime, fmt, lastName, money, timeUntil } from "@/shared/format";
 import { Checklist, EmptyState, Legend, PosBadge, QueryView, Section, StatCard, StatusDot } from "@/shared/ui";
 import { CaptaincyCard } from "./CaptaincyCard";
 import { LiveMatchday } from "./LiveMatchday";
-import { StrategyBanner } from "./StrategyBanner";
 
 export default function OverviewPage() {
   const q = $api.useQuery("get", "/api/ucl/overview", {}, {
@@ -19,7 +19,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
     return (
       <EmptyState
         title={`No squad loaded for matchday ${o.matchday}`}
-        hint="Connect your UEFA account in Settings; the next scheduled sync pulls your squad."
+        hint={<>Enter it on the <Link to="/ucl/optimizer" className="text-[var(--accent)]">Optimizer</Link> page.</>}
       />
     );
   }
@@ -32,7 +32,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
   const final = inPlay?.state === "finished";
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
         <StatCard label="Matchday" value={o.matchday} />
         <StatCard
           label={inPlay ? "Live" : "Deadline"}
@@ -46,13 +46,11 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
         />
         <StatCard label="Captain pick" value={lastName(c.captainPickName)} sub={`${fmt(c.captainPickXpts)} xPts`} />
         <StatCard label="Squad value" value={money(c.squadValue)} />
-        <StatCard label="League rank" value={c.rank ?? "–"} sub={c.leagueSize ? `of ${c.leagueSize}` : undefined} />
       </div>
 
-      {live && <LiveMatchday live={live} history={o.liveHistory} rivals={o.liveRivals} />}
+      {live && <LiveMatchday live={live} history={o.liveHistory} />}
       {!inPlay && (
         <>
-          {o.strategy && <StrategyBanner s={o.strategy} />}
           {o.captaincy && <CaptaincyCard v={o.captaincy} />}
           <Section title="Pre-deadline checklist">
             <Checklist items={o.checklist} />

@@ -2,8 +2,7 @@ import type { Api } from "@/api/client";
 import { fmt, lastName } from "@/shared/format";
 import { Pill, Section } from "@/shared/ui";
 
-/** The armband as a KEEP / CHANGE / SET call — the pick suits the league
- * position (floor when protecting a lead, ceiling when chasing). */
+/** The armband as a KEEP / CHANGE / SET call. */
 export function CaptaincyCard({ v }: { v: Api["CaptaincyVerdict"] }) {
   const { recommendation: rec, pick, current, why, differential } = v;
   return (

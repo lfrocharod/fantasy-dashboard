@@ -736,23 +736,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ucl/league": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** League */
-        get: operations["ucl_league"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/ucl/optimizer": {
         parameters: {
             query?: never;
@@ -804,17 +787,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ucl/rivals": {
+    "/api/ucl/team": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Rivals */
-        get: operations["ucl_rivals"];
+        /** My Team */
+        get: operations["ucl_my_team"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Numbers */
+        post: operations["ucl_correct_numbers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Lineup */
+        post: operations["ucl_confirm_lineup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market
+         * @description Everyone in the game, to choose from.
+         */
+        get: operations["ucl_market"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/squad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter Squad */
+        post: operations["ucl_enter_squad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Transfer */
+        post: operations["ucl_confirm_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Change */
+        post: operations["ucl_undo_change"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1040,17 +1128,6 @@ export interface components {
              */
             team: string;
         };
-        /** CaptainCount */
-        CaptainCount: {
-            /** Count */
-            count: number;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /** Playerid */
-            playerId: number;
-        };
         /** CaptainSwitch */
         CaptainSwitch: {
             /** Fromname */
@@ -1068,7 +1145,7 @@ export interface components {
         };
         /**
          * CaptaincyVerdict
-         * @description KEEP / CHANGE / SET the armband, given the league position.
+         * @description KEEP / CHANGE / SET the armband.
          */
         CaptaincyVerdict: {
             current: components["schemas"]["CaptainCandidate"] | null;
@@ -1301,52 +1378,6 @@ export interface components {
             teams?: number | null;
             /** Year */
             year?: number | null;
-        };
-        /** EntryAggregate */
-        EntryAggregate: {
-            /** Avg */
-            avg: number;
-            /** Best */
-            best: number;
-            /** Entryid */
-            entryId: string;
-            /** Form3 */
-            form3: number;
-            /** Lastrank */
-            lastRank: number;
-            /** Matchdays */
-            matchdays: number;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /** Stdev */
-            stdev: number;
-            /** Team */
-            team: string;
-            /** Total */
-            total: number;
-            /** Worst */
-            worst: number;
-        };
-        /** FinishOdds */
-        FinishOdds: {
-            /** Entryid */
-            entryId: string;
-            /** Firstpct */
-            firstPct: number;
-            /** Meanrank */
-            meanRank: number;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /** Now */
-            now: number;
-            /** Projpoints */
-            projPoints: number;
-            /** Tophalfpct */
-            topHalfPct: number;
         };
         /** FixtureDifficulty */
         FixtureDifficulty: {
@@ -1938,41 +1969,6 @@ export interface components {
              */
             xiXpts: number;
         };
-        /** LeagueResponse */
-        LeagueResponse: {
-            calibration: components["schemas"]["Calibration"] | null;
-            /** Finish */
-            finish: components["schemas"]["FinishOdds"][];
-            /** Leaderpoints */
-            leaderPoints: number;
-            /** Leagueid */
-            leagueId: string | null;
-            /** Matchday */
-            matchday: number;
-            /** Mdsleft */
-            mdsLeft: number;
-            /** Powerranking */
-            powerRanking: components["schemas"]["EntryAggregate"][];
-            /** Standings */
-            standings: components["schemas"]["UclStandingRow"][];
-        };
-        /** LeagueStrategy */
-        LeagueStrategy: {
-            /**
-             * Captain
-             * @enum {string}
-             */
-            captain: "safe" | "match" | "differential" | "best";
-            /** Mdsleft */
-            mdsLeft: number;
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "protect" | "hold" | "chase" | "free";
-            /** Text */
-            text: string;
-        };
         /**
          * LineupCover
          * @description Why someone who may not play starts: the man who'd come on for him.
@@ -2060,81 +2056,6 @@ export interface components {
             role: "start" | "bench" | "auto-in" | "auto-out";
             /** Starter */
             starter: boolean;
-        };
-        /** LiveRivalRow */
-        LiveRivalRow: {
-            /** Entryid */
-            entryId: string;
-            /** Livegapvsme */
-            liveGapVsMe: number | null;
-            /**
-             * Managername
-             * @default
-             */
-            managerName: string;
-            /**
-             * Mine
-             * @default false
-             */
-            mine: boolean;
-            /**
-             * Official
-             * @default false
-             */
-            official: boolean;
-            /**
-             * Played
-             * @default 0
-             */
-            played: number;
-            /**
-             * Projected
-             * @default 0
-             */
-            projected: number;
-            /**
-             * Rank
-             * @default 0
-             */
-            rank: number;
-            /**
-             * Secured
-             * @default 0
-             */
-            secured: number;
-            /**
-             * Teamname
-             * @default
-             */
-            teamName: string;
-            /**
-             * Totalpoints
-             * @default 0
-             */
-            totalPoints: number;
-        };
-        /** LiveRivals */
-        LiveRivals: {
-            /** Matchday */
-            matchday: number;
-            /** Myentryid */
-            myEntryId: string | null;
-            /**
-             * Ready
-             * @default true
-             */
-            ready: boolean;
-            /**
-             * Rows
-             * @default []
-             */
-            rows: components["schemas"]["LiveRivalRow"][];
-            /**
-             * State
-             * @default live
-             * @enum {string}
-             */
-            state: "live" | "finished";
         };
         /** LiveScore */
         LiveScore: {
@@ -2281,8 +2202,6 @@ export interface components {
              * @default 0
              */
             maxManualSubs: number;
-            /** Official */
-            official: number | null;
             /**
              * Played
              * @default 0
@@ -3510,25 +3429,10 @@ export interface components {
             captainPickName: string | null;
             /** Captainpickxpts */
             captainPickXpts: number | null;
-            /** Leaguesize */
-            leagueSize: number;
             /** Projtotal */
             projTotal: number;
-            /** Rank */
-            rank: number | null;
             /** Squadvalue */
             squadValue: number;
-        };
-        /** OwnedPlayer */
-        OwnedPlayer: {
-            /** Name */
-            name: string;
-            /** Ownedbyrivals */
-            ownedByRivals: number;
-            /** Playerid */
-            playerId: number;
-            /** Xpts */
-            xpts: number;
         };
         /** Pace */
         Pace: {
@@ -3734,21 +3638,6 @@ export interface components {
             /** Weeks */
             weeks: components["schemas"]["WeekOpp"][];
         };
-        /** RivalPlayer */
-        RivalPlayer: {
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /** Playerid */
-            playerId: number;
-            /** Position */
-            position: string;
-            /** Team */
-            team: string;
-            /** Xpts */
-            xpts: number;
-        };
         /** RivalProjection */
         RivalProjection: {
             /** Diffs */
@@ -3759,57 +3648,6 @@ export interface components {
             name: string;
             /** Proj */
             proj: number;
-        };
-        /** RivalReport */
-        RivalReport: {
-            /** Captainpicks */
-            captainPicks: components["schemas"]["CaptainCount"][];
-            /** Commonthreats */
-            commonThreats: components["schemas"]["OwnedPlayer"][];
-            /** Effectiveownership */
-            effectiveOwnership: components["schemas"]["UclEffectiveOwnership"][];
-            /** Myprojectedpoints */
-            myProjectedPoints: number;
-            /** Myrank */
-            myRank: number | null;
-            /** Ready */
-            ready: boolean;
-            /** Rivalcount */
-            rivalCount: number;
-            /** Rivals */
-            rivals: components["schemas"]["RivalRow"][];
-            /** Squadsasof */
-            squadsAsOf: string | null;
-            /** Squadsmatchday */
-            squadsMatchday: number | null;
-            /** Stale */
-            stale: boolean;
-            strategy: components["schemas"]["LeagueStrategy"] | null;
-            /** Templaterisk */
-            templateRisk: components["schemas"]["OwnedPlayer"][];
-        };
-        /** RivalRow */
-        RivalRow: {
-            /** Entryid */
-            entryId: string;
-            /** Gapvsme */
-            gapVsMe: number;
-            /** Managername */
-            managerName: string;
-            /** Myedges */
-            myEdges: components["schemas"]["RivalPlayer"][];
-            /** Overlap */
-            overlap: number;
-            /** Projectedpoints */
-            projectedPoints: number;
-            /** Rank */
-            rank: number;
-            /** Teamname */
-            teamName: string;
-            /** Theirdifferentials */
-            theirDifferentials: components["schemas"]["RivalPlayer"][];
-            /** Totalpoints */
-            totalPoints: number;
         };
         /** RosterRow */
         RosterRow: {
@@ -4259,20 +4097,21 @@ export interface components {
             netGain: number;
             out: components["schemas"]["OptPlayer"];
         };
-        /** UclEffectiveOwnership */
-        UclEffectiveOwnership: {
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /** Ownedpct */
-            ownedPct: number;
-            /** Playerid */
-            playerId: number;
-            /** Team */
-            team: string;
-            /** Xpts */
-            xpts: number;
+        /** UclCorrection */
+        UclCorrection: {
+            /** Bank */
+            bank?: number | null;
+            /** Chips */
+            chips?: {
+                [key: string]: number | null;
+            } | null;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+            /** Freetransfers */
+            freeTransfers?: number | null;
         };
         /** UclFixturesResponse */
         UclFixturesResponse: {
@@ -4293,15 +4132,25 @@ export interface components {
             ingestAt: string | null;
             /** Ingestok */
             ingestOk: boolean | null;
-            /** Leaguesize */
-            leagueSize: number;
             live: components["schemas"]["UclLive"] | null;
             /** Matchday */
             matchday: number;
             /** Projected */
             projected: number;
-            /** Rank */
-            rank: number | null;
+        };
+        /** UclLineup */
+        UclLineup: {
+            /** Bench */
+            bench: number[];
+            /** Captain */
+            captain: number;
+            /**
+             * Inplay
+             * @default false
+             */
+            inPlay?: boolean;
+            /** Starters */
+            starters: number[];
         };
         /** UclLive */
         UclLive: {
@@ -4322,10 +4171,36 @@ export interface components {
             /** State */
             state: string;
         };
+        /** UclMarketPlayer */
+        UclMarketPlayer: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "GK" | "DEF" | "MID" | "FWD";
+            /** Price */
+            price: number;
+            /** Team */
+            team: string;
+        };
+        /** UclNewSquad */
+        UclNewSquad: {
+            /** Bank */
+            bank?: number | null;
+            /** Captain */
+            captain: number;
+            /** Players */
+            players: number[];
+        };
         /** UclOptimizerResponse */
         UclOptimizerResponse: {
             /** Available */
             available: boolean;
+            calibration: components["schemas"]["Calibration"] | null;
             output: components["schemas"]["OptimizerOutput"] | null;
         };
         /** UclOverview */
@@ -4345,12 +4220,10 @@ export interface components {
             live: components["schemas"]["LiveState"] | null;
             /** Livehistory */
             liveHistory: components["schemas"]["LiveSnapshotPoint"][];
-            liveRivals: components["schemas"]["LiveRivals"] | null;
             /** Matchday */
             matchday: number;
             /** Squad */
             squad: components["schemas"]["SquadTableRow"][];
-            strategy: components["schemas"]["LeagueStrategy"] | null;
         };
         /** UclPlayersResponse */
         UclPlayersResponse: {
@@ -4361,69 +4234,144 @@ export interface components {
             /** Players */
             players: components["schemas"]["PlayerRow"][];
         };
-        /** UclRivalsResponse */
-        UclRivalsResponse: {
-            live: components["schemas"]["LiveRivals"] | null;
-            /** Matchday */
-            matchday: number;
-            report: components["schemas"]["RivalReport"];
-        };
         /** UclSettings */
         UclSettings: {
-            /** Authstate */
-            authState: string;
             /** Deadlineiso */
             deadlineIso: string;
-            /** Entryid */
-            entryId: string;
-            /** Hastoken */
-            hasToken: boolean;
-            /** Leaguecode */
-            leagueCode: string;
-            /** Leagueid */
-            leagueId: string;
             /** Matchdayoverride */
             matchdayOverride: string;
             /** Modelparams */
             modelParams: string;
-            /** Tokensavedat */
-            tokenSavedAt: string | null;
         };
         /** UclSettingsUpdate */
         UclSettingsUpdate: {
-            /** Entryid */
-            entryId?: string | null;
-            /** Freetransfers */
-            freeTransfers?: number | null;
-            /** Leaguecode */
-            leagueCode?: string | null;
-            /** Leagueid */
-            leagueId?: string | null;
             /** Matchdayoverride */
             matchdayOverride?: number | null;
             /** Modelparams */
             modelParams?: string | null;
-            /** Uefatoken */
-            uefaToken?: string | null;
         };
-        /** UclStandingRow */
-        UclStandingRow: {
-            /** Entryid */
-            entryId: string;
-            /** Managername */
-            managerName: string;
-            /** Mine */
-            mine: boolean;
-            /** Points */
-            points: number;
-            /** Prevrank */
-            prevRank: number;
-            /** Rank */
-            rank: number;
+        /** UclSquadRow */
+        UclSquadRow: {
+            /** Benchorder */
+            benchOrder: number;
+            /** Components */
+            components: {
+                [key: string]: unknown;
+            } | null;
+            /** Confirmed */
+            confirmed: ("start" | "bench") | null;
+            /** Expminutes */
+            expMinutes: number | null;
+            /** Hotscore */
+            hotScore: number | null;
+            /** Iscaptain */
+            isCaptain: boolean;
+            /** Isstarter */
+            isStarter: boolean;
+            /** Isvice */
+            isVice: boolean;
+            /** Leveragerole */
+            leverageRole: string | null;
+            /** Name */
+            name: string;
+            /** Npxg90 */
+            npxg90: number | null;
+            /** Pstart */
+            pStart: number | null;
+            /** Playerid */
+            playerId: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price: number;
+            /** Pricemomentum */
+            priceMomentum: number;
+            /** Purchaseprice */
+            purchasePrice: number;
+            /** Recentassists */
+            recentAssists: number | null;
+            /** Recentgoalinvolvements */
+            recentGoalInvolvements: number | null;
+            /** Recentgoals */
+            recentGoals: number | null;
+            /** Recentmatches */
+            recentMatches: number | null;
+            /** Recentminutes */
+            recentMinutes: number | null;
+            /** Recentstarts */
+            recentStarts: number | null;
+            /** Role */
+            role: string | null;
+            /** Rolenote */
+            roleNote: string | null;
+            /** Selectedpct */
+            selectedPct: number;
+            /** Setpiece */
+            setPiece: string;
+            /** Shots90 */
+            shots90: number | null;
+            /**
+             * Startdisagreement
+             * @default 0
+             */
+            startDisagreement: number;
+            /** Startpct */
+            startPct: number | null;
+            /** Startprob */
+            startProb: number | null;
+            /** Statuscode */
+            statusCode: number;
+            /** Statusdetail */
+            statusDetail: string;
+            /** Teamid */
+            teamId: number;
             /** Teamname */
             teamName: string;
-            /** Totalpoints */
-            totalPoints: number;
+            /** Teamok */
+            teamOk: boolean | null;
+            /** Uefaform */
+            uefaForm: number;
+            /** Value */
+            value: number | null;
+            /** Xa90 */
+            xa90: number | null;
+            /** Xgmatches */
+            xgMatches: number | null;
+            /** Xgminutes */
+            xgMinutes: number | null;
+            /** Xgi90 */
+            xgi90: number | null;
+            /** Xpts */
+            xpts: number | null;
+            /** Xptscaptain */
+            xptsCaptain: number | null;
+            /** Xptshigh */
+            xptsHigh: number | null;
+            /** Xptslow */
+            xptsLow: number | null;
+        };
+        /** UclTeam */
+        UclTeam: {
+            /** Bank */
+            bank: number;
+            /** Chips */
+            chips: {
+                [key: string]: number;
+            };
+            /** Confirmed */
+            confirmed: boolean;
+            /** Freetransfers */
+            freeTransfers: number | null;
+            /** Matchday */
+            matchday: number;
+            /** Playing */
+            playing: number | null;
+            /** Playingsquad */
+            playingSquad: components["schemas"]["UclSquadRow"][];
+            /** Squad */
+            squad: components["schemas"]["UclSquadRow"][];
+            /** Undo */
+            undo: string | null;
         };
         /** UclTeamsResponse */
         UclTeamsResponse: {
@@ -4431,6 +4379,24 @@ export interface components {
             matchday: number;
             /** Teams */
             teams: components["schemas"]["TeamDossier"][];
+        };
+        /** UclTransfer */
+        UclTransfer: {
+            /** Bank */
+            bank?: number | null;
+            /** Captain */
+            captain?: number | null;
+            /** Chip */
+            chip?: ("limitless" | "wildcard") | null;
+            /** In */
+            in: number[];
+            /**
+             * Late
+             * @default false
+             */
+            late?: boolean;
+            /** Out */
+            out: number[];
         };
         /** ValidationError */
         ValidationError: {
@@ -5872,7 +5838,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                league: "fpl" | "nfl" | "nba";
+                league: "ucl" | "fpl" | "nfl" | "nba";
             };
             cookie?: {
                 fd_session?: string | null;
@@ -5918,37 +5884,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UclFixturesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ucl_league: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: {
-                fd_session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeagueResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6060,7 +5995,7 @@ export interface operations {
             };
         };
     };
-    ucl_rivals: {
+    ucl_my_team: {
         parameters: {
             query?: never;
             header?: never;
@@ -6077,7 +6012,209 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UclRivalsResponse"];
+                    "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_correct_numbers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UclCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_confirm_lineup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UclLineup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_market: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclMarketPlayer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_enter_squad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UclNewSquad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_confirm_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UclTransfer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_undo_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
                 };
             };
             /** @description Validation Error */

@@ -1,5 +1,5 @@
 """Unit tests for decision logic that used to live inline in the page
-components: the league-phase strategy, the captaincy verdict, FPL auto-subs."""
+components: the captaincy verdict, FPL auto-subs."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from fantasy.api.schemas.ucl import (
     CaptainAnalysis,
     CaptainCandidate,
-    LeagueStrategy,
     OptPlayer,
     UclSquadRow,
 )
@@ -19,28 +18,8 @@ from fantasy.leagues.ucl.views import (
     captain_call,
     captaincy_verdict,
     give_armband,
-    league_phase_strategy,
     pre_deadline_checklist,
 )
-
-
-def _st(entry: str, rank: int, total: int, name: str = "") -> SimpleNamespace:
-    return SimpleNamespace(entry_id=entry, rank=rank, total_points=total, manager_name=name)
-
-
-def test_strategy_modes() -> None:
-    # MD7 of 8: 2 matchdays left -> ~28 points of realistic swing
-    lead = [_st("me", 1, 300), _st("b", 2, 250)]
-    assert league_phase_strategy(lead, "me", 7).mode == "protect"
-    narrow = [_st("me", 1, 300), _st("b", 2, 290)]
-    s = league_phase_strategy(narrow, "me", 7)
-    assert s.mode == "hold" and s.captain == "match"
-    chase = [_st("a", 1, 310, "Alex"), _st("me", 2, 300)]
-    s = league_phase_strategy(chase, "me", 7)
-    assert s.mode == "chase" and s.captain == "differential" and "Alex" in s.text
-    gone = [_st("a", 1, 400), _st("me", 2, 300)]
-    assert league_phase_strategy(gone, "me", 7).mode == "free"
-    assert league_phase_strategy(gone, "nobody", 7) is None
 
 
 def _cand(pid: int, ev: float, floor: float = 0, ceiling: float = 0) -> CaptainCandidate:
@@ -54,34 +33,27 @@ def test_captaincy_keep_change_set() -> None:
         differential_pick=_cand(3, 10.0, 2, 24),
     )
     squad = {1, 2, 3}
-    best = LeagueStrategy(mode="free", text="", mds_left=3, captain="best")
-    assert captaincy_verdict(caps, squad, 1, best).recommendation == "keep"
-    v = captaincy_verdict(caps, squad, 3, best)
+    assert captaincy_verdict(caps, squad, 1).recommendation == "keep"
+    v = captaincy_verdict(caps, squad, 3)
     assert v.recommendation == "change" and v.pick.player_id == 1  # +2.0 EV > 0.6 bar
-    assert captaincy_verdict(caps, squad, None, best).recommendation == "set"
-    safe = LeagueStrategy(mode="protect", text="", mds_left=3, captain="safe")
-    assert captaincy_verdict(caps, squad, 1, safe).pick.player_id == 2
-    chase = LeagueStrategy(mode="chase", text="", mds_left=3, captain="differential")
-    assert captaincy_verdict(caps, squad, 1, chase).pick.player_id == 3
+    assert captaincy_verdict(caps, squad, None).recommendation == "set"
     # a captain the model didn't shortlist is still judged, not reported as "unset"
     outsider = _cand(9, 4.0)
-    v = captaincy_verdict(caps, squad | {9}, 9, best, current_captain=outsider)
+    v = captaincy_verdict(caps, squad | {9}, 9, current_captain=outsider)
     assert v.recommendation == "change" and v.current.player_id == 9
 
 
 def test_keep_means_the_captain_you_have() -> None:
-    # 2 is the safer pick and 0.4 ahead of 1, who wears the armband: not worth a change
+    # 2 is 0.4 ahead of 1, who wears the armband: not worth a change
     caps = CaptainAnalysis(candidates=[_cand(1, 12.0, 4, 26), _cand(2, 12.4, 6, 20)],
                            safe_pick=_cand(2, 12.4, 6, 20))
-    best = LeagueStrategy(mode="hold", text="", mds_left=2, captain="match")
-    keep = captaincy_verdict(caps, {1, 2}, 1, best)
+    keep = captaincy_verdict(caps, {1, 2}, 1)
     assert keep.recommendation == "keep" and keep.pick.player_id == 1
     assert "P2" in keep.why
     squad = [_ucl(1, "MID", 6.0, captain=True), _ucl(2, "FWD", 6.2)]
     assert pre_deadline_checklist(squad, None, keep)[0].ok
-    # with nothing between them on points, someone protecting a lead goes by the floor
-    safe = LeagueStrategy(mode="protect", text="", mds_left=2, captain="safe")
-    change = captaincy_verdict(caps, {1, 2}, 1, safe)
+    caps.candidates[1].ev = 12.6
+    change = captaincy_verdict(caps, {1, 2}, 1)
     assert change.recommendation == "change" and change.pick.player_id == 2
     check = pre_deadline_checklist(squad, None, change)[0]
     assert not check.ok and check.text == "Captain is P1 — model prefers P2"
@@ -107,7 +79,7 @@ def test_the_captain_isnt_on_the_list_to_bench() -> None:
     opt = SimpleNamespace(captains=caps, transfers=[],
                           matchday_timing=SimpleNamespace(days=2, live_options=["P1", "P2"]))
     squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 4.5)]
-    texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt, None))]  # type: ignore[arg-type]
+    texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt))]  # type: ignore[arg-type]
     assert "Bench your day-2 players as live options: P2" in texts
 
 

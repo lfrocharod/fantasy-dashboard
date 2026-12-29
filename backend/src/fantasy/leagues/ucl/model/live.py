@@ -26,9 +26,7 @@ Pure function of plain dataclasses; unit-tested in tests/test_live.py.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import UTC, datetime
 
 from fantasy import MODEL_VERSION
 from fantasy.leagues.ucl.types import Fixture, Player, Projection, SquadPick, Team, TeamSheet
@@ -42,10 +40,6 @@ MANUAL_SUB_MIN_GAIN = 1.5
 # Don't suggest moving the armband for a marginal xPts edge.
 CAPTAIN_SWITCH_MIN_GAIN = 1.0
 MAX_MANUAL_SUBS = 4
-# UEFA scores a matchday hours after its final whistle (Player of the Match
-# bonuses, its own total): its numbers count as the result after this long.
-SETTLE_AFTER = timedelta(hours=8)
-
 _LIVE = ("live", "finished")
 _PENDING = ("upcoming", "none")
 
@@ -74,15 +68,6 @@ def _formation_ok(counts: dict[str, int]) -> bool:
     if sum(counts.values()) != 11:
         return False
     return all(_XI_MIN[p] <= counts.get(p, 0) <= _XI_MAX[p] for p in _XI_MIN)
-
-
-def matchday_settled(md_fixtures: list[Fixture], now: datetime | None = None) -> bool:
-    """Every game over, and long enough ago that UEFA has scored the matchday."""
-    if not md_fixtures or any(f.status != "finished" for f in md_fixtures):
-        return False
-    kos = [f.kickoff if f.kickoff.tzinfo else f.kickoff.replace(tzinfo=UTC)
-           for f in md_fixtures if f.kickoff]
-    return bool(kos) and (now or datetime.now(UTC)) - max(kos) >= SETTLE_AFTER
 
 
 def _secured(r: dict) -> float:
@@ -129,9 +114,8 @@ def build_live_state(
     have no squad / fixtures for it). `projections` are the frozen pre-match
     ones; `confirmed` the published team sheets ({player: "start"|"bench"}) and
     `reprojected` this run's projections, which know them: a player still to
-    play whose team sheet is out is valued with those. `sheet` is UEFA's own
-    summary of the matchday: changes made in play (after which it makes no
-    automatic subs) and, once it has scored the matchday, the result."""
+    play whose team sheet is out is valued with those. `sheet`: what you
+    changed in play, after which UEFA makes no automatic subs."""
     pmap = {p.uefa_player_id: p for p in players}
     proj = {pr.player_id: pr for pr in projections}
     confirmed = confirmed or {}
@@ -141,8 +125,6 @@ def build_live_state(
         return None
     if not any(f.status in _LIVE for f in md_fx):
         return None  # nothing has kicked off yet
-    # UEFA's result stands in for ours once it has had time to settle
-    final = bool(sheet and sheet.points is not None and matchday_settled(md_fx))
     changed = bool(sheet and sheet.changed)
 
     days = sorted({f.kickoff.date() for f in md_fx if f.kickoff})
@@ -176,10 +158,7 @@ def build_live_state(
             pr = fresh[pk.player_id]
         xpts = round(pr.xpts, 1) if pr else 0.0
         actual = p.live_points if state in _LIVE else None
-        if final and pk.points is not None:
-            # UEFA's points (the captain's already doubled; the page doubles it)
-            actual = pk.points / 2 if pk.is_captain else pk.points
-        played = bool(p.live_played) or bool(pk.is_played)
+        played = bool(p.live_played)
         # Definitely didn't play: their game is over and they never featured.
         dnp = state == "finished" and not played and not actual
         return {
@@ -328,8 +307,6 @@ def build_live_state(
     if cap_eff and cap_eff["playerId"] in xi_ids:
         secured_pts += _secured(cap_eff)
         proj_pts += _projected(cap_eff)
-    if final and sheet and sheet.points is not None:
-        secured_pts = proj_pts = float(sheet.points)  # UEFA's own result
     pre_match = sum(r["_pre"] for r in starters) + (cap["_pre"] if cap else 0.0)
 
     # ---- manual-sub levers still worth pulling ------------------------
@@ -404,11 +381,9 @@ def build_live_state(
         # matchday is a single kickoff slot (MD8, the final) — nothing can move.
         "inPlayOpen": in_play_open,
         "maxManualSubs": MAX_MANUAL_SUBS,
-        # UEFA's own: subs made in play (they switch its auto-subs off), and the
-        # result once it has scored the matchday
+        # subs you made in play, which switch UEFA's automatic ones off
         "inPlaySubs": sheet.in_play_subs if sheet else 0,
         "autoSubsOff": changed,
-        "official": float(sheet.points) if final and sheet and sheet.points is not None else None,
         "fixtures": [
             {"matchId": f.uefa_match_id,
              "home": teams[f.home_team_id].name if f.home_team_id in teams else "?",
@@ -431,144 +406,3 @@ def build_live_state(
             "recommendation": cap_rec,
         },
     }
-
-
-# ---------------------------------------------------------------------------
-# Live rival scoring — the same secured / projected-finish split for every
-# mini-league squad, so the overview can say "you're +6 live vs the leader".
-
-
-def _norm_squad(raw) -> tuple[list[int], int | None, set[int]]:
-    """A saved squad is [{id,c,s,b}, …]; older rows are a bare list[int]."""
-    if not isinstance(raw, list) or not raw:
-        return [], None, set()
-    if isinstance(raw[0], (int, float)):
-        return [int(x) for x in raw], None, set()
-    ids = [int(x["id"]) for x in raw if isinstance(x, dict) and "id" in x]
-    cap = next((int(x["id"]) for x in raw if isinstance(x, dict) and x.get("c")), None)
-    starters = {int(x["id"]) for x in raw if isinstance(x, dict) and x.get("s")}
-    return ids, cap, starters
-
-
-def one_squad_for_all(squads: Iterable[Any]) -> bool:
-    """Whether two or more rivals all carry the same fifteen: until December
-    2026 each one was stored with our own squad, so those rows say nothing
-    about them."""
-    teams = [frozenset(ids) for ids in (_norm_squad(raw)[0] for raw in squads) if ids]
-    return len(teams) > 1 and len(set(teams)) == 1
-
-
-def _squad_extras(raw) -> tuple[dict[int, int], dict[int, float], bool]:
-    """(bench order, UEFA's points per player where it has them, changed in
-    play) from a saved squad; empty for older rows that don't carry them."""
-    rows = [x for x in raw if isinstance(x, dict) and "id" in x] if isinstance(raw, list) else []
-    bench = {int(x["id"]): int(x.get("b") or 0) for x in rows if not x.get("s")}
-    points = {int(x["id"]): float(x["p"]) for x in rows if x.get("p") is not None}
-    return bench, points, any(x.get("m") for x in rows)
-
-
-def _has_points(sc: tuple[int, bool, bool] | None) -> bool:
-    return bool(sc and (sc[2] or sc[0] or sc[1]))
-
-
-def build_live_rivals(
-    standings: list,
-    my_entry_id: str | None,
-    players: list[Player],
-    teams: dict[int, Team],
-    projections: list[Projection],
-    scores: dict[int, tuple[int, bool, bool]],
-    matchday: int,
-    *,
-    my_live: dict | None = None,
-    settled: bool = False,
-) -> dict | None:
-    """`standings`: LeagueEntry rows (each with `.squad`). `scores`: player_id ->
-    (points, played, final). `my_live`: the full `build_live_state` result, so the
-    "mine" row uses the same numbers the overview shows. A rival is scored from
-    their XI and captain, with UEFA's automatic subs unless they changed their
-    team in play; once the matchday has `settled`, from UEFA's own points.
-    Returns {ready, matchday, rows, …}."""
-    proj = {pr.player_id: pr for pr in projections}
-    pmap = {p.uefa_player_id: p for p in players}
-    with_sq = [e for e in standings if _norm_squad(getattr(e, "squad", None))[0]]
-    if not with_sq or one_squad_for_all(e.squad for e in with_sq if e.entry_id != my_entry_id):
-        return None
-
-    def val(pid: int) -> float:
-        sc = scores.get(pid)
-        if _has_points(sc):
-            return float(sc[0])
-        pr = proj.get(pid)
-        return pr.xpts if pr else 0.0
-
-    def dnp(pid: int) -> bool:
-        sc = scores.get(pid)
-        return bool(sc and sc[2] and not sc[1] and not sc[0])  # over, never on
-
-    def auto_subbed(xi: list[int], bench: dict[int, int]) -> list[int]:
-        """UEFA's automatic subs: each starter who didn't feature makes way for
-        the first bench player, in bench order, who keeps the formation legal."""
-        xi = list(xi)
-        counts = _count([{"position": pmap[p].position} for p in xi])
-        used: set[int] = set()
-        for out in [p for p in xi if dnp(p)]:
-            for b in sorted((b for b in bench if b in pmap), key=lambda b: bench[b]):
-                if b in used or dnp(b):
-                    continue
-                trial = _swap_ok(pmap[out].position, pmap[b].position, counts)
-                if trial is None:
-                    continue
-                counts = trial
-                xi[xi.index(out)] = b
-                used.add(b)
-                break
-        return xi
-
-    def score_one(ids: list[int], cap_id: int | None, starter_ids: set[int], raw):
-        known = [p for p in ids if p in pmap]
-        bench, uefa_pts, changed = _squad_extras(raw)
-        if len(starter_ids) >= 11:
-            xi = [p for p in known if p in starter_ids]
-            if settled and all(p in uefa_pts for p in xi):
-                # UEFA's own points: the captain's already doubled
-                total = round(sum(uefa_pts[p] for p in xi), 1)
-                return total, total, sum(1 for p in xi if _has_points(scores.get(p))), True
-            if not changed:
-                xi = auto_subbed(xi, bench)
-        else:
-            xi = sorted(known, key=lambda p: -val(p))[:11]
-        secured = sum(scores.get(p, (0, 0, 0))[0] for p in xi)
-        projected = sum(val(p) for p in xi)
-        # no vice-captain: a known captain out of the XI doubles nobody; with
-        # none known (older rows) the best scorer stands in
-        capp = (cap_id if cap_id in xi else None) if cap_id is not None else (
-            max(xi, key=val) if xi else None)
-        if capp is not None:
-            secured += scores.get(capp, (0, 0, 0))[0] if _has_points(scores.get(capp)) else 0
-            projected += val(capp)
-        played = sum(1 for p in xi if _has_points(scores.get(p)))
-        return round(secured, 1), round(projected, 1), played, False
-
-    rows = []
-    for e in sorted(with_sq, key=lambda e: e.rank or 999):
-        ids, cap_id, starters = _norm_squad(e.squad)
-        sec, prj, played, official = score_one(ids, cap_id, starters, e.squad)
-        mine = e.entry_id == my_entry_id
-        if mine and my_live:
-            sec = my_live.get("securedPoints", sec)
-            prj = my_live.get("projectedFinish", prj)
-            played = my_live.get("played", played)
-            official = my_live.get("official") is not None
-        rows.append({
-            "entryId": e.entry_id, "managerName": e.manager_name,
-            "teamName": e.team_name, "rank": e.rank, "totalPoints": e.total_points,
-            "mine": mine, "secured": sec, "projected": prj, "played": played,
-            "official": official,
-        })
-    me = next((r for r in rows if r["mine"]), None)
-    if me:
-        for r in rows:
-            r["liveGapVsMe"] = round(r["projected"] - me["projected"], 1)
-    rows.sort(key=lambda r: -r["projected"])
-    return {"ready": True, "matchday": matchday, "myEntryId": my_entry_id, "rows": rows}

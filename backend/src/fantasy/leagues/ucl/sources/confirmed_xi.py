@@ -19,8 +19,9 @@ from typing import Any
 
 import httpx
 
+from fantasy.leagues.ucl.client import HEADERS
+
 MATCH_API = "https://match.uefa.com/v5/matches"
-_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0 Safari/537.36"
 # `lineupStatus` before a team sheet is out; anything else names the real XI
 _NOT_OUT = frozenset({"", "NOT_AVAILABLE"})
 
@@ -52,13 +53,16 @@ def fetch_confirmed_xi(
 ) -> dict[int, str]:
     """`fixtures`: the matchday's Fixture rows still to finish (their
     `uefa_match_id` is uefa.com's match id)."""
-    c = client or httpx.Client(headers={"User-Agent": _UA}, timeout=20, follow_redirects=True)
+    c = client or httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
     out: dict[int, str] = {}
     published = 0
     try:
         for f in fixtures:
             try:
                 r = c.get(f"{MATCH_API}/{f.uefa_match_id}/lineups")
+                if r.status_code in (401, 403, 429):
+                    log(f"  confirmed XI: refused ({r.status_code}), so the rest isn't asked for")
+                    break
                 r.raise_for_status()
                 got = parse_lineups(r.json())
             except (httpx.HTTPError, ValueError) as e:

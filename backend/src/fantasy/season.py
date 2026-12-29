@@ -312,7 +312,7 @@ _BY_SPORT = ("draft_players", "draft_picks", "matchups", "league_entries", "my_l
 _UCL_ONLY = ("my_squad", "projections", "player_scores", "live_snapshots", "league_standings", "fixtures",
              "player_form", "player_stats", "set_piece_roles", "player_id_overrides", "players", "teams")
 _SETTINGS = {
-    "ucl": ("ucl.bank", "ucl.free_transfers", "ucl.subs_allowed", "ucl.subs_carry",
+    "ucl": ("ucl.bank", "ucl.bank.before_limitless", "ucl.free_transfers", "ucl.subs_allowed", "ucl.subs_carry",
             "ucl.matchday_override", "ucl.last_alert_hash"),
     "fpl": ("draft.fpl.role_overrides",), "nfl": ("draft.nfl.my_slot",), "nba": (),
 }
@@ -366,12 +366,7 @@ def start(session: Session, sport: str, league_id: str = "", entry_id: str = "",
 
 
 def result(session: Session, sport: str) -> str | None:
-    """How it ended for you, in a sentence."""
-    if sport == "ucl":
-        row = session.scalars(
-            select(M.LeagueStanding).where(M.LeagueStanding.entry_id == (get_setting(session, "ucl.entry_id") or ""))
-            .order_by(M.LeagueStanding.matchday.desc()).limit(1)).first()
-        return f"You finished with {row.total_points} points, {ordinal(row.rank)} in your league." if row else None
+    """How it ended for you, in a sentence. UEFA shows its table only after a login."""
     entries: Iterable[M.LeagueEntry] = session.scalars(
         select(M.LeagueEntry).where(M.LeagueEntry.sport == sport)).all()
     me = next((e for e in entries if e.is_mine), None)

@@ -1,6 +1,6 @@
-# Vercel sync: FPL, NFL and NBA from the website's own host
+# Vercel sync: every league from the website's own host
 
-Vercel's scheduler can sync FPL, NFL and NBA every hour, 05:05–22:20 Mexico City
+Vercel's scheduler can sync every league every hour, 05:05–23:20 Mexico City
 (on the free plan a run starts within 15 minutes of its time). GitHub drops many
 scheduled runs, and its terms reserve Actions for developing and testing software,
 so this is meant to replace [the cloud sync](cloud-sync.md). **It does nothing
@@ -57,9 +57,29 @@ last 60 days are kept.
 
 ## Sync now
 
-Home has a button next to FPL, NFL and NBA that updates one league at once, from the
+Home has a button next to each league that updates it at once, from the
 website itself and only when you're signed in. It leaves a league alone that was
-updated in the last 2 minutes or is being updated. The Champions League has none yet.
+updated in the last 2 minutes or is being updated.
+
+## The Champions League
+
+It reads only what UEFA's fantasy site shows everyone: players and prices, fixtures,
+live points and team sheets. No login, and the app says its own name. If UEFA refuses
+one request, the sync stops asking until the next one.
+
+How often depends on the day:
+
+- a quiet day: once;
+- from 24 hours before a deadline until the matchday's last match has ended: hourly;
+- the last 90 minutes before a deadline, and while matches are on: every 15 minutes,
+  by `ucl-check` and `ucl-check-final`. They look at 20, 35 and 50 past the hour,
+  08:20 to 16:50 Mexico City time, Tuesday to Thursday and on Saturdays in May and
+  June for the final. With nothing on they end at once, without asking UEFA.
+
+Your squad is kept in the app, because UEFA shows it only to your own login. The
+Optimizer page asks you once whether it's right. After that, make a transfer in
+UEFA's app and confirm it there. The advice is worked out again at once. A transfer
+counts for the matchday whose deadline hasn't passed yet.
 
 ## NBA evenings
 
@@ -101,8 +121,8 @@ Measured on a laptop on one processor: 13 seconds of processor time a day and
 
 ## Switching it off
 
-At once: disable `fpl-nba` (the NFL is in it too), `nba-check`, `nba-check-weekend` and
-`fpl-model` on the same **Schedules** page. They stay disabled
+At once: disable `fpl-nba` (every league is in it), `ucl-check`, `ucl-check-final`,
+`nba-check`, `nba-check-weekend` and `fpl-model` on the same **Schedules** page. They stay disabled
 through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 
 ## Replacing the GitHub sync
@@ -114,10 +134,9 @@ through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 3. A week later, delete GitHub's `cloud-sync` environment, which deletes its
    secrets, and the database login (the end of `infra/database/sync-role.sql`).
 
-The home machine goes on filling in, the NFL included, when data is over 2 hours
-old. For that, its `FANTASY_LEAGUES` is `ucl`: a league listed there is synced at
-home every half hour, and this sync then always finds it young and leaves it
-alone.
+A home machine that still runs the timers should have an empty `FANTASY_LEAGUES`. A
+league listed there is synced at home every half hour, and this sync then always
+finds it young and leaves it alone.
 
 ## What it uses
 
@@ -128,13 +147,13 @@ of processor time and 160 MB for both leagues, in 14 seconds.
 
 | Every | Processor time a month | With twice the time a run, for Vercel | Memory (2 GB, 30 s a run) |
 |---|---|---|---|
-| hour (18 a day) | 0.5 h | 0.9 h | 9 GB-h |
+| hour (18 a day, 19 since) | 0.5 h | 0.9 h | 9 GB-h |
 | 2 hours (9) | 0.2 h | 0.5 h | 5 GB-h |
 | 3 hours (6) | 0.2 h | 0.3 h | 3 GB-h |
 
 The site itself is estimated at about half an hour a month. Check **Usage** after
 the first day. If a month would pass 2 hours, change the schedule in `vercel.json`
-to `5 5-22/2 * * *` and healthchecks.io's grace time to 3 hours, or stop it.
+to `5 5-23/2 * * *` and healthchecks.io's grace time to 3 hours, or stop it.
 
 ## Fair use
 
