@@ -54,7 +54,8 @@ def slot_list(slots: Mapping[str, int]) -> list[str]:
 
 
 def plays(p: NbaPlayer, day: int, games: Games) -> bool:
-    return day in games.get(p.pro_team_id, {})
+    """He has a game that `day`, and is on his fantasy team by then."""
+    return day >= p.since and day in games.get(p.pro_team_id, {})
 
 
 def availability(p: NbaPlayer, ahead: int = 0) -> float:
@@ -200,18 +201,21 @@ def _valuer(ahead: int) -> Callable[[NbaPlayer], float]:
 def plan_days(
     roster: Sequence[NbaPlayer], days: Sequence[int], games: Games, slots: Sequence[str],
     today: int | None = None, first_slots: Sequence[str] | None = None,
+    first_roster: Sequence[NbaPlayer] | None = None,
 ) -> WeekPlan:
     """The best lineup for each day. Players on IR can't start; an injury tag
     weighs less the further ahead the day is, and nobody is certain to play. `first_slots` are the slots still
-    open on the first day, when some are held by players whose game has begun."""
+    open on the first day, when some are held by players whose game has begun, and
+    `first_roster` the team that day, before moves that count from the next."""
     start = days[0] if today is None and days else (today or 0)
     out = []
     for d in days:
-        active = [p for p in roster if p.slot != "IR" and plays(p, d, games)]
+        team = first_roster if d == start and first_roster is not None else roster
+        active = [p for p in team if p.slot != "IR" and plays(p, d, games)]
         seats, benched = best_lineup(
             active, _valuer(d - start), first_slots if d == start and first_slots is not None else slots)
         playing = {p.ext_id for p in active}
-        out.append(DayPlan(d, seats, benched, [p for p in roster if p.ext_id not in playing]))
+        out.append(DayPlan(d, seats, benched, [p for p in team if p.ext_id not in playing]))
     return WeekPlan(out)
 
 

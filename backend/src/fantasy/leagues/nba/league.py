@@ -169,6 +169,16 @@ def pro_teams(pro_schedule: dict[str, Any]) -> tuple[dict[int, ProTeam], dict[in
     return teams, day_dates
 
 
+def today_day(day_dates: dict[int, date], now: datetime | None = None) -> int:
+    """The scoring period for today in US Eastern time (the next one with games
+    if today has none; day 1 before the season)."""
+    today = (now or datetime.now(UTC)).astimezone(ET).date()
+    later = [d for d, v in day_dates.items() if v >= today]
+    if later:
+        return min(later)
+    return max(day_dates) + 1 if day_dates else 1
+
+
 @dataclass(slots=True)
 class Calendar:
     """Scoring periods (days) and how matchup periods group them."""
@@ -307,16 +317,24 @@ def team_name(t: dict[str, Any]) -> str:
             or f"Team {t.get('id')}")
 
 
-def parse_teams(league: dict[str, Any]) -> list[FantasyTeam]:
-    out = []
+def parse_rosters(league: dict[str, Any]) -> dict[int, list[tuple[int, str]]]:
+    """Fantasy team → its players, each with his lineup slot."""
+    out: dict[int, list[tuple[int, str]]] = {}
     for t in league.get("teams", []) or []:
-        rec = (t.get("record", {}) or {}).get("overall", {}) or {}
-        tc = t.get("transactionCounter", {}) or {}
-        roster = []
+        roster = out.setdefault(int(t["id"]), [])
         for e in (t.get("roster", {}) or {}).get("entries", []) or []:
             pid = e.get("playerId") or (e.get("playerPoolEntry", {}) or {}).get("id")
             if pid:
                 roster.append((int(pid), SLOT.get(int(e.get("lineupSlotId", 12)), "BE")))
+    return out
+
+
+def parse_teams(league: dict[str, Any]) -> list[FantasyTeam]:
+    out = []
+    rosters = parse_rosters(league)
+    for t in league.get("teams", []) or []:
+        rec = (t.get("record", {}) or {}).get("overall", {}) or {}
+        tc = t.get("transactionCounter", {}) or {}
         out.append(FantasyTeam(
             id=int(t["id"]), name=team_name(t), abbrev=str(t.get("abbrev") or ""),
             wins=int(rec.get("wins") or 0), losses=int(rec.get("losses") or 0),
@@ -327,7 +345,7 @@ def parse_teams(league: dict[str, Any]) -> list[FantasyTeam]:
             waiver_rank=int(t["waiverRank"]) if t.get("waiverRank") else None,
             acquisitions={int(k): int(v) for k, v in
                           (tc.get("matchupAcquisitionTotals") or {}).items()},
-            roster=roster,
+            roster=rosters[int(t["id"])],
         ))
     return out
 

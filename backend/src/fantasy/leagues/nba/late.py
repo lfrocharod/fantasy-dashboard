@@ -18,7 +18,7 @@ from fantasy.core.store import get_document
 from fantasy.leagues.draft.sync import config_for
 from fantasy.leagues.nba import analysis as A
 from fantasy.leagues.nba import espn, views
-from fantasy.leagues.nba.league import ET, RESERVE, SLOT
+from fantasy.leagues.nba.league import ET, RESERVE, SLOT, today_day
 from fantasy.leagues.nba.players import OUT_STATUS
 
 
@@ -29,7 +29,7 @@ def to_play(session: Session, now: datetime | None = None) -> dict[str, bool] | 
     lg = views.load(session, at, mine_only=True)
     if lg.pinned or lg.season_over or lg.date(lg.today) != at.astimezone(ET).date():
         return None
-    roster = lg.my_roster
+    roster = lg.roster_today()
     locked = lg.locked(roster, at)
     return {p.ext_id: p.slot not in (*RESERVE, "") and p.injury in OUT_STATUS for p in roster
             if p.ext_id not in locked and A.plays(p, lg.today, lg.games)} or None
@@ -62,5 +62,5 @@ def check(session: Session, db: DB, env: Env, now: datetime | None = None) -> in
     from fantasy.leagues.nba.sync import cookies
 
     with espn.client(*cookies(db, env)) as c:
-        rosters = espn.fetch_rosters(c, int(doc["season"]), league_id)
+        rosters = espn.fetch_rosters(c, int(doc["season"]), league_id, today_day(views.day_dates(doc), now))
     return len(newly_out(rosters, int(doc["myTeamId"]), known))

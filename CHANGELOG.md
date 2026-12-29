@@ -71,6 +71,12 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- **NBA:** moves made in the evening show with the next sync. ESPN keeps a roster
+  for each day, and a move made after a player's game has begun counts from the
+  next one. The app read today's only, so players already taken were still
+  suggested and a new IR player didn't show. It now goes by tomorrow's roster,
+  and by today's for tonight's lineup. Once your last game of the day has begun,
+  the page shows the next day's lineup.
 - **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
   player's usual chance to start; over two seasons such regulars started about
   half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.

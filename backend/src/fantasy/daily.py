@@ -138,15 +138,16 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     if healthy := [p for p in roster if p.slot == "IR" and p.injury not in OUT_STATUS]:
         lines.append(Line(f"NBA: take {_names(healthy)} off IR, or ESPN blocks your other moves"))
     tonight = lg.date(today) == now.astimezone(views.ET).date()
-    locked = lg.locked(roster, now)
-    ruled_out = tuple(p.name for p in roster if tonight and p.slot not in ("BE", "IR", "") and p.ext_id not in locked
+    playing = lg.roster_today()
+    locked = lg.locked(playing, now)
+    ruled_out = tuple(p.name for p in playing if tonight and p.slot not in ("BE", "IR", "") and p.ext_id not in locked
                       and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
     if picks := [p for p in views._pickups(lg, views._moves(lg))[0] if p.day == today]:
         lines.append(Line(
             "NBA pickup today" + (f", with {', '.join(ruled_out)} out" if ruled_out else "") + ": " + ", then ".join(
                 f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks), late=ruled_out))
     start, bench = views._today_moves(lg, roster, now)
-    if start and tonight:
+    if start and tonight and lg.lineup_day(now) == today:
         tips = [t for p in (*start, *bench) if (t := lg.tips.get(p.pro_team_id, {}).get(today))]
         lines.append(Line(
             f"NBA tonight: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")

@@ -18,7 +18,7 @@ from fantasy.core.db import DB
 from fantasy.leagues.draft.sync import _espn_cookies, config_for
 from fantasy.leagues.nba import board, espn, grading
 from fantasy.leagues.nba import league as L
-from fantasy.leagues.nba.league import default_season
+from fantasy.leagues.nba.league import default_season, today_day
 from fantasy.leagues.nba.players import NbaPlayer
 
 
@@ -48,24 +48,38 @@ def run(db: DB, env: Env) -> int:  # pragma: no cover - network
         lg = espn.fetch_league(c, season, league_id)
         pool = espn.fetch_players(c, season, league_id, limit=600)
         schedule = espn.fetch_pro_schedule(c, season)
-    store(db, lg, pool, schedule, season, my_team)
+        rules = L.parse_rules(lg)
+        today = today_day(L.build_calendar(rules, L.pro_teams(schedule)[1]).day_dates)
+        rosters = {
+            day: lg if lg.get("scoringPeriodId") == day else espn.fetch_rosters(c, season, league_id, day)
+            for day in (today, today + 1) if not rules.final_day or day <= rules.final_day
+        }
+    store(db, lg, pool, schedule, season, my_team, rosters=rosters)
     return 0
 
 
 def store(db: DB, lg: dict[str, Any], pool: list[dict[str, Any]], schedule: dict[str, Any],
-          season: int, my_team: int | None, pinned_today: int | None = None) -> None:
-    """Write everything one pull produced. The demo seed calls this with a
-    simulated league and `pinned_today` (a fixed scoring period)."""
+          season: int, my_team: int | None, pinned_today: int | None = None,
+          rosters: dict[int, dict[str, Any]] | None = None) -> None:
+    """Write everything one pull produced. `rosters`: the league's teams as of
+    today and tomorrow; tomorrow's has every move made so far. The demo seed calls
+    this with a simulated league and `pinned_today` (a fixed scoring period)."""
+    by_day = {day: L.parse_rosters(r) for day, r in sorted((rosters or {}).items()) if r.get("teams")}
     rules = L.parse_rules(lg)
     pro, day_dates = L.pro_teams(schedule)
     cal = L.build_calendar(rules, day_dates)
     teams = L.parse_teams(lg)
+    if by_day:
+        latest = by_day[max(by_day)]
+        for t in teams:
+            t.roster = latest.get(t.id, [])
     matchups = L.parse_matchups(lg)
     for w in cal.warnings + L.check_calendar(cal, matchups):
         _log(f"calendar: {w}")
     rostered = {
         int(e["playerId"]): e["playerPoolEntry"]
-        for t in lg.get("teams", []) or []
+        for source in (lg, *(rosters or {}).values())
+        for t in source.get("teams", []) or []
         for e in (t.get("roster", {}) or {}).get("entries", []) or []
         if e.get("playerId") and e.get("playerPoolEntry")
     }
@@ -124,6 +138,10 @@ def store(db: DB, lg: dict[str, Any], pool: list[dict[str, Any]], schedule: dict
         "lineupLock": rules.lineup_lock,
         "espnPeriod": rules.current_period,
         "myTeamId": my_team,
+        "rosters": {
+            str(day): {str(pid): [team, slot] for team, ps in by_team.items() for pid, slot in ps}
+            for day, by_team in by_day.items()
+        },
         "today": pinned_today,
         "warnings": cal.warnings,
     })
