@@ -363,6 +363,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
     if sport == "fpl":
         from fantasy.leagues.draft.types import FPL_ROSTER
+        from fantasy.leagues.fpl import starts
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
@@ -381,6 +382,14 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
              + (f" · {len(overrides)} role overrides" if overrides else ""))
         rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
                      learned=db.predictions("fpl", "ml", next_gw))
+        kept = starts.remember(db.get_document(Docs.FPL_STARTS), next_gw,
+                               {r.ext_id: r.raw["p_start"] for r in rows})
+        db.put_document(Docs.FPL_STARTS, kept)
+        if (was := starts.before(kept, next_gw)) is not None:
+            for r in rows:
+                r.raw["start_was"] = was.get(r.ext_id, 0.0)
+        if league_id and not any(r.owner for r in rows):
+            _keep_owners(db, rows)
         db.replace_draft_players(sport, rows)
         db.upsert_league("fpl", current_round=next_gw)
         # kept per gameweek, to be graded: the board's own model, and the number
@@ -388,12 +397,22 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         db.put_predictions("fpl", next_gw, "structural", {r.ext_id: r.raw["own_next"] for r in rows})
         db.put_predictions("fpl", next_gw, "shown", {r.ext_id: r.proj_points for r in rows})
         _grade_fpl(db, data, next_gw)
-        owned = sum(1 for r in rows if not r.available)
-        _log(f"wrote {len(rows)} players · {owned} owned in league · "
-             f"{len(rows) - owned} free agents")
+        _log(f"wrote {len(rows)} players · {sum(1 for r in rows if r.owner)} owned in league · "
+             f"{sum(1 for r in rows if r.available)} free agents")
         return
 
     _log(f"{sport} adapter not implemented yet")
+
+
+def _keep_owners(db: DB, rows: list) -> None:
+    """FPL gave no owners this time. Without them everyone looks like a free
+    agent, your own players too, so the ones already stored stay."""
+    kept = db.fpl_owners()
+    for r in rows:
+        if r.ext_id in kept:
+            r.owner, r.owner_name, r.available = kept[r.ext_id]
+    if kept:
+        _log(f"fpl ownership: keeping the {sum(bool(o) for o, *_ in kept.values())} stored owners")
 
 
 def _next_gw(data: dict) -> int:

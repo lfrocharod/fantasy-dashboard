@@ -101,9 +101,6 @@ class Player(Base):
     selected_pct: Mapped[float] = _real()
     status_code: Mapped[int] = _int0()  # 0 fit, 1 doubt, 2 out
     status_detail: Mapped[str] = _text_empty()
-    fbref_id: Mapped[str | None] = mapped_column(Text)
-    understat_id: Mapped[str | None] = mapped_column(Text)
-    raw: Mapped[Any | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = _updated_at()
     # net transfer pressure this matchday, ~-1..+1 (>0: price likely to rise)
     price_momentum: Mapped[float] = _real()
@@ -175,9 +172,6 @@ class PlayerForm(Base):
     start_prob: Mapped[float] = _real()
     hot_score: Mapped[float] = _real()
     updated_at: Mapped[datetime] = _updated_at()
-    avg_rating: Mapped[float] = _real()
-    matches_14d: Mapped[int] = _int0()
-    comps: Mapped[str] = _text_empty()
 
 
 class Fixture(Base):
@@ -200,8 +194,6 @@ class Fixture(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'upcoming'::text"))
     home_goals: Mapped[int | None] = mapped_column(Integer)
     away_goals: Mapped[int | None] = mapped_column(Integer)
-    home_xg_est: Mapped[float] = _real()
-    away_xg_est: Mapped[float] = _real()
     updated_at: Mapped[datetime] = _updated_at()
 
 
@@ -314,36 +306,6 @@ class LeagueStanding(Base):
     prev_rank: Mapped[int] = _int0()
     squad: Mapped[Any | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = _updated_at()
-
-
-class SetPieceRole(Base):
-    """Hand-editable set-piece pecking order; wins over the computed guess."""
-
-    __tablename__ = "set_piece_roles"
-
-    player_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("players.uefa_player_id", name="set_piece_roles_player_id_fkey"),
-        primary_key=True,
-        autoincrement=False,
-    )
-    pen_rank: Mapped[int] = _int0()
-    fk_rank: Mapped[int] = _int0()
-    ck_rank: Mapped[int] = _int0()
-    source: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'manual'::text"))
-    note: Mapped[str] = _text_empty()
-    updated_at: Mapped[datetime] = _updated_at()
-
-
-class PlayerIdOverride(Base):
-    """Manual identity fixes for the external-stats name matcher."""
-
-    __tablename__ = "player_id_overrides"
-
-    uefa_player_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    fbref_id: Mapped[str | None] = mapped_column(Text)
-    understat_id: Mapped[str | None] = mapped_column(Text)
-    note: Mapped[str] = _text_empty()
 
 
 # ---- shared -------------------------------------------------------------------------
@@ -531,8 +493,8 @@ class AdviceLog(Base):
     # UCL matchday / FPL gameweek / NFL week / NBA day of the season
     round: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(Text, primary_key=True)  # lineup
-    # {"start": [player ids], "captain": id or null, "proj": {player id: points}};
-    # final once the round begins
+    # {"start": [player ids], "captain": id or null, "proj": {player id: points}},
+    # and in FPL "bench" (in order), "pos" and "plays"; final once the round begins
     advice: Mapped[Any] = mapped_column(JSONB, nullable=False)
     # {"start": [...], "captain": ...}: the lineup you had set
     choice: Mapped[Any | None] = mapped_column(JSONB)

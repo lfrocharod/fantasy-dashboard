@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 from fantasy.leagues.fpl.board import (
     _SCORING,
@@ -48,6 +49,13 @@ def test_new_signing_gets_role_prior_not_cameo_score():
 def test_deep_bench_stays_low_even_after_a_cameo():
     ps, _pa = _p_start(_el(draft_rank=450, starts=1, minutes=95), 3, [12, 0, 5], 0.0, None, False)
     assert ps < 0.5
+
+
+def test_a_doubt_starts_less_often_than_his_chance_of_playing():
+    fit, _ = _p_start(_el(), 3, [90, 90, 90], 0.0, None, False)
+    share = [_p_start(_el(status="d", chance_of_playing_next_round=c), 3, [90, 90, 90], 0.0, None, False)[0] / fit
+             for c in (100, 75, 50, 25, 0)]
+    assert share == pytest.approx([1.0, 0.55, 0.28, 0.10, 0.0], abs=0.01)
 
 
 def test_depth_bump_when_starter_ahead_is_injured():

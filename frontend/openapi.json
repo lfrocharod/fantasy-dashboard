@@ -900,13 +900,6 @@
             "title": "Avgfdr",
             "type": "number"
           },
-          "bench": {
-            "items": {
-              "$ref": "#/components/schemas/FplPlayer"
-            },
-            "title": "Bench",
-            "type": "array"
-          },
           "doubts": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -928,6 +921,13 @@
             "title": "Keyplayers",
             "type": "array"
           },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Others",
+            "type": "array"
+          },
           "probableXi": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -945,6 +945,13 @@
             "title": "Setpieces",
             "type": "object"
           },
+          "shapes": {
+            "items": {
+              "$ref": "#/components/schemas/Shape"
+            },
+            "title": "Shapes",
+            "type": "array"
+          },
           "team": {
             "title": "Team",
             "type": "string"
@@ -954,8 +961,9 @@
           "team",
           "fixtures",
           "avgFdr",
+          "shapes",
           "probableXi",
-          "bench",
+          "others",
           "setPieces",
           "doubts",
           "keyPlayers"
@@ -1392,10 +1400,6 @@
             "title": "Awayteam",
             "type": "string"
           },
-          "awayXg": {
-            "title": "Awayxg",
-            "type": "number"
-          },
           "homeGoals": {
             "anyOf": [
               {
@@ -1410,10 +1414,6 @@
           "homeTeam": {
             "title": "Hometeam",
             "type": "string"
-          },
-          "homeXg": {
-            "title": "Homexg",
-            "type": "number"
           },
           "kickoff": {
             "anyOf": [
@@ -1446,8 +1446,6 @@
           "status",
           "homeTeam",
           "awayTeam",
-          "homeXg",
-          "awayXg",
           "homeGoals",
           "awayGoals"
         ],
@@ -1514,33 +1512,6 @@
           "mean"
         ],
         "title": "FixtureRunRow",
-        "type": "object"
-      },
-      "FplEffectiveOwnership": {
-        "properties": {
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "owners": {
-            "title": "Owners",
-            "type": "integer"
-          },
-          "pct": {
-            "title": "Pct",
-            "type": "integer"
-          },
-          "player": {
-            "$ref": "#/components/schemas/FplPlayer"
-          }
-        },
-        "required": [
-          "player",
-          "owners",
-          "pct",
-          "mine"
-        ],
-        "title": "FplEffectiveOwnership",
         "type": "object"
       },
       "FplFixturesResponse": {
@@ -1634,6 +1605,80 @@
           "live"
         ],
         "title": "FplHome",
+        "type": "object"
+      },
+      "FplLineup": {
+        "description": "The lineup to set for the next gameweek.",
+        "properties": {
+          "cover": {
+            "items": {
+              "$ref": "#/components/schemas/LineupCover"
+            },
+            "title": "Cover",
+            "type": "array"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "formation": {
+            "title": "Formation",
+            "type": "string"
+          },
+          "gone": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Gone",
+            "type": "array"
+          },
+          "gw": {
+            "title": "Gw",
+            "type": "integer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FplSquadRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sinceGw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sincegw"
+          }
+        },
+        "required": [
+          "gw",
+          "deadline",
+          "formation",
+          "points",
+          "rows",
+          "cover",
+          "sinceGw",
+          "gone"
+        ],
+        "title": "FplLineup",
         "type": "object"
       },
       "FplLiveHome": {
@@ -1812,14 +1857,25 @@
             "title": "Gws",
             "type": "array"
           },
-          "horizon": {
-            "enum": [
-              "short",
-              "medium",
-              "season"
-            ],
-            "title": "Horizon",
-            "type": "string"
+          "lineup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FplLineup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lineupAfter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FplLineup"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "squad": {
             "items": {
@@ -1845,26 +1901,19 @@
             "title": "Targets",
             "type": "object"
           },
-          "upgrades": {
-            "items": {
-              "$ref": "#/components/schemas/Upgrade"
-            },
-            "title": "Upgrades",
-            "type": "array"
-          },
           "waivers": {
             "$ref": "#/components/schemas/WaiverPlan"
           }
         },
         "required": [
-          "horizon",
           "gws",
           "squad",
           "bestXiTotals",
           "bestXiHorizon",
           "targets",
-          "upgrades",
           "waivers",
+          "lineup",
+          "lineupAfter",
           "stash"
         ],
         "title": "FplOptimizerResponse",
@@ -1889,10 +1938,6 @@
               }
             ]
           },
-          "formation": {
-            "title": "Formation",
-            "type": "string"
-          },
           "gws": {
             "items": {
               "type": "integer"
@@ -1907,6 +1952,16 @@
           "leagueSize": {
             "title": "Leaguesize",
             "type": "integer"
+          },
+          "lineup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FplLineup"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "live": {
             "anyOf": [
@@ -1940,20 +1995,9 @@
             "title": "Nextgw",
             "type": "integer"
           },
-          "nextGwProj": {
-            "title": "Nextgwproj",
-            "type": "number"
-          },
           "rosPerGw": {
             "title": "Rospergw",
             "type": "number"
-          },
-          "squad": {
-            "items": {
-              "$ref": "#/components/schemas/FplSquadRow"
-            },
-            "title": "Squad",
-            "type": "array"
           },
           "teams": {
             "title": "Teams",
@@ -1965,14 +2009,12 @@
           "gws",
           "nextGw",
           "hasSquad",
-          "formation",
-          "nextGwProj",
+          "lineup",
           "rosPerGw",
           "myRank",
           "leagueSize",
           "live",
           "checklist",
-          "squad",
           "fixtureRun",
           "modelCheck"
         ],
@@ -2114,6 +2156,22 @@
             "title": "Setpiece",
             "type": "string"
           },
+          "startWas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startwas"
+          },
+          "startWhy": {
+            "default": "",
+            "title": "Startwhy",
+            "type": "string"
+          },
           "starts": {
             "title": "Starts",
             "type": "integer"
@@ -2204,6 +2262,8 @@
           "gws",
           "returnNote",
           "returnAssumed",
+          "startWhy",
+          "startWas",
           "ml",
           "oppTag"
         ],
@@ -2218,17 +2278,6 @@
             },
             "title": "Claims",
             "type": "array"
-          },
-          "effectiveOwnership": {
-            "items": {
-              "$ref": "#/components/schemas/FplEffectiveOwnership"
-            },
-            "title": "Effectiveownership",
-            "type": "array"
-          },
-          "leagueSize": {
-            "title": "Leaguesize",
-            "type": "integer"
           },
           "managers": {
             "items": {
@@ -2253,15 +2302,18 @@
           "myProj",
           "rivals",
           "claims",
-          "effectiveOwnership",
-          "managers",
-          "leagueSize"
+          "managers"
         ],
         "title": "FplRivalsResponse",
         "type": "object"
       },
       "FplSquadRow": {
         "properties": {
+          "new": {
+            "default": false,
+            "title": "New",
+            "type": "boolean"
+          },
           "player": {
             "$ref": "#/components/schemas/FplPlayer"
           },
@@ -2272,7 +2324,8 @@
         },
         "required": [
           "player",
-          "starting"
+          "starting",
+          "new"
         ],
         "title": "FplSquadRow",
         "type": "object"
@@ -2452,6 +2505,63 @@
         "title": "FplStandingsResponse",
         "type": "object"
       },
+      "FplStartsResponse": {
+        "properties": {
+          "compared": {
+            "title": "Compared",
+            "type": "boolean"
+          },
+          "fallers": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Fallers",
+            "type": "array"
+          },
+          "free": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Free",
+            "type": "array"
+          },
+          "gw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gw"
+          },
+          "risers": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Risers",
+            "type": "array"
+          },
+          "squad": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Squad",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gw",
+          "compared",
+          "squad",
+          "risers",
+          "fallers",
+          "free"
+        ],
+        "title": "FplStartsResponse",
+        "type": "object"
+      },
       "FplTeamsResponse": {
         "properties": {
           "clubs": {
@@ -2460,9 +2570,17 @@
             },
             "title": "Clubs",
             "type": "array"
+          },
+          "myIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Myids",
+            "type": "array"
           }
         },
         "required": [
+          "myIds",
           "clubs"
         ],
         "title": "FplTeamsResponse",
@@ -3133,6 +3251,35 @@
           "captain"
         ],
         "title": "LeagueStrategy",
+        "type": "object"
+      },
+      "LineupCover": {
+        "description": "Why someone who may not play starts: the man who'd come on for him.",
+        "properties": {
+          "starter": {
+            "title": "Starter",
+            "type": "string"
+          },
+          "starterPoints": {
+            "title": "Starterpoints",
+            "type": "number"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          },
+          "subPoints": {
+            "title": "Subpoints",
+            "type": "number"
+          }
+        },
+        "required": [
+          "starter",
+          "sub",
+          "starterPoints",
+          "subPoints"
+        ],
+        "title": "LineupCover",
         "type": "object"
       },
       "LiveCaptain": {
@@ -7698,17 +7845,6 @@
       },
       "PlayerRow": {
         "properties": {
-          "avgRating": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avgrating"
-          },
           "components": {
             "anyOf": [
               {
@@ -7720,17 +7856,6 @@
               }
             ],
             "title": "Components"
-          },
-          "comps": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comps"
           },
           "confirmed": {
             "anyOf": [
@@ -7779,17 +7904,6 @@
               }
             ],
             "title": "Leveragerole"
-          },
-          "matches14D": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Matches14D"
           },
           "name": {
             "title": "Name",
@@ -8124,9 +8238,6 @@
           "teamOk",
           "startProb",
           "hotScore",
-          "avgRating",
-          "matches14D",
-          "comps",
           "recentGoals",
           "recentAssists",
           "recentStarts",
@@ -8455,6 +8566,24 @@
         "title": "SessionInfo",
         "type": "object"
       },
+      "Shape": {
+        "properties": {
+          "chance": {
+            "title": "Chance",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "chance"
+        ],
+        "title": "Shape",
+        "type": "object"
+      },
       "SlotRow": {
         "properties": {
           "player": {
@@ -8601,17 +8730,6 @@
       },
       "SquadTableRow": {
         "properties": {
-          "avgRating": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avgrating"
-          },
           "benchOrder": {
             "title": "Benchorder",
             "type": "integer"
@@ -8627,17 +8745,6 @@
               }
             ],
             "title": "Components"
-          },
-          "comps": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comps"
           },
           "confirmed": {
             "anyOf": [
@@ -8698,17 +8805,6 @@
               }
             ],
             "title": "Leveragerole"
-          },
-          "matches14D": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Matches14D"
           },
           "name": {
             "title": "Name",
@@ -9062,9 +9158,6 @@
           "teamOk",
           "startProb",
           "hotScore",
-          "avgRating",
-          "matches14D",
-          "comps",
           "recentGoals",
           "recentAssists",
           "recentStarts",
@@ -9090,6 +9183,37 @@
           "recommendedCaptain"
         ],
         "title": "SquadTableRow",
+        "type": "object"
+      },
+      "SquadsRead": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "answered",
+          "changed"
+        ],
+        "title": "SquadsRead",
         "type": "object"
       },
       "StartSitRow": {
@@ -9990,16 +10114,6 @@
               }
             ],
             "title": "Tokensavedat"
-          },
-          "xgCoverage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/XgCoverage"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -10011,8 +10125,7 @@
           "authState",
           "tokenSavedAt",
           "hasToken",
-          "modelParams",
-          "xgCoverage"
+          "modelParams"
         ],
         "title": "UclSettings",
         "type": "object"
@@ -10171,32 +10284,6 @@
         "title": "UclTeamsResponse",
         "type": "object"
       },
-      "Upgrade": {
-        "properties": {
-          "gain": {
-            "title": "Gain",
-            "type": "number"
-          },
-          "in": {
-            "$ref": "#/components/schemas/FplPlayer"
-          },
-          "out": {
-            "$ref": "#/components/schemas/FplPlayer"
-          },
-          "outValue": {
-            "title": "Outvalue",
-            "type": "number"
-          }
-        },
-        "required": [
-          "out",
-          "in",
-          "gain",
-          "outValue"
-        ],
-        "title": "Upgrade",
-        "type": "object"
-      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -10312,6 +10399,16 @@
             ],
             "title": "Gw"
           },
+          "later": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaiverClaim"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managers": {
             "default": 0,
             "title": "Managers",
@@ -10335,7 +10432,8 @@
           "deadline",
           "place",
           "managers",
-          "claims"
+          "claims",
+          "later"
         ],
         "title": "WaiverPlan",
         "type": "object"
@@ -10373,104 +10471,6 @@
           "fdr"
         ],
         "title": "WeekOpp",
-        "type": "object"
-      },
-      "XgCoverage": {
-        "properties": {
-          "byReason": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "default": {},
-            "title": "Byreason",
-            "type": "object"
-          },
-          "generatedAt": {
-            "default": "",
-            "title": "Generatedat",
-            "type": "string"
-          },
-          "matched": {
-            "default": 0,
-            "title": "Matched",
-            "type": "integer"
-          },
-          "notableMissing": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/XgMiss"
-            },
-            "title": "Notablemissing",
-            "type": "array"
-          },
-          "source": {
-            "default": "",
-            "title": "Source",
-            "type": "string"
-          },
-          "topMissing": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/XgMiss"
-            },
-            "title": "Topmissing",
-            "type": "array"
-          },
-          "total": {
-            "default": 0,
-            "title": "Total",
-            "type": "integer"
-          },
-          "unmatched": {
-            "default": 0,
-            "title": "Unmatched",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "generatedAt",
-          "source",
-          "total",
-          "matched",
-          "unmatched",
-          "byReason",
-          "notableMissing",
-          "topMissing"
-        ],
-        "title": "XgCoverage",
-        "type": "object"
-      },
-      "XgMiss": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "price": {
-            "title": "Price",
-            "type": "number"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "team": {
-            "title": "Team",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "team",
-          "price",
-          "reason"
-        ],
-        "title": "XgMiss",
         "type": "object"
       }
     }
@@ -10837,21 +10837,6 @@
         "operationId": "fpl_optimizer",
         "parameters": [
           {
-            "in": "query",
-            "name": "horizon",
-            "required": false,
-            "schema": {
-              "default": "medium",
-              "enum": [
-                "short",
-                "medium",
-                "season"
-              ],
-              "title": "Horizon",
-              "type": "string"
-            }
-          },
-          {
             "in": "cookie",
             "name": "fd_session",
             "required": false,
@@ -10994,6 +10979,56 @@
         ]
       }
     },
+    "/api/fpl/squads": {
+      "post": {
+        "description": "Asks FPL who owns whom now, at most once a minute.",
+        "operationId": "fpl_read_squads",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SquadsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Squads",
+        "tags": [
+          "fpl"
+        ]
+      }
+    },
     "/api/fpl/standings": {
       "get": {
         "operationId": "fpl_standings",
@@ -11038,6 +11073,55 @@
           }
         },
         "summary": "Standings",
+        "tags": [
+          "fpl"
+        ]
+      }
+    },
+    "/api/fpl/starts": {
+      "get": {
+        "operationId": "fpl_starts",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FplStartsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starts",
         "tags": [
           "fpl"
         ]

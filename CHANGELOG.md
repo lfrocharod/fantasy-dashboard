@@ -6,8 +6,21 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the main reason behind every start chance, and a page with the ones
+  that matter: your squad, free agents likely to start, and who moved since the
+  last gameweek.
+- **FPL:** Team watch draws each club's likely lineup on a pitch, with how
+  likely its shape is and who else might start. A doubtful player can be in it.
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
+- **FPL:** opening an FPL page or Home asks FPL who owns whom, so a player you
+  have just added or dropped counts at once, without a login and without waiting
+  for the next sync. The page opens with next gameweek's lineup and says who is
+  new; the gameweek that's over has moved to the bottom.
+- **FPL:** the recommended lineup counts automatic substitutions. Someone who may
+  not play can start if the first man on the bench would come on for him and he
+  is worth more when he does play, and the page says so. The Optimizer shows
+  that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
@@ -21,6 +34,12 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - An icon and a short name for a phone's home screen.
 
 ### Fixed
+- **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
+  player's usual chance to start; over two seasons such regulars started about
+  half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.
+- **FPL:** once the claims have run, the app still knows when the lineup locks.
+  Until then the waiver plan, Home and the phone message show the free agents
+  worth adding, without the players dropped that day: nobody can add those yet.
 - **UCL:** free transfers follow the 2026/27 rules at every stage, and a squad
   last saved before its deadline no longer counts as the one that played. When
   a squad was missed the number is marked as an estimate, and you can correct it.
@@ -94,6 +113,20 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - GitHub tries to sync three times an hour, because it drops some scheduled runs.
   The home machine also syncs FPL, NFL or NBA when its data is more than two
   hours old.
+- **FPL:** the waiver plan also names a swap that adds little next gameweek and a
+  lot over six. "Weak starters", a second list with other numbers for the same
+  swaps, is gone.
+- Team watch opens one club at a time. On a phone it was up to 43 screens long.
+- **NFL:** the draft board's tab shows from mid-July to mid-September. The league's
+  setup is on the overview all year.
+- Settings keeps the model's parameters under "Advanced".
+
+### Removed
+- **FPL:** effective ownership. In a draft only one manager can own a player, so
+  everyone showed the same percentage.
+- **UCL:** two expected-goals columns that were always 0, the match ratings and
+  the list of players without data. The last two came from Sofascore, which has
+  refused the app since October; its reader is gone too.
 
 ## [2.1.5] — 2026-10-15
 

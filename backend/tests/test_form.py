@@ -1,17 +1,14 @@
-import time
-
+from fantasy.core.text import normalise
 from fantasy.leagues.ucl.mapping.form_match import build_player_form
-from fantasy.leagues.ucl.sources.recent_form import FormRow, _aggregate_player, normalise
-from fantasy.leagues.ucl.sources.understat_form import aggregate_match_rows
+from fantasy.leagues.ucl.sources.understat_form import FormRow, aggregate_match_rows
 from fantasy.leagues.ucl.types import Player
 
 
-def _fr(name, team, *, role="MID", matches=5, starts=5, minutes=None, source="sofascore"):
+def _fr(name, team, *, role="MID", matches=5, starts=5, minutes=None):
     return FormRow(
         name=name, norm_name=normalise(name), team=team, norm_team=normalise(team),
         role=role, recent_matches=matches, recent_starts=starts,
         recent_minutes=minutes if minutes is not None else 90.0 * matches,
-        source=source,
     )
 
 
@@ -33,38 +30,6 @@ def test_aggregate_recent_window_and_role():
     assert fr.recent_starts == 4
     assert fr.recent_goals == 5
     assert fr.role == "FWD"  # last 4 all forward, ignores the old MC game
-
-
-def test_aggregate_player_reads_goals_from_incidents_map():
-    # Sofascore moved goals/assists/cards out of the embedded statisticsMap
-    # (rating + minutes only now) into incidentsMap — _aggregate_player must
-    # read them from there or every player shows 0 G+A.
-    now = int(time.time())
-    ev = {
-        "events": [
-            {"id": 1, "startTimestamp": now - 8 * 86400, "tournament": {"name": "LaLiga"},
-             "homeTeam": {"name": "Barcelona"}, "awayTeam": {"name": "Getafe"}},
-            {"id": 2, "startTimestamp": now - 15 * 86400, "tournament": {"name": "LaLiga"},
-             "homeTeam": {"name": "Sevilla"}, "awayTeam": {"name": "Barcelona"}},
-        ],
-        "playedForTeamMap": {"1": 100, "2": 100},
-        "onBenchMap": {},
-        "statisticsMap": {"1": {"rating": 8.1, "minutesPlayed": 90},
-                          "2": {"rating": 7.0, "minutesPlayed": 78}},
-        "incidentsMap": {"1": {"goals": 2, "assists": 1, "penaltyGoals": 1},
-                         "2": {"assists": 1}},
-    }
-
-    class _FakeClient:
-        def player_last_events(self, _ss_id):
-            return ev
-
-    agg = _aggregate_player(_FakeClient(), 999, last_n=5)
-    assert agg["matches"] == 2
-    assert agg["minutes"] == 168.0
-    assert agg["goals"] == 2
-    assert agg["assists"] == 2
-    assert round(agg["rating_sum"] / agg["rating_n"], 2) == 7.55
 
 
 def test_build_player_form_flags_transfer_and_role():
@@ -96,7 +61,7 @@ def test_build_player_form_flags_transfer_and_role():
 
 def test_one_to_one_youth_does_not_steal_starters_form_row():
     # A real starter and a cheap academy filler share a surname at the same club.
-    # Only one Sofascore row exists (the starter's). Global assignment must give
+    # Only one form row exists (the starter's). Global assignment must give
     # it to the starter; the youth is left unmatched, not handed senior form.
     players = [
         Player(uefa_player_id=1, name="Dean Huijsen", team_id=10, position="DEF", price=6.0),
@@ -121,15 +86,3 @@ def test_fringe_filler_cannot_inherit_senior_sample_on_fuzzy_name():
     rows = [_fr("Youssef Abdelghani", "Barcelona", role="FWD", starts=4, matches=4)]
     _form, unmatched = build_player_form(players, team_names, rows)
     assert 9 in [pid for pid, _ in unmatched]
-
-
-def test_sofascore_row_preferred_over_understat_for_same_player():
-    players = [Player(uefa_player_id=1, name="Pedri", team_id=10, position="MID", price=8.0)]
-    team_names = {10: "Barcelona"}
-    rows = [
-        _fr("Pedri", "Barcelona", matches=3, starts=3, source="understat"),
-        _fr("Pedri", "Barcelona", matches=5, starts=5, source="sofascore"),
-    ]
-    [pf] = build_player_form(players, team_names, rows)[0]
-    assert pf.source == "sofascore"
-    assert pf.recent_matches == 5

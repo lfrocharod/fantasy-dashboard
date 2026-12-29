@@ -1,16 +1,17 @@
-"""Match UEFA players to recent-form rows (Sofascore / Understat) and derive:
+"""Match UEFA players to Understat's recent-form rows and derive:
   * team_ok    — still at the club UEFA lists them under?
   * role       — the position they've actually been playing
   * role_note  — human note when role != UEFA position
   * start_prob — data-driven chance of starting the next match
-  * hot_score  — recent goal involvement per 90, nudged by rating
+  * hot_score  — recent goal involvement per 90
 """
 
 from __future__ import annotations
 
 from rapidfuzz import fuzz
 
-from fantasy.leagues.ucl.sources.recent_form import FormRow, normalise
+from fantasy.core.text import normalise
+from fantasy.leagues.ucl.sources.understat_form import FormRow
 from fantasy.leagues.ucl.types import Player, PlayerForm
 
 _NAME_FLOOR = 80
@@ -32,12 +33,12 @@ def _team_match(uefa_team: str, fr: FormRow) -> float:
     return sc
 
 
-def _infer_role(nominal: str, sofa_role: str, fr: FormRow) -> str:
-    """Sofascore's per-match position isn't always in the aggregate feed, so
-    when it says nothing, infer 'playing forward' from output: a listed MID/DEF
-    with a striker's underlying rate over a real sample is a leverage pick."""
-    if sofa_role and sofa_role != nominal:
-        return sofa_role
+def _infer_role(nominal: str, played: str, fr: FormRow) -> str:
+    """The position he's been lining up in. When the logs don't say, infer
+    'playing forward' from output: a listed MID/DEF with a striker's underlying
+    rate over a real sample is a leverage pick."""
+    if played and played != nominal:
+        return played
     if nominal in ("MID", "DEF") and fr.recent_minutes >= 200:
         npxg90 = fr.recent_npxg / (fr.recent_minutes / 90.0)
         sh90 = fr.recent_shots / (fr.recent_minutes / 90.0)
@@ -98,11 +99,7 @@ def build_player_form(
                     continue
             if fringe and fr.recent_starts >= 2 and (ns < 0.96 or ts < 0.62):
                 continue
-            # Prefer a Sofascore row over an Understat one for the same player:
-            # it's the last-N *overall* window (cups + Champions League), not
-            # domestic-only. Small nudge — only decides near-ties.
-            src_bonus = 0.02 if getattr(fr, "source", "") == "sofascore" else 0.0
-            pairs.append((0.7 * ns + 0.3 * ts + src_bonus, pi, fi))
+            pairs.append((0.7 * ns + 0.3 * ts, pi, fi))
 
     # ---- 2. greedy one-to-one assignment, highest-confidence pair first -----
     # Independent per-player matching let a youth name and the real starter both
@@ -143,7 +140,6 @@ def build_player_form(
         out.append(
             PlayerForm(
                 player_id=p.uefa_player_id,
-                source=getattr(best, "source", "understat"),
                 source_team=best.team,
                 team_ok=team_ok,
                 role=role,
@@ -159,9 +155,6 @@ def build_player_form(
                 season_minutes=round(best.season_minutes, 1),
                 season_npxg90=round(best.season_npxg90, 3),
                 season_xa90=round(best.season_xa90, 3),
-                avg_rating=round(getattr(best, "avg_rating", 0.0), 2),
-                matches_14d=int(getattr(best, "matches_14d", 0)),
-                comps=", ".join(getattr(best, "comps", []) or []),
                 start_prob=_start_prob(p, best),
                 hot_score=_hot(best),
             )
@@ -188,8 +181,4 @@ def _hot(fr: FormRow) -> float:
         return 0.0
     per90 = (fr.recent_goals + fr.recent_assists) / (fr.recent_minutes / 90.0)
     x_per90 = (fr.recent_npxg + fr.recent_xa) / (fr.recent_minutes / 90.0)
-    score = 0.6 * per90 + 0.4 * x_per90
-    r = getattr(fr, "avg_rating", 0.0)
-    if r:  # a 7.5 avg lifts it ~20%, a 6.0 avg cuts it ~15%
-        score *= max(0.7, min(1.35, 1.0 + (r - 6.8) * 0.18))
-    return round(score, 2)
+    return round(0.6 * per90 + 0.4 * x_per90, 2)

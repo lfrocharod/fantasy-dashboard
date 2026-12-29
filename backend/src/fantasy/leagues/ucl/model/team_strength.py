@@ -38,7 +38,7 @@ def ratings_from_fixtures(
     team_ids: Iterable[int],
     shrink: float = 0.5,
 ) -> dict[int, tuple[float, float]]:
-    """Fallback: average goals (or xG estimate) for/against from finished games,
+    """Average goals for/against from finished games,
     shrunk toward 1.0 because early-season samples are tiny."""
     scored: dict[int, list[float]] = {t: [] for t in team_ids}
     conceded: dict[int, list[float]] = {t: [] for t in team_ids}
@@ -46,8 +46,7 @@ def ratings_from_fixtures(
     for f in fixtures:
         if f.status != "finished":
             continue
-        h_for = f.home_xg_est or (f.home_goals if f.home_goals is not None else None)
-        a_for = f.away_xg_est or (f.away_goals if f.away_goals is not None else None)
+        h_for, a_for = f.home_goals, f.away_goals
         if h_for is None or a_for is None:
             continue
         scored.setdefault(f.home_team_id, []).append(h_for)

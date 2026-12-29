@@ -8,6 +8,12 @@ export type SortKey = "vbd" | "projPoints" | "adp" | "providerRank";
 export const POS_FILTERS = ["ALL", "QB", "RB", "WR", "TE", "FLEX", "K", "DST"] as const;
 export type PosFilter = (typeof POS_FILTERS)[number];
 
+/** Leagues draft in the weeks before the season starts in early September. */
+export function draftSeason(now: Date): boolean {
+  const day = (now.getMonth() + 1) * 100 + now.getDate();
+  return day >= 715 && day <= 915;
+}
+
 const FLEX = new Set(["RB", "WR", "TE"]);
 
 export function matchesPos(p: BoardPlayer, f: PosFilter): boolean {
