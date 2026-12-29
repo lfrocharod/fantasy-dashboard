@@ -5,20 +5,22 @@ source went quiet. For the English clubs the app has something newer of its own:
 every FPL update it stores each player's chance to start his club's next league match
 if he's fit, learned from his last gameweeks (fpl/start_model.py). So nothing is
 fetched here: `league_starts` finds each player in that list.
+
+Vercel runs this with the plain package, so it does without the `jobs` extra
+(rapidfuzz), which the other name matching needs.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from difflib import SequenceMatcher
 from typing import NamedTuple
-
-from rapidfuzz import fuzz
 
 from fantasy.core.text import normalise
 from fantasy.leagues.ucl.types import Player, Team
 
-SAME_NAME = 88  # of 100: "Bruno Fernandes" is "Bruno Borges Fernandes"
+SAME_NAME = 0.88  # of 1, for two spellings of a name
 # Clubs go by their three letters, the same at UEFA and FPL. With fewer players than
 # this in common it's another club with those letters.
 SAME_CLUB = 8
@@ -36,18 +38,22 @@ class Row(NamedTuple):
 
 def _alike(player: Player, row: Row) -> float:
     """How sure it is that they're the same man, from 0. Two men can share a first
-    name ("Gabriel"), so the name on the shirt and the position break ties."""
+    name ("Gabriel"), so the whole name, the name on the shirt and the position
+    break ties."""
     if (player.position == "GK") != (row.position == "GK"):
         return 0.0
     mine, full, shirt = normalise(player.name), normalise(row.name), normalise(row.shirt)
     if not mine or not full:
         return 0.0
-    alike = max(fuzz.token_set_ratio(mine, full), fuzz.ratio(mine, shirt))
-    if mine.split()[-1] == full.split()[-1] and mine[0] == full[0]:
-        alike = max(alike, SAME_NAME)  # "Ben White" is "Benjamin White"
+    if mine == shirt or set(mine.split()) <= set(full.split()):
+        alike = 1.0  # "Bruno Fernandes" is "Bruno Borges Fernandes"
+    else:
+        alike = max(SequenceMatcher(None, mine, other).ratio() for other in (full, shirt))
+        if mine.split()[-1] == full.split()[-1] and mine[0] == full[0]:
+            alike = max(alike, SAME_NAME)  # "Ben White" is "Benjamin White"
     if alike < SAME_NAME:
         return 0.0
-    return alike + 5.0 * (mine in (full, shirt)) + 3.0 * (player.position == row.position)
+    return alike + 0.05 * (mine in (full, shirt)) + 0.03 * (player.position == row.position)
 
 
 def league_starts(players: Iterable[Player], teams: Mapping[int, Team], rows: Iterable[Row]) -> dict[int, float]:

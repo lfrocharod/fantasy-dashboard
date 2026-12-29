@@ -48,8 +48,8 @@ before each matchday:
 
 | | Without | With |
 |---|---|---|
-| Distance from what happened (Brier score, lower is better) | 0.185 | **0.180** |
-| ... if the last Champions League match were two matchdays older | 0.186 | **0.173** |
+| Distance from what happened (Brier score, lower is better) | 0.185 | **0.181** |
+| ... if the last Champions League match were two matchdays older (matchdays 4 to 6) | 0.186 | **0.173** |
 | Telling starters from the others (AUC, 1 is perfect) | 0.783 | **0.797** |
 | 64 chances it raised by 0.1 or more: 55% started | 39% | **53%** |
 | 47 chances it lowered by as much: 40% started | 58% | **44%** |

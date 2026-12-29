@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 
 import pytest
@@ -57,6 +59,18 @@ def test_another_club_with_the_same_three_letters() -> None:
     rows = [_row("Ann One", 0.9, club="AZZ"), _row("Bo Two", 0.4), _row("Cy Three", 0.3)]
     assert league_starts(players, TEAMS, rows) == {2: 0.4, 3: 0.3}
     assert league_starts(players, {}, rows) == {}
+
+
+def test_two_spellings_of_a_name() -> None:
+    players = [_player(1, "Rasmus Hojlund", "FWD"), _player(2, "Ann One"), _player(3, "Bo Two")]
+    rows = [_row("Rasmus Højlund", 0.7, "FWD"), _row("Rasmus Kristensen", 0.6, "FWD"), _row("Ann One", 0.4), _row("Bo Twomey", 0.3)]
+    assert league_starts(players, TEAMS, rows) == {1: 0.7, 2: 0.4}
+
+
+def test_the_plain_package_is_enough() -> None:
+    """Vercel runs the update without the `jobs` extra."""
+    code = "import sys; sys.modules['rapidfuzz'] = None; import fantasy.leagues.ucl.sources.premier_league"
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_it_moves_the_start_chance_a_part_of_the_way() -> None:
