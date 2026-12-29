@@ -9,13 +9,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from fantasy import home, scheduled, season
 from fantasy.api.deps import DB, require_user, writable
 from fantasy.api.schemas.home import Freshness, HomeSummary, SyncNow
+from fantasy.api.security import demo_mode
 
 router = APIRouter(prefix="/api", tags=["home"], dependencies=[Depends(require_user)])
 
 
 @router.get("/home", response_model=HomeSummary)
 def home_summary(session: DB) -> HomeSummary:
-    return home.summary(session)
+    return home.summary(session, demo=demo_mode())
 
 
 @router.get("/freshness", response_model=list[Freshness])
