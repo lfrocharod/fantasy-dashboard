@@ -71,8 +71,9 @@ How often depends on the day:
 
 - a quiet day: once;
 - from 24 hours before a deadline until the matchday's last match has ended: hourly;
-- the last 90 minutes before a deadline, and while matches are on: every 15 minutes,
-  by `ucl-check` and `ucl-check-final`. They look at 20, 35 and 50 past the hour,
+- the last 90 minutes before a deadline, the last 80 before each match day's first
+  kickoff, and while matches are on: every 15 minutes, by `ucl-check` and
+  `ucl-check-final`. They look at 20, 35 and 50 past the hour,
   08:20 to 16:50 Mexico City time, Tuesday to Thursday and on Saturdays in May and
   June for the final. With nothing on they end at once, without asking UEFA.
 
