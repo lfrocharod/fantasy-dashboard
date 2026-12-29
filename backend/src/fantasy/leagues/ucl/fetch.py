@@ -19,6 +19,7 @@ from fantasy.leagues.ucl.types import (
     Fixture,
     Player,
     Position,
+    Season,
     Team,
 )
 
@@ -170,12 +171,10 @@ def parse_players(feed: Any, played: Mapping[int, int] | None = None) -> tuple[l
         net = t_in - t_out
         momentum = round(math.tanh(net / 8000.0), 3)
         pos = _SKILL_TO_POS.get(_i(_pick(r, "skill")), "MID")
-        # Penalty-taker signal from last season: missing a penalty is near-proof
-        # you were on them; scored pens (`pS`) too where the feed carries it.
-        pens_missed = _f(_pick(r, "pM", "penaltyMiss"))
-        pens_scored = _f(_pick(r, "pS", "penaltyScored"))
+        # Penalty-taker signal: missing a penalty is near-proof you're on them.
+        # (`pS` is a keeper's penalties saved; the feed doesn't say who scored one.)
         goals = _i(_pick(r, "gS", "goalsScored"))
-        pen_signal[pid] = (pens_missed * 2.0 + pens_scored * 2.0, goals)
+        pen_signal[pid] = (_f(_pick(r, "pM", "penaltyMiss")), goals)
 
         # Live matchday state: `curGDPts` is points banked so far this matchday,
         # `isPlayed`/`teamPlayed` whether they've featured. Both are 0 outside a
@@ -201,6 +200,11 @@ def parse_players(feed: Any, played: Mapping[int, int] | None = None) -> tuple[l
                 status_detail=detail,
                 live_points=_opt_i(live_pts_raw),
                 live_played=live_played,
+                season=Season(
+                    minutes=last_mins, goals=goals, assists=_f(_pick(r, "assist")),
+                    from_outside=_f(_pick(r, "gOB")), penalties_won=_f(_pick(r, "pE")),
+                    recoveries=_f(_pick(r, "bR")), saves=_f(_pick(r, "saves")),
+                ),
             )
         )
         raw_minutes[pid] = last_mins
@@ -245,7 +249,7 @@ def _set_minutes_prior(players: list[Player], raw_minutes: dict[int, float], pla
 
 def _mark_penalty_takers(players: list[Player], pen_signal: dict[int, tuple[float, int]]) -> None:
     """Best-guess first-choice penalty taker per club: whoever has direct penalty
-    evidence (missed/scored one), breaking ties on goals scored. Only a hint."""
+    evidence (missed one), breaking ties on goals scored. Only a hint."""
     by_club: dict[int, list[Player]] = {}
     for p in players:
         by_club.setdefault(p.team_id, []).append(p)
