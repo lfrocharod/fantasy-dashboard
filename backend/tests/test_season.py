@@ -180,7 +180,7 @@ def test_all_four_rest_and_the_check_in_goes_on(all_over: Session, monkeypatch: 
     assert cli.main(["sync", "all"]) == 0 and ran == []
 
     monkeypatch.setitem(daily.LEAGUES, "fpl", lambda *_: 1 / 0)
-    assert daily.send(["fpl"], at(2027, 6, 20)) == "daily message: nothing to do"
+    assert daily.send(at(2027, 6, 20)) == "daily message: nothing to do"
 
     fresh = home._freshness(all_over, alerts := [], dict.fromkeys(("UCL", "FPL", "NFL", "NBA"), True))
     assert alerts == [] and not any(f.stale for f in fresh)

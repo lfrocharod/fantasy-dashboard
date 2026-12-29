@@ -42,12 +42,12 @@ gets one more try a minute later.
 home page also flags any league whose data is going stale.
 
 **One message a day** goes to the same topic, and only when there is something to
-do: FPL waivers, free agents or a deadline coming up, an NBA pickup or a lineup
-to fix, the Champions League deadline. The first sync after 8:00 that finds
-something sends it, on whichever machine. After that only an NBA starter ruled
-out later is told. `DAILY_MESSAGE=0` in the env file stops it at home; a
-repository variable of that name stops it on GitHub, and an environment variable
-on Vercel.
+do: FPL waivers, free agents or a deadline coming up, an NFL or NBA lineup to
+fix, an NBA pickup, the Champions League deadline. The first sync after 8:00 that finds
+something sends it for every league, on whichever machine. After that only an NFL
+or NBA starter ruled out later is told.
+`DAILY_MESSAGE=0` in the env file stops it at home; a repository variable of that
+name stops it on GitHub, and an environment variable on Vercel.
 
 **What the logs say.** No sync prints a league's name or id. On a GitHub
 runner, whose logs are public here, errors show only their type and where they

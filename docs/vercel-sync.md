@@ -19,12 +19,14 @@ Variables**, for **Production** only:
 
 1. `VERCEL_SYNC` with the value `1`.
 2. `HEALTHCHECK_URL` with the ping URL of your healthchecks.io check, marked
-   sensitive. Then the check hears from every run in which no league failed and all
-   three are less than 2 hours old, whoever synced them. Its schedule: `0 5-21 * * *`,
+   sensitive. With a phone channel (3), the check hears from every run that could
+   save its result, so it only reports that the runs themselves stopped. Without
+   one, it hears only when no league failed and all are less than 2 hours old. Its schedule: `0 5-21 * * *`,
    `America/Mexico_City`, grace time 2 hours.
 3. Optional, for the phone: `NTFY_TOPIC`, marked sensitive. It brings the daily
-   message, and one that names a league whose sync fails while its data is over
-   2 hours old (once a day, from 8:00).
+   message, one that names a league that missed two updates in a row (from 8:00),
+   one when the FPL predictions are over two days old, and one when either works
+   again.
 
 They count from the next production deployment: **Deployments** → the newest one →
 **Redeploy**. The site's database access is already there.
@@ -45,6 +47,12 @@ where documents.key = 'sync.times' order by 1, 2;
 `run` is the whole run, starting up included, and also counts runs that found
 nothing to do. It's the process's own count, which can differ from Vercel's. The
 last 60 days are kept.
+
+## Sync now
+
+Home has a button next to FPL, NFL and NBA that updates one league at once, from the
+website itself and only when you're signed in. It leaves a league alone that was
+updated in the last 2 minutes or is being updated. The Champions League has none yet.
 
 ## The FPL model
 

@@ -682,6 +682,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync/{league}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Now
+         * @description Update one league right away: the button on Home.
+         */
+        post: operations["home_sync_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ucl/fixtures": {
         parameters: {
             query?: never;
@@ -4018,6 +4038,14 @@ export interface components {
             /** Tag */
             tag: string;
         };
+        /** SyncNow */
+        SyncNow: {
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "synced" | "fresh" | "failed";
+        };
         /** TeamDossier */
         TeamDossier: {
             /** Attackrating */
@@ -5694,6 +5722,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_sync_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                league: "fpl" | "nfl" | "nba";
+            };
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncNow"];
                 };
             };
             /** @description Validation Error */

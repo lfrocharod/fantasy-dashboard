@@ -13,12 +13,12 @@ phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -96,6 +96,35 @@ def _fpl(session: Session, now: datetime) -> list[Line]:
     return lines
 
 
+def _nfl(session: Session, now: datetime) -> list[Line]:
+    from fantasy.leagues.nfl import views
+    from fantasy.leagues.nfl.players import OUT_STATUS
+
+    lg = views.load(session)
+    roster = lg.my_roster
+    if not roster or lg.season_over:
+        return []
+    raw = {i: r for i, r in session.execute(
+        select(M.DraftPlayer.ext_id, M.DraftPlayer.raw["game"]["kickoff"].astext).where(M.DraftPlayer.sport == "nfl"))}
+    kickoff = {p.ext_id: datetime.fromisoformat(raw[p.ext_id]) for p in roster if raw.get(p.ext_id)}
+    open_ = {p.ext_id for p in roster if kickoff.get(p.ext_id, now) > now}  # not locked by their game yet
+
+    page = [s.player for s in views.recommended(lg).starters if s.player]
+    best = {p.ext_id for p in page}
+    start = [p for p in page if p.slot in ("BE", "IR", "") and p.ext_id in open_]
+    bench = [p for p in roster if p.slot not in ("BE", "IR", "") and p.ext_id not in best
+             and (p.ext_id in open_ or p.ext_id not in kickoff)]  # a bye has no game to lock it
+    if not start:
+        return []
+    # the first game that takes one of the moves away
+    first = min(kickoff[p.ext_id] for p in (*start, *bench) if p.ext_id in kickoff)
+    if not now < first < now + AHEAD:
+        return []
+    return [Line(f"NFL: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")
+                 + f", before {clock(first, now)}",
+                 late=tuple(p.name for p in bench if p.injury in OUT_STATUS))]
+
+
 def _nba(session: Session, now: datetime) -> list[Line]:
     from fantasy.leagues.nba import analysis as A
     from fantasy.leagues.nba import views
@@ -124,12 +153,12 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     return lines
 
 
-# the NFL joins in August, with its other changes
-LEAGUES: dict[str, Callable[[Session, datetime], list[Line]]] = {"ucl": _ucl, "fpl": _fpl, "nba": _nba}
+LEAGUES: dict[str, Callable[[Session, datetime], list[Line]]] = {"ucl": _ucl, "fpl": _fpl, "nfl": _nfl, "nba": _nba}
+KEY = "daily"  # in `documents`: the day of the last message, and who it said was out
 
 
-def send(leagues: Sequence[str], now: datetime | None = None) -> str:
-    """Send the message if one is due. Never raises. Returns what happened, for
+def send(now: datetime | None = None) -> str:
+    """Send the message if one is due, for every league whose season is on. Never raises. Returns what happened, for
     a log that may be public: no names."""
     if os.environ.get("DAILY_MESSAGE") == "0" or not notify.configured():
         return "daily message: off"
@@ -143,8 +172,7 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
         with session_factory()() as session, session.begin():
             session.execute(text("set local statement_timeout = '20s'"))
             session.execute(text("set local idle_in_transaction_session_timeout = '60s'"))  # a run that was cut off
-            wanted = [lg for lg in LEAGUES if lg in leagues]
-            key, day = "daily." + "-".join(wanted), local.date().isoformat()
+            key, day = KEY, local.date().isoformat()
             # two machines at the same moment: the second waits, then sees it was sent
             session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-daily'), hashtext(:key))"), {"key": key})
             last = get_document(session, key) or {}
@@ -152,7 +180,7 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
             told = set(last.get("late", [])) if again else set()
             lines, broken = [], ""
             phases = season.phases(session, at)
-            for lg in (lg for lg in wanted if phases[lg] == "active"):
+            for lg in (lg for lg in LEAGUES if phases[lg] == "active"):
                 try:
                     with session.begin_nested():
                         lines += LEAGUES[lg](session, at)
