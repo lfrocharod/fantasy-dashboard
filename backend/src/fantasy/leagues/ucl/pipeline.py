@@ -20,11 +20,11 @@ from fantasy import MODEL_VERSION
 from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
 from fantasy.core.joblog import print_exception, reason
-from fantasy.leagues.ucl import fetch, live_window
+from fantasy.leagues.ucl import fetch, live_window, rules
 from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
 from fantasy.leagues.ucl.model import club_strength, team_strength
 from fantasy.leagues.ucl.model.chips import chips_played
-from fantasy.leagues.ucl.model.optimizer import BUDGET, OptPlayer, optimise
+from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import (
     blank_projection,
@@ -220,13 +220,12 @@ def run(args: argparse.Namespace) -> int:
             # ---- 5. projections — every remaining league-phase matchday -----
             params.league_avg_goals = team_strength.goals_a_match(fixtures, params.league_avg_goals)
             horizon = max(1, int(params.horizon))
-            last_league_md = 8  # UCL league phase; knockouts (9+) projected once seeded
             if getattr(args, "live", False):
                 plan_mds = [matchday]  # matchday refresh: current MD only
             else:
                 plan_mds = [
                     md for md in sorted({f.matchday for f in fixtures if f.matchday >= matchday})
-                    if md <= max(last_league_md, matchday + horizon - 1)
+                    if md <= max(rules.LEAGUE_PHASE, matchday + horizon - 1)  # later rounds once they're drawn
                 ] or [matchday]
             # Freeze the current matchday's projections once its first game is
             # live — so start/sit xPts don't drift mid-match and the calibration
@@ -1050,12 +1049,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
                md_info=()):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import (
-        UNLIMITED,
-        best_xi,
-        suggest_initial_squad,
-        transfers_left,
-    )
+    from fantasy.leagues.ucl.model.optimizer import best_xi, suggest_initial_squad, transfers_left
 
     picks = picks_override or db.load_my_squad(matchday)
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
@@ -1136,14 +1130,14 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
         bank = float(db.get_settings(["ucl.bank"]).get("ucl.bank") or 0.0)
     except ValueError:
         bank = 0.0
-    budget = round(sum(p.price for p in squad) + bank, 1) if len(squad) == 15 else BUDGET
+    budget = round(sum(p.price for p in squad) + bank, 1) if len(squad) == 15 else rules.budget(matchday)
     # "Ideal" from-scratch squad — the target for a wildcard or the season start.
     ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon, budget=budget)
 
     # Before matchday 1, the play-offs and the round of 16, every change is free.
     # Other matchdays have an open deadline too, but only `transfers_left` are.
     deadline = (db.get_league("ucl") or {}).get("deadline")
-    pre_season = matchday in UNLIMITED and bool(deadline and deadline > datetime.now(UTC))
+    pre_season = matchday in rules.UNLIMITED and bool(deadline and deadline > datetime.now(UTC))
 
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
@@ -1278,7 +1272,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change
     out["freeTransfers"] = free_transfers
     out["freeTransfersSure"] = sure
-    if ideal and ("wildcard" not in played or matchday in UNLIMITED):
+    if ideal and ("wildcard" not in played or matchday in rules.UNLIMITED):
         owned = {p.player_id for p in squad}
         ideal["changesFromCurrent"] = 15 - sum(1 for p in ideal["squad"] if p["playerId"] in owned)
         out["idealSquad"] = ideal

@@ -12,6 +12,15 @@ from datetime import UTC, datetime
 
 import pulp
 
+from fantasy.leagues.ucl import rules
+from fantasy.leagues.ucl.rules import (
+    SQUAD_QUOTA,
+    SQUAD_SIZE,
+    UNLIMITED,
+    XI_MAX,
+    XI_MIN,
+    XI_SIZE,
+)
 from fantasy.leagues.ucl.types import Position
 
 # Score a player for XI selection. Defaults to this-matchday xPts; the transfer
@@ -22,22 +31,6 @@ _Score = Callable[["OptPlayer"], float]
 
 def _XPTS(p: OptPlayer) -> float:  # noqa: N802 - used as a default score fn
     return p.xpts
-
-
-XI_MIN: dict[Position, int] = {"GK": 1, "DEF": 3, "MID": 2, "FWD": 1}
-XI_MAX: dict[Position, int] = {"GK": 1, "DEF": 5, "MID": 5, "FWD": 3}
-XI_SIZE = 11
-MAX_PER_CLUB = 3
-
-SQUAD_QUOTA: dict[Position, int] = {"GK": 2, "DEF": 5, "MID": 5, "FWD": 3}
-SQUAD_SIZE = 15
-BUDGET = 100.0
-# Free transfers, 2026/27: 2 a matchday in the league phase, as many as you like
-# before matchday 1, the knockout play-offs (9) and the round of 16 (11).
-FREE_TRANSFERS = 2
-LEAGUE_PHASE = 8
-UNLIMITED = frozenset({1, 9, 11})
-KNOCKOUT_TRANSFERS = {10: 2, 12: 3, 13: 5, 14: 3, 15: 5, 16: 3, 17: 5}
 
 
 @dataclass(slots=True)
@@ -126,11 +119,6 @@ def _score_squad(squad: list[OptPlayer], score: _Score = _XPTS) -> float:
     return xi + (score(cap) if cap else 0.0)
 
 
-def free_transfers(matchday: int) -> int:
-    """New free transfers for a matchday, before any carried over."""
-    return SQUAD_SIZE if matchday in UNLIMITED else KNOCKOUT_TRANSFERS.get(matchday, FREE_TRANSFERS)
-
-
 def transfers_left(squads: Mapping[int, Collection[int]], matchday: int, *, early: Collection[int] = (),
                    told: tuple[int, int, Collection[int]] | None = None) -> tuple[int, bool]:
     """(free transfers still to use for `matchday`, whether that's certain),
@@ -154,11 +142,10 @@ def transfers_left(squads: Mapping[int, Collection[int]], matchday: int, *, earl
         if start == matchday:
             return left, True
     elif start >= matchday:
-        return free_transfers(matchday), matchday in UNLIMITED
+        return rules.free_transfers(matchday), matchday in UNLIMITED
     piled = False  # the last matchday's changes were more than it had: a chip, or paid for
     for md in range(start + 1, matchday + 1):
-        carried = min(1, left) if 2 < md <= LEAGUE_PHASE else 0
-        left = free_transfers(md) + carried
+        left = rules.free_transfers(md, unused=left)
         if md in UNLIMITED:
             piled = False
             continue
@@ -178,10 +165,12 @@ def plan_transfers(
     squad: list[OptPlayer],
     pool: list[OptPlayer],
     bank: float,
+    *,
+    matchday: int,
     free_transfers: int = 1,
     horizon: int = 2,
     max_moves: int = 2,
-    hit_cost: int = 4,
+    hit_cost: int = rules.TRANSFER_COST,
 ) -> list[dict]:
     """Greedy: repeatedly apply the single transfer with the best net gain over
     the planning horizon, stopping when nothing beats its hit.
@@ -194,6 +183,7 @@ def plan_transfers(
     def hx(p: OptPlayer) -> float:
         return p.hx
 
+    per_club = rules.max_per_club(matchday)
     owned_ids = {p.player_id for p in squad}
     by_pos: dict[Position, list[OptPlayer]] = {"GK": [], "DEF": [], "MID": [], "FWD": []}
     for p in pool:
@@ -218,7 +208,7 @@ def plan_transfers(
                 if cand.price > budget + 1e-9:
                     continue
                 # club limit after swap
-                if cand.club_id != out.club_id and clubs.get(cand.club_id, 0) >= MAX_PER_CLUB:
+                if cand.club_id != out.club_id and clubs.get(cand.club_id, 0) >= per_club:
                     continue
                 trial = [cand if p.player_id == out.player_id else p for p in current]
                 # already a horizon sum — no `* horizon`
@@ -283,7 +273,7 @@ def optimise(
     ]
 
     transfers = plan_transfers(
-        squad, pool, bank=bank, free_transfers=free_transfers, horizon=horizon,
+        squad, pool, bank=bank, matchday=matchday, free_transfers=free_transfers, horizon=horizon,
         max_moves=min(5, max(2, free_transfers)),
     )
 
@@ -303,36 +293,31 @@ def optimise(
 def build_squad(
     pool: list[OptPlayer],
     *,
-    budget: float = BUDGET,
-    max_per_club: int = MAX_PER_CLUB,
-    max_per_club_pos: int = 2,
-    quota: dict[Position, int] | None = None,
-    lock_ids: set[int] | None = None,
+    matchday: int,
+    budget: float | None = None,
 ) -> list[OptPlayer]:
     """Pick the best legal 15 from scratch, maximising summed horizon xPts under
-    the €budget, 2/5/5/3 and max-per-club rules. `max_per_club_pos` caps how many
-    players you can take from one club in the *same position* (3 Barça mids all
-    blank on the same bad night — diversify). `lock_ids` forces players in."""
-    quota = quota or SQUAD_QUOTA
-    lock_ids = lock_ids or set()
+    the rules of `matchday`. `budget`: when yours isn't the standard one. At most
+    two players of the *same position* come from one club (3 Barça mids all blank
+    on the same bad night), or three in the final, which has only two clubs."""
+    budget = rules.budget(matchday) if budget is None else budget
+    per_club = rules.max_per_club(matchday)
+    per_club_pos = 3 if matchday >= rules.FINAL else 2
     prob = pulp.LpProblem("build_squad", pulp.LpMaximize)
     x = {p.player_id: pulp.LpVariable(f"p_{p.player_id}", cat="Binary") for p in pool}
 
     prob += pulp.lpSum(p.hx * x[p.player_id] for p in pool)
-    prob += pulp.lpSum(x.values()) == sum(quota.values())
+    prob += pulp.lpSum(x.values()) == SQUAD_SIZE
     prob += pulp.lpSum(p.price * x[p.player_id] for p in pool) <= budget
-    for pos, n in quota.items():
+    for pos, n in SQUAD_QUOTA.items():
         prob += pulp.lpSum(x[p.player_id] for p in pool if p.position == pos) == n
     clubs = {p.club_id for p in pool}
     for cid in clubs:
-        prob += pulp.lpSum(x[p.player_id] for p in pool if p.club_id == cid) <= max_per_club
+        prob += pulp.lpSum(x[p.player_id] for p in pool if p.club_id == cid) <= per_club
         for pos in ("GK", "DEF", "MID", "FWD"):
             same = [x[p.player_id] for p in pool if p.club_id == cid and p.position == pos]
-            if len(same) > max_per_club_pos:
-                prob += pulp.lpSum(same) <= max_per_club_pos
-    for pid in lock_ids:
-        if pid in x:
-            prob += x[pid] == 1
+            if len(same) > per_club_pos:
+                prob += pulp.lpSum(same) <= per_club_pos
 
     prob.solve(pulp.PULP_CBC_CMD(msg=False))
     if pulp.LpStatus[prob.status] != "Optimal":
@@ -340,10 +325,13 @@ def build_squad(
     return [p for p in pool if x[p.player_id].value() and x[p.player_id].value() > 0.5]
 
 
-def suggest_initial_squad(pool: list[OptPlayer], *, matchday: int, horizon: int, budget: float = BUDGET) -> dict:
+def suggest_initial_squad(
+    pool: list[OptPlayer], *, matchday: int, horizon: int, budget: float | None = None,
+) -> dict:
     """From-scratch recommendation for building your team before the season /
     on a wildcard. XI + captain are picked for the given matchday."""
-    squad = build_squad(pool, budget=budget)
+    budget = rules.budget(matchday) if budget is None else budget
+    squad = build_squad(pool, matchday=matchday, budget=budget)
     if len(squad) < SQUAD_SIZE:
         return {}
     starters, _bench, formation, xi_xpts = best_xi(squad)
