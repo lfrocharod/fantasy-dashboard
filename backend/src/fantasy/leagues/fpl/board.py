@@ -13,9 +13,9 @@ All data from the official APIs (no scraping):
   * fantasy.premierleague.com/api/fixtures/ — the full 380-match schedule with
     official FDR (same team ids), for a horizon of gameweeks.
 
-Playing time is modelled from: recent-GW minutes, season minutes, the
-draft_rank role prior, and a depth-chart bump when the player ahead of them is
-injured/doubtful. An absence lasts until the return date in FPL's news
+The chance to start is learned from who really started (`start_model.py`): recent and
+season minutes, and places in his position that are free now. In the first gameweeks
+it's a blend with the draft_rank role prior. An absence lasts until the return date in FPL's news
 (`availability.py`), not for the rest of the season. Optional per-player overrides via the `draft.fpl.role_overrides`
 setting ({"<id or web_name>": 0.0-1.0}).
 """
@@ -32,6 +32,7 @@ import httpx
 from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
+from fantasy.leagues.fpl import start_model as SM
 from fantasy.leagues.fpl import starts as ST
 from fantasy.leagues.fpl.league import whose
 
@@ -167,6 +168,11 @@ def _avail(el: dict, assume_fit: bool) -> float:
     return 0.55 if status == "d" else 1.0
 
 
+def _started_last(log: Mapping[int, tuple[bool, int]]) -> bool:
+    """Was he in the line-up of the last gameweek his club has played?"""
+    return bool(log) and log[max(log)][0]
+
+
 def _depth_bump(el: dict, siblings: list[dict],
                 chance: Callable[[dict], float] = lambda s: _avail(s, False)) -> float:
     """Extra start probability when a higher-ranked same-position team-mate is
@@ -186,7 +192,12 @@ def _depth_bump(el: dict, siblings: list[dict],
 
 
 def _p_start(el: dict, games: int, recent: list[int], depth_bump: float,
-             override: float | None, assume_fit: bool) -> tuple[float, float]:
+             override: float | None, assume_fit: bool, started: Sequence[bool] = (),
+             opened: float = 0.0) -> tuple[float, float]:
+    """(chance he starts, chance he plays at all). Once the season says enough, it is
+    the learned one (`start_model`); before that, a blend with FPL's draft rank.
+    `recent`: his minutes in the last gameweeks he was available for, `started`:
+    whether he started them, `opened`: places in his position now free."""
     avail = _avail(el, assume_fit)
     if override is not None:
         base = override
@@ -202,32 +213,17 @@ def _p_start(el: dict, games: int, recent: list[int], depth_bump: float,
         mins_rate = min(1.0, mins / (max(1, games) * 90.0))
         season = 0.7 * min(1.0, start_rate) + 0.3 * mins_rate
 
-        if games >= 3:
-            # The season is under way: what the manager has actually done is the
-            # truth. The draft-rank prior is only a small tiebreak now — it was
-            # set before a ball was kicked and gets overruled by real lineups.
-            if recent:
-                rec = 0.75 * (rec_starts / len(recent)) + 0.25 * min(
-                    1.0, sum(recent) / (len(recent) * 90.0)
-                )
-                base = 0.62 * rec + 0.28 * season + 0.10 * rank
-            else:
-                base = 0.68 * season + 0.32 * rank
-            # settled starter — started every one of the last 3+ games
-            if len(recent) >= 3 and all(m >= 60 for m in recent[-3:]):
-                base = max(base, 0.93)
-            # started the most recent game -> at least a coin-flip, more if
-            # well regarded (covers a nailed new signing with one appearance)
-            elif recent and recent[-1] >= 60:
-                base = max(base, 0.5 + 0.4 * rank)
-            # elite name with barely any sample -> probably ramping back up
-            # (injury return / new signing); lean on the pedigree, tentatively
-            elif not recent and rank >= 0.85 and starts == 0:
+        if games >= SM.NEEDS and recent:
+            base = SM.chance(SM.features(recent, list(started), mins, games, el.get("element_type") == 1, opened))
+            depth_bump = 0.0  # `opened` stands for it
+        elif games >= SM.NEEDS:
+            # nothing recent to go by: back from a long absence, or new
+            base = 0.68 * season + 0.32 * rank
+            # an elite name with barely any sample is probably ramping back up;
+            # lean on the pedigree, tentatively
+            if rank >= 0.85 and starts == 0:
                 base = max(base, 0.55)
-            # settled bench — no starts and minimal minutes across a real sample
-            if len(recent) >= 3 and rec_starts == 0 and sum(recent) < 90:
-                base = min(base, 0.20)
-            elif starts == 0 and mins < games * 25 and rank < 0.85 and (not recent or recent[-1] < 60):
+            elif starts == 0 and mins < games * 25 and rank < 0.85:
                 base = min(base, 0.30)
         else:
             # only 1-2 GW in: thin, but not nothing. Blend the little we have
@@ -611,7 +607,6 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                              {t["id"]: t["short_name"] for t in data["teams"]})
         cur_gw = data.get("events", {}).get("current") or (next_gw - 1)
         log = recent_games(c, cur_gw + 1, ST.LOOKBACK)
-        # the chance itself goes by the last three; the reason looks further back
         rec = {eid: {gw: m for gw, (_, m) in g.items() if gw > cur_gw - 3} for eid, g in log.items()}
         duties = set_piece_takers(data["elements"], _classic_elements(c))
         for el in data["elements"]:
@@ -696,7 +691,8 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         mins_seen = _num(el.get("minutes"))
         # his role is judged on the gameweeks he was there for
         out_gws = missed[el["id"]]
-        r_mins = [m for gw, m in sorted(rec.get(el["id"], {}).items()) if gw not in out_gws]
+        fit_log = [x for gw, x in sorted(log.get(el["id"], {}).items()) if gw not in out_gws]
+        r_mins, r_started = [m for _, m in fit_log], [s for s, _ in fit_log]
         seen = max(1, games - len(out_gws) - (el["id"] in waiting))
         siblings = depth.get((el["team"], el["element_type"]), [])
         ovr = _override_for(el)
@@ -717,18 +713,20 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         # every remaining match: projected if he's fit, then times the chance he is
         by_gw: dict[int, list[tuple]] = {}
         own_next = 0.0  # what this file's model alone says
-        bump = 0.0  # for the next match
+        bump = opened = 0.0  # for the next match
         for i, (gw, ish, oc) in enumerate(run):
             bump_i = _depth_bump(el, siblings, lambda s, i=i: chances[s["id"]][i])
+            opened_i = sum(1.0 - chances[s["id"]][i] for s in siblings
+                           if s["id"] != el["id"] and _started_last(log.get(s["id"], {})))
             if i == 0:
-                bump = bump_i
-            ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, assume_fit=True)
+                bump, opened = bump_i, opened_i
+            ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, True, r_started, opened_i)
             own_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games)
             if gw == next_gw:
                 own_next += chance[i] * own_x
             fit_x = round(_mix(own_x, season * kind[i], says[i], games), 2)
             by_gw.setdefault(gw, []).append((chance[i], fit_x, cs, _moved(c, own_x, fit_x), oc, ish))
-        fit_ps, _ = _p_start(el, seen, r_mins, bump, ovr, assume_fit=True)
+        fit_ps, _ = _p_start(el, seen, r_mins, bump, ovr, True, r_started, opened)
         p_start = round(fit_ps * (chance[0] if chance else _avail(el, False)), 3)
         p_any = min(0.99, p_start + 0.13 * (1 - p_start)) if p_start > 0 else 0.0
 
@@ -799,13 +797,11 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         )
         gone = AV.absence(el, today)
         group = mates[(el["team"], el["element_type"])]
-        ahead = {str(s["id"]) for s in siblings
-                 if _num(s.get("draft_rank"), 9999) < _num(el.get("draft_rank"), 9999)}
         start_why = ST.why(
             el, next(m for m in group if m.ext_id == str(el["id"])), group,
             missed=len(out_gws), override=ovr is not None,
-            opened_by=[m for m in group if m.out and m.ext_id in ahead
-                       and any(m.started.values())] if bump >= ST.OPENING else [],
+            opened_by=[m for m in group if m.out and m.ext_id != str(el["id"])
+                       and _started_last(log.get(int(m.ext_id), {}))],
         )
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),
@@ -829,7 +825,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                 "ros_ppg": round(ros_x / ros_gws, 2) if ros_gws else 0.0,
                 "yellows": yc, "yc_to_ban": yc_to_ban, "yc90": yc90,
                 "susp_risk": yc_to_ban <= 1,
-                "p_start": round(p_start, 2), "depth_bump": round(bump, 2),
+                "p_start": round(p_start, 2),
                 "start_why": start_why,
                 "started": [gw for gw, (s, _) in sorted(log.get(el["id"], {}).items()) if s],
                 # while he's out: how much of each window he should be there
