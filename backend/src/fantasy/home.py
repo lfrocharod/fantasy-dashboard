@@ -5,7 +5,7 @@ plus a data-freshness check per league."""
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from fantasy.leagues.nfl import analysis as NA
 from fantasy.leagues.nfl import views as nfl_views
 from fantasy.leagues.nfl.players import OUT_STATUS
 from fantasy.leagues.ucl import team as ucl_team
+from fantasy.leagues.ucl import timing
 from fantasy.leagues.ucl import views as ucl_views
 
 # Updates come every hour through the day; a gap this long means they have stopped.
@@ -277,6 +278,25 @@ def _quiet_sources(session: Session, now: datetime) -> dict[str, str]:
     }
 
 
+def _pace(session: Session, sport: str, phase: season.Phase, by_hand: bool, now: datetime) -> str | None:
+    """How often a league is updated, when that isn't every hour."""
+    until: date | None = None
+    if phase == "paused":
+        return "no updates until " + ("you resume it in Settings" if by_hand else "the next season")
+    if phase == "next":
+        return "no updates until you start the new season in Settings"
+    if phase == "wrapup":
+        until = season.pauses(session, sport)
+    elif sport == "ucl":
+        gap, hourly = timing.pace(session, now)
+        if gap != timing.QUIET:
+            return None
+        until = hourly.astimezone(season.ZONE).date() if hourly else None
+    else:
+        return None
+    return "updates daily" + (f" until {until:%B} {until.day}" if until else "")
+
+
 def _freshness(
     session: Session, alerts: list[S.Alert], active: dict[str, bool], demo: bool = False
 ) -> list[S.Freshness]:
@@ -299,6 +319,7 @@ def _freshness(
                      and now - at > STALE_AFTER.get(tag, STALE))
         out.append(S.Freshness(
             league=tag, updated_at=at.isoformat() if at else None, stale=stale,  # type: ignore[arg-type]
+            pace=_pace(session, tag.lower(), phase, tag.lower() in by_hand, now),
             note=quiet.get(tag) if phase == "active" else None, season=phase, by_hand=tag.lower() in by_hand,
             result=season.result(session, tag.lower()) if phase != "active" else None,
         ))

@@ -106,6 +106,12 @@ def phases(session: Session, now: datetime | None = None) -> dict[str, Phase]:
     return {lg: _phase(doc.get(lg, {}), today) for lg in LEAGUES}
 
 
+def pauses(session: Session, sport: str) -> date | None:
+    """The day a finished season's updates stop."""
+    over = (get_document(session, KEY) or {}).get(sport, {}).get("over")
+    return date.fromisoformat(over) + WRAP_UP if over else None
+
+
 def resting(phase: Phase) -> bool:
     return phase in ("paused", "next")
 

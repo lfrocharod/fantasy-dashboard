@@ -7,7 +7,7 @@
   from 80 minutes before each day's first kickoff       every 15 minutes
   while a match is on                                   every 15 minutes
 
-Pure: the caller reads the deadline and the kickoffs from the database.
+`every` is pure; `pace` reads the deadline and the kickoffs from the database.
 """
 
 from __future__ import annotations
@@ -15,6 +15,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from fantasy.core import models as M
 from fantasy.leagues.ucl.live_window import AFTER_KICKOFF, in_live_window
 
 QUIET, NEAR, CLOSE = timedelta(days=1), timedelta(hours=1), timedelta(minutes=15)
@@ -35,3 +39,15 @@ def every(now: datetime, deadline: datetime | None, kickoffs: Iterable[datetime]
     if starts and starts - DAY_BEFORE <= now <= (kos[-1] if kos else starts) + AFTER_KICKOFF:
         return NEAR
     return QUIET
+
+
+def pace(session: Session, now: datetime) -> tuple[timedelta, datetime | None]:
+    """How far apart updates may be right now, and on a quiet day when they become
+    hourly, if the next deadline is known."""
+    league = session.get(M.League, "ucl")
+    if league is None or league.current_round is None:
+        return QUIET, None
+    kickoffs = [k for k in session.scalars(select(M.Fixture.kickoff).where(M.Fixture.matchday == league.current_round)) if k]
+    gap = every(now, league.deadline, kickoffs)
+    starts = league.deadline or min(kickoffs, default=None)
+    return gap, starts - DAY_BEFORE if gap == QUIET and starts and starts - DAY_BEFORE > now else None
