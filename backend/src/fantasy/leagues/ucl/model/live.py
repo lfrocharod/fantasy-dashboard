@@ -7,19 +7,13 @@ Once the first game of a matchday kicks off this turns the submitted squad into:
   * the **projected finish** — secured points plus xPts for the players still to
     play — after UEFA's *automatic* substitutions (a starter who ends the
     matchday with no appearance is replaced by the first eligible bench player).
-    UCL Fantasy 2025/26 has **no vice-captain**, but the armband can be moved
-    from day to day within the matchday — even off a captain who has already
-    played (they revert to their base score, the new captain's still-to-come
-    score is doubled). So the captain call stays live until there's no
-    not-yet-kicked-off XI player left to move it to.
-  * **manual-sub** levers that are still legal and worth pulling — between match
-    days you may swap up to 4 not-yet-played starters for bench players whose
-    teams are also still to play (a subbed-out player scores 0, so we only ever
-    suggest moving one who hasn't kicked off). Any manual change — a sub or a
-    new captain — switches UEFA's auto-subs off for the matchday (rules
-    2026/27), so a lever has to beat what that gives up. None of this is
-    possible on a matchday where every game kicks off together (MD8, the
-    final).
+    UCL Fantasy has **no vice-captain**, but the armband can be moved to a
+    starter still to play, even off a captain who has already played.
+  * the **changes worth making** between match days: starters to take off,
+    whether they've played or not, for bench players still to play, and a new
+    captain. `in_play` weighs them against UEFA's automatic subs, which any
+    change switches off. None of it is possible on a matchday where every game
+    kicks off together (MD8, the final).
 
 Pure function of plain dataclasses; unit-tested in tests/test_live.py.
 """
@@ -29,17 +23,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fantasy import MODEL_VERSION
+from fantasy.leagues.ucl.model import in_play
+from fantasy.leagues.ucl.model.projections import comes_on
 from fantasy.leagues.ucl.types import Fixture, Player, Projection, SquadPick, Team, TeamSheet
 
 # Starting-XI shape UEFA allows once the keeper is fixed.
 _XI_MIN = {"GK": 1, "DEF": 3, "MID": 2, "FWD": 1}
 _XI_MAX = {"GK": 1, "DEF": 5, "MID": 5, "FWD": 3}
 
-# Don't nag about a manual sub unless it clearly gains.
-MANUAL_SUB_MIN_GAIN = 1.5
-# Don't suggest moving the armband for a marginal xPts edge.
-CAPTAIN_SWITCH_MIN_GAIN = 1.0
-MAX_MANUAL_SUBS = 4
 _LIVE = ("live", "finished")
 _PENDING = ("upcoming", "none")
 
@@ -84,6 +75,25 @@ def _projected(r: dict) -> float:
         left = max(0.0, 1.0 - min(90, r.get("minute") or 0) / 90.0)
         return float(r["actual"] or 0) + left * r["xpts"]
     return float(r["xpts"])
+
+
+def _changes_by(fixtures: list[Fixture]) -> datetime | None:
+    """The next match day's first kickoff, while your team can be changed: every
+    match of the days that have begun is over. None during a match day, and after
+    the last one."""
+    begun = {f.kickoff.date() for f in fixtures if f.kickoff and f.status in _LIVE}
+    if any(f.status != "finished" for f in fixtures if f.kickoff and f.kickoff.date() in begun):
+        return None
+    return min((f.kickoff for f in fixtures if f.kickoff and f.kickoff.date() not in begun), default=None)
+
+
+def _man(r: dict) -> in_play.Man:
+    waiting = r["matchState"] == "upcoming"
+    return in_play.Man(
+        id=r["playerId"], position=r["position"], order=r["benchOrder"], waiting=waiting,
+        points=r["xpts"] if waiting else float(r["actual"] or 0),
+        plays=r["_plays"] if waiting else float(bool(r["played"] or r["actual"])),
+    )
 
 
 def _swap_ok(out_pos: str, in_pos: str, counts: dict[str, int]) -> dict[str, int] | None:
@@ -157,6 +167,7 @@ def build_live_state(
         if state in _PENDING and pk.player_id in confirmed and pk.player_id in fresh:
             pr = fresh[pk.player_id]
         xpts = round(pr.xpts, 1) if pr else 0.0
+        starts = pr.p_start if pr else 0.0
         actual = p.live_points if state in _LIVE else None
         played = bool(p.live_played)
         # Definitely didn't play: their game is over and they never featured.
@@ -171,6 +182,7 @@ def build_live_state(
             "isStarter": pk.is_starter, "isCaptain": pk.is_captain, "isVice": pk.is_vice,
             "benchOrder": pk.bench_order, "dnp": dnp, "effRole": None,
             "confirmed": confirmed.get(pk.player_id), "_pre": pre,
+            "_plays": starts + (1.0 - starts) * comes_on(starts),
         }
 
     rows = [r for pk in picks if (r := mk_row(pk))]
@@ -182,7 +194,6 @@ def build_live_state(
     xi_ids = {r["playerId"] for r in starters}
     counts = _count(starters)
     auto: list[dict] = []
-    auto_pairs: list[tuple[dict, dict]] = []
     used: set[int] = set()
     # none at all once the team was changed in play: UEFA won't make them
     for s in [] if changed else sorted((r for r in starters if r["dnp"]), key=lambda r: -r["xpts"]):
@@ -197,87 +208,72 @@ def build_live_state(
             xi_ids.add(b["playerId"])
             used.add(b["playerId"])
             s["effRole"], b["effRole"] = "auto-out", "auto-in"
-            auto_pairs.append((s, b))
             auto.append({"outName": s["name"], "outPos": s["position"],
                          "inName": b["name"], "inPos": b["position"],
                          "reason": f"{s['name']} did not feature"})
             break
 
-    # UEFA only auto-subs a team nobody touched during the matchday: one manual
-    # sub or a new captain and the auto-subs are off. One that brings in a bench
-    # player still to play can be redone by hand, for one of the 4 subs; the
-    # points of a bench player who has already played can't — that's what any
-    # manual change gives up.
-    redo = [(s, b) for s, b in auto_pairs if b["matchState"] in _PENDING]
-    lost = [(s, b) for s, b in auto_pairs if b["matchState"] not in _PENDING]
-    manual_cost = round(sum(_projected(b) for _, b in lost), 1)
-    redo_note = "; ".join(f"sub {s['name']} out for {b['name']} by hand" for s, b in redo)
-    lost_note = ", ".join(f"{b['name']}'s {_projected(b):.0f}" for _, b in lost)
-
-    # ---- captain ------------------------------------------------------
-    # UCL Fantasy 2025/26 has NO vice-captain. You CAN move the armband from day
-    # to day within a matchday — even away from a captain who has already played:
-    # they revert to their base score and the new captain (whose team must still
-    # be to play) is doubled instead. So the decision stays live as long as there
-    # is a not-yet-kicked-off XI player to move it to. It closes only on a
-    # single-slot matchday (MD8 / the final) where everything starts at once.
+    # ---- changes between match days -----------------------------------
+    changes_by = _changes_by(md_fx)
     cap = next((r for r in rows if r["isCaptain"]), None)
     vice = next((r for r in rows if r["isVice"]), None)  # shown as "(V)" only
+    plan = in_play.Plan(captain=cap["playerId"] if cap else None)
+    if changes_by:
+        plan = in_play.best_changes(
+            [_man(r) for r in starters], [_man(r) for r in bench], plan.captain,
+            in_play.MAX_SWAPS - (sheet.in_play_subs if sheet else 0), auto_subs_on=not changed)
+    manual = [{
+        "outName": by_id[off.id]["name"], "outPos": off.position,
+        "outActual": None if off.waiting else off.points, "outXpts": round(off.points, 1),
+        "inName": by_id[on.id]["name"], "inPos": on.position, "inXpts": round(on.points, 1),
+        "gain": round(on.points - off.points, 1),
+        "reason": (None if off.waiting else "he didn't play" if not off.plays else
+                   "UEFA doesn't allow it if he was sent off" if off.points < 0 else None),
+    } for off, on in plan.swaps]
+
+    # ---- captain ------------------------------------------------------
     cap_eff, cap_note, cap_switch, cap_rec = cap, None, None, None
     cap_locked = True
     if cap:
-        cap_played = cap["matchState"] in _LIVE
-        cap_banked = float(cap["actual"] or 0) if cap_played else None
-        # what the armband is worth right now if left alone: banked points once
-        # the captain has featured, otherwise their projection.
-        held = cap_banked if cap_played else cap["xpts"]
-
-        alts = sorted(
-            (r for r in starters
-             if r["matchState"] in _PENDING and r["playerId"] != cap["playerId"]),
-            key=lambda r: -r["xpts"],
-        ) if in_play_open else []
-        best_alt = alts[0] if alts else None
-        cap_locked = best_alt is None
-
-        gross = best_alt["xpts"] - held if best_alt else 0.0
-        if best_alt and gross - manual_cost >= CAPTAIN_SWITCH_MIN_GAIN:
-            gain = round(gross - manual_cost, 1)
-            cap_switch = {
-                "toPlayerId": best_alt["playerId"], "toName": best_alt["name"],
-                "toXpts": best_alt["xpts"], "fromName": cap["name"],
-                "fromXpts": round(held, 1), "gain": gain,
-            }
+        later = sorted((r for r in rows if r["matchState"] == "upcoming" and r is not cap),
+                       key=lambda r: -r["xpts"]) if in_play_open else []
+        cap_locked = not later
+        played, held = cap["matchState"] in _LIVE, _projected(cap)
+        new = by_id[plan.captain] if plan.captain not in (None, cap["playerId"]) else None
+        rival = next((r for r in later if r["isStarter"]), None)
+        if new:
             cap_rec = "switch"
-            cap_note = (
-                f"CHANGE the (C): {cap['name']} keeps {cap_banked:.0f} as base — "
-                f"double {best_alt['name']} ({_f1(best_alt['xpts'])} proj) instead, +{gain}"
-                if cap_played else
-                f"CHANGE the (C): {cap['name']} ({_f1(cap['xpts'])}) → "
-                f"{best_alt['name']} ({_f1(best_alt['xpts'])}) — +{gain} projected, "
-                "neither has kicked off"
-            )
-            if auto_pairs:
-                cap_note += (" — a new captain switches off UEFA's auto-subs"
-                             + (f": {redo_note}" if redo else "")
-                             + (f" (net of {lost_note} you give up)" if lost else ""))
-        elif best_alt and gross >= CAPTAIN_SWITCH_MIN_GAIN:
-            cap_rec = "keep"
-            cap_note = (
-                f"KEEP the (C) on {cap['name']} — moving it to {best_alt['name']} "
-                f"(+{_f1(gross)}) would switch off UEFA's auto-subs and give up {lost_note}"
-            )
-        elif best_alt:
-            cap_rec = "keep"
-            if cap_played:
-                cap_note = (
-                    f"KEEP the (C) on {cap['name']} — {cap_banked:.0f} banked (×2 = "
-                    f"{cap_banked * 2:.0f}) already beats {best_alt['name']}'s "
-                    f"{_f1(best_alt['xpts'])} projection"
-                )
+            cap_switch = {
+                "toPlayerId": new["playerId"], "toName": new["name"], "toXpts": new["xpts"],
+                "fromName": cap["name"], "fromXpts": round(held, 1), "gain": round(new["xpts"] - held, 1),
+            }
+            edge = f"+{_f1(new['xpts'] - held)}"
+            if any(off.id == cap["playerId"] for off, _ in plan.swaps):
+                cap_note = f"CHANGE the (C): {cap['name']} goes off, so double {new['name']} ({_f1(new['xpts'])} proj)"
+            elif played:
+                cap_note = (f"CHANGE the (C): {cap['name']} keeps {held:.0f} as base — double {new['name']} "
+                            f"({_f1(new['xpts'])} proj) instead, {edge}")
             else:
-                edge = f", {_f1(cap['xpts'] - best_alt['xpts'])} clear of {best_alt['name']}"
-                cap_note = f"KEEP the (C) on {cap['name']} — still your top projection{edge}"
+                cap_note = (f"CHANGE the (C): {cap['name']} ({_f1(held)}) → {new['name']} "
+                            f"({_f1(new['xpts'])}) — {edge} projected, neither has kicked off")
+        elif later and not changes_by:
+            cap_rec = "keep"
+            cap_note = (f"(C) on {cap['name']}" + (f": {cap['actual'] or 0:.0f} so far" if played else "")
+                        + ". Once today's matches are over you can still give it to someone who plays later")
+        elif later:
+            cap_rec = "keep"
+            cap_note = f"KEEP the (C) on {cap['name']}"
+            if rival and rival["xpts"] - held >= in_play.WORTH_IT:
+                cap_note += (f" — moving it to {rival['name']} (+{_f1(rival['xpts'] - held)}) would switch off "
+                             f"UEFA's automatic subs, worth about {_f1(plan.auto_subs)}")
+            elif rival and played:
+                cap_note += (f" — {held:.0f} banked (×2 = {held * 2:.0f}) "
+                             + (f"already beats {rival['name']}'s {_f1(rival['xpts'])} projection"
+                                if held >= rival["xpts"] else
+                                f"against {rival['name']}'s {_f1(rival['xpts'])} projection: too close to change it"))
+            elif rival:
+                cap_note += (f" — still your top projection, {_f1(held - rival['xpts'])} clear of {rival['name']}"
+                             if held >= rival["xpts"] else f" — {rival['name']} is too close to change it")
         elif not in_play_open and cap["matchState"] in _PENDING:
             cap_rec = "locked"
             cap_note = (
@@ -296,7 +292,7 @@ def build_live_state(
             hind = (
                 f" (model's top pick was {top['name']})"
                 if top and top["playerId"] != cap["playerId"]
-                and top["xpts"] - cap["xpts"] >= CAPTAIN_SWITCH_MIN_GAIN else ""
+                and top["xpts"] - cap["xpts"] >= in_play.WORTH_IT else ""
             )
             cap_note = f"{cap['name']}: {(cap['actual'] or 0) * 2} pts (×2), locked in{hind}"
 
@@ -309,60 +305,10 @@ def build_live_state(
         proj_pts += _projected(cap_eff)
     pre_match = sum(r["_pre"] for r in starters) + (cap["_pre"] if cap else 0.0)
 
-    # ---- manual-sub levers still worth pulling ------------------------
-    # Between match days you may sub out up to 4 starters *whose team hasn't
-    # played yet* for bench players whose team also hasn't played. A subbed-out
-    # player scores 0, so there's never a reason to move one who has featured —
-    # UEFA's auto-subs cover the players who end the matchday on 0 minutes, but
-    # only if nothing was changed by hand: the subs worth making have to beat
-    # what's lost, and the auto-subs that can be redone are listed first.
-    # Nothing can be moved on a single-slot matchday (MD8, the final).
-    manual: list[dict] = []
-    subs_left = MAX_MANUAL_SUBS - (sheet.in_play_subs if sheet else 0)
-    if in_play_open:
-        auto_in = {b["playerId"] for _, b in auto_pairs}
-        pend_starters = sorted(
-            (by_id[i] for i in xi_ids
-             if by_id[i]["matchState"] in _PENDING and i not in auto_in),
-            key=lambda r: r["xpts"],  # weakest projected first
-        )
-        avail_bench = sorted(
-            (b for b in bench if b["playerId"] not in used and b["matchState"] in _PENDING),
-            key=lambda b: -b["xpts"],
-        )
-        m_counts = _count(eff_xi)
-        taken: set[int] = set()
-        for s in pend_starters:
-            if len(manual) >= subs_left - len(redo):
-                break
-            for b in avail_bench:
-                if b["playerId"] in taken or b["xpts"] - s["xpts"] < MANUAL_SUB_MIN_GAIN:
-                    continue
-                trial = _swap_ok(s["position"], b["position"], m_counts)
-                if trial is None:
-                    continue
-                m_counts = trial
-                taken.add(b["playerId"])
-                manual.append({"outName": s["name"], "outPos": s["position"],
-                               "outActual": None, "outXpts": round(s["xpts"], 1),
-                               "inName": b["name"], "inPos": b["position"],
-                               "inXpts": b["xpts"], "gain": round(b["xpts"] - s["xpts"], 1)})
-                break
-        if manual and sum(m["gain"] for m in manual) - manual_cost < MANUAL_SUB_MIN_GAIN:
-            manual = []  # not worth switching UEFA's auto-subs off
-        elif manual and redo:
-            manual = [
-                {"outName": s["name"], "outPos": s["position"], "outActual": 0.0, "outXpts": 0.0,
-                 "inName": b["name"], "inPos": b["position"], "inXpts": b["xpts"],
-                 "gain": round(b["xpts"], 1),
-                 "reason": "redoes UEFA's auto-sub, which a manual change switches off"}
-                for s, b in redo
-            ] + manual
-
     for r in rows:
         if r["effRole"] is None:
             r["effRole"] = "start" if r["isStarter"] else "bench"
-        del r["_pre"]
+        del r["_pre"], r["_plays"]
 
     all_done = all(f.status == "finished" for f in md_fx)
     return {
@@ -377,10 +323,14 @@ def build_live_state(
         "projectedFinish": round(proj_pts, 1),
         "preMatchProjection": round(pre_match, 1),
         "benchSlots": len(bench),
-        # up to 4 sub-outs are allowed between match days; false once the whole
-        # matchday is a single kickoff slot (MD8, the final) — nothing can move.
+        # false when the whole matchday is a single kickoff slot (MD8, the
+        # final): nothing can be changed once it's under way.
         "inPlayOpen": in_play_open,
-        "maxManualSubs": MAX_MANUAL_SUBS,
+        "maxManualSubs": in_play.MAX_SWAPS,
+        # until when the changes can be made; none while a match day is on
+        "changesBy": _iso(changes_by),
+        "changesGain": round(plan.gain, 1),  # all of them together, without the automatic subs
+        "autoSubsWorth": round(plan.auto_subs, 1),
         # subs you made in play, which switch UEFA's automatic ones off
         "inPlaySubs": sheet.in_play_subs if sheet else 0,
         "autoSubsOff": changed,

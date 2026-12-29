@@ -285,6 +285,9 @@ class LiveState(Schema):
     # subs you made in play, which (as does moving the armband) switch UEFA's automatic subs off
     in_play_subs: int = 0
     auto_subs_off: bool = False
+    changes_by: str | None = None  # the next match day's first kickoff, once today's matches are over
+    changes_gain: float = 0.0  # `manual_subs` and the captain's switch together, automatic subs taken off
+    auto_subs_worth: float = 0.0
     fixtures: list[LiveFixture] = []
     squad: list[LiveSquadRow] = []
     auto_subs: list[LiveSub] = []

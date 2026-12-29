@@ -187,7 +187,7 @@ def test_captain_blank_loses_the_double_no_vice():
     assert out["projectedFinish"] == 22.0
 
 
-def test_manual_sub_flagged_for_a_yet_to_play_starter():
+def test_a_weak_starter_still_to_play_goes_off_too():
     # day-1 games done; the club-5/6 game is still to come, so a weak day-2
     # starter can be swapped for a stronger day-2 bench player.
     players = _squad_players()
@@ -231,7 +231,7 @@ def test_a_published_team_sheet_revalues_a_player_still_to_play():
     players = _squad_players()
     for p in players:
         if p.team_id <= 4:
-            p.live_points, p.live_played = 2, True
+            p.live_points, p.live_played = 5, True  # nobody worth taking off for a 4
     fwd5 = next(p for p in players if p.team_id == 5 and p.position == "FWD")
     bench_fwd = next(p for p in players if p.team_id == 6 and p.position == "FWD")
     fresh = _proj(players, xpts=4.0)
@@ -274,30 +274,79 @@ def test_no_auto_subs_once_the_team_was_changed_in_play():
     assert changed["projectedFinish"] < untouched["projectedFinish"]  # the defender stays on 0
 
 
-def test_a_manual_sub_has_to_beat_the_auto_sub_it_switches_off():
-    """The defender's auto-sub brings in a bench defender who already scored 2;
-    any manual change gives those up, so a +2.5 sub isn't worth making."""
+def test_a_change_has_to_beat_the_auto_sub_it_switches_off():
+    """The defender's auto-sub brings in a bench defender who already scored 5;
+    any change gives those up, so a forward who adds 2.5, and 1.5 more as captain,
+    isn't worth it."""
     players = _day_one_done(1)
+    for p in players:
+        p.live_points = 5 if p.live_played else 0
     fx = _fx("finished", "finished", "upcoming")
     proj = _proj(players, xpts=4.0)
     bench_fwd = next(pr for pr in proj if pr.player_id == players[14].uefa_player_id)
-    bench_fwd.xpts = 6.5  # +2.5 over the club-5 forward still to play
+    bench_fwd.xpts = 6.5  # the club-5 forward still to play is good for 4, the captain got 5
     out = build_live_state(players, TEAMS, fx, proj, _picks(players), 1)
-    assert out["manualSubs"] == []
-    bench_fwd.xpts = 8.0  # +4.0: worth it even net of the 2
+    assert out["manualSubs"] == [] and out["changesGain"] == 0
+    assert out["autoSubsWorth"] > 5  # and whoever of the forwards may not play
+    bench_fwd.xpts = 13.0  # worth it even without them
     out = build_live_state(players, TEAMS, fx, proj, _picks(players), 1)
-    assert [(s["outName"], s["inName"]) for s in out["manualSubs"]] == [(players[10].name, players[14].name)]
+    assert (out["manualSubs"][0]["outName"], out["manualSubs"][0]["inName"]) == (players[10].name, players[14].name)
+    assert out["captain"]["switch"]["toName"] == players[14].name
+    assert 11 < out["changesGain"] < 12  # 9 for him, 8 for the armband, less the automatic subs
 
 
-def test_an_auto_sub_that_can_be_redone_by_hand_is_listed_first():
-    players = _day_one_done(4)  # a club-1 midfielder
-    players[11].live_points = players[12].live_points = 0  # the bench GK and DEF didn't play
-    players[11].live_played = players[12].live_played = False
-    fx = _fx("finished", "finished", "upcoming")
+# ---- changes between match days ----------------------------------------------------------
+
+
+def _evening(points: dict[int, int], xpts: dict[int, float]):
+    """Everyone at clubs 1-4 has played for 6 points and those still to play are
+    good for 4, except the ones given by their place in the squad."""
+    players = _squad_players()
+    for i, p in enumerate(players):
+        if p.team_id <= 4:
+            p.live_points, p.live_played = points.get(i, 6), True
     proj = _proj(players, xpts=4.0)
-    next(pr for pr in proj if pr.player_id == players[14].uefa_player_id).xpts = 8.0
-    out = build_live_state(players, TEAMS, fx, proj, _picks(players), 1)
-    redo, sub = out["manualSubs"]
-    assert (redo["outName"], redo["inName"]) == (players[4].name, players[13].name)
-    assert "auto-sub" in redo["reason"]
-    assert (sub["outName"], sub["inName"]) == (players[10].name, players[14].name)
+    for i, x in xpts.items():
+        proj[i].xpts = x
+    return players, proj
+
+
+def test_a_starter_who_played_badly_goes_off_for_one_still_to_play():
+    players, proj = _evening({4: 1}, {13: 5.0})  # a midfielder on 1, a bench midfielder tomorrow
+    out = build_live_state(players, TEAMS, _fx("finished", "finished", "upcoming"), proj, _picks(players), 1)
+    swap, = out["manualSubs"]
+    assert (swap["outName"], swap["outActual"], swap["inName"], swap["gain"]) == ("P14", 1, "P23", 4.0)
+    # together they're worth a little less: a change switches the automatic subs off
+    assert 3.0 < out["changesGain"] < 4.0
+    assert out["changesBy"] == _D2.isoformat()
+    assert out["captain"]["recommendation"] == "keep"
+    assert out["projectedFinish"] == out["securedPoints"] + 4.0  # your team as it is
+
+
+def test_no_advice_while_the_days_matches_are_on():
+    """He could still score, and the team can't be changed before they're over."""
+    players, proj = _evening({4: 1, 8: 1}, {10: 9.0, 13: 5.0})
+    for today in ("live", "upcoming"):
+        out = build_live_state(players, TEAMS, _fx("finished", today, "upcoming"), proj, _picks(players), 1)
+        assert out["manualSubs"] == [] and out["changesBy"] is None
+        assert out["captain"]["recommendation"] == "keep" and out["captain"]["switch"] is None
+        assert "1 so far" in out["captain"]["note"]
+
+
+def test_a_captain_who_goes_off_hands_over_the_armband():
+    players, proj = _evening({8: 0}, {14: 7.0})  # the captain scored 0, a bench forward plays tomorrow
+    out = build_live_state(players, TEAMS, _fx("finished", "finished", "upcoming"), proj, _picks(players), 1)
+    assert [(s["outName"], s["inName"]) for s in out["manualSubs"]] == [("P18", "P24")]
+    assert out["captain"]["switch"]["toName"] == "P24"
+    assert "goes off" in out["captain"]["note"]
+
+
+def test_only_the_changes_you_have_left():
+    players, proj = _evening({4: 1, 5: 1, 9: 1}, {13: 6.0, 14: 6.0})
+    fx = _fx("finished", "finished", "upcoming")
+
+    def off(used: int) -> int:
+        sheet = TeamSheet(in_play_subs=used)
+        return len(build_live_state(players, TEAMS, fx, proj, _picks(players), 1, sheet=sheet)["manualSubs"])
+
+    assert (off(0), off(3), off(4)) == (2, 1, 0)

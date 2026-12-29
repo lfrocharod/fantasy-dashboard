@@ -2256,11 +2256,23 @@ export interface components {
              */
             autoSubsOff: boolean;
             /**
+             * Autosubsworth
+             * @default 0
+             */
+            autoSubsWorth: number;
+            /**
              * Benchslots
              * @default 0
              */
             benchSlots: number;
             captain: components["schemas"]["LiveCaptain"] | null;
+            /** Changesby */
+            changesBy: string | null;
+            /**
+             * Changesgain
+             * @default 0
+             */
+            changesGain: number;
             /**
              * Fixtures
              * @default []

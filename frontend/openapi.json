@@ -3752,6 +3752,11 @@
             "title": "Autosubsoff",
             "type": "boolean"
           },
+          "autoSubsWorth": {
+            "default": 0.0,
+            "title": "Autosubsworth",
+            "type": "number"
+          },
           "benchSlots": {
             "default": 0,
             "title": "Benchslots",
@@ -3766,6 +3771,22 @@
                 "type": "null"
               }
             ]
+          },
+          "changesBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changesby"
+          },
+          "changesGain": {
+            "default": 0.0,
+            "title": "Changesgain",
+            "type": "number"
           },
           "fixtures": {
             "default": [],
@@ -3870,6 +3891,9 @@
           "maxManualSubs",
           "inPlaySubs",
           "autoSubsOff",
+          "changesBy",
+          "changesGain",
+          "autoSubsWorth",
           "fixtures",
           "squad",
           "autoSubs",

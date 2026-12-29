@@ -547,26 +547,29 @@ def _sample_squad(payload: Any) -> list[SquadPick]:
 
 
 def _maybe_alert(db, live: dict) -> None:
+    """Tell the phone what to change between match days, once for each advice, and
+    if the next line-ups make it wrong."""
     import hashlib
 
     from fantasy.core.notify import notify
 
-    bits = [
-        f"SUB {s['outName']}→{s['inName']} (+{s['gain']})"
-        for s in live.get("manualSubs", [])
-    ]
-    cap = live.get("captain") or {}
-    if cap.get("recommendation") == "switch" and cap.get("switch"):
-        sw = cap["switch"]
-        bits.append(f"MOVE (C) {sw['fromName']}→{sw['toName']} (+{sw['gain']})")
-    if not bits:
+    subs, cap = live.get("manualSubs", []), live.get("captain") or {}
+    move = cap.get("switch") if cap.get("recommendation") == "switch" else None
+    md, last = live["matchday"], db.get_settings([Keys.LAST_ALERT_HASH]).get(Keys.LAST_ALERT_HASH) or ""
+    if subs or move:
+        names = [s[k] for s in subs for k in ("outName", "inName")] + ([move["toName"]] if move else [])
+        mark = f"{md}:{hashlib.sha1('|'.join(names).encode()).hexdigest()[:16]}"
+        bits = [f"{s['outName']} off for {s['inName']} (+{s['gain']})" for s in subs]
+        if move:
+            bits.append(f"captain {move['toName']} (+{move['gain']})")
+        body = (f"{' · '.join(bits)}. Together +{live['changesGain']}, before the next match day's first kickoff. "
+                "It can't be undone, so wait for the line-ups if you can.")
+    elif live.get("changesBy") and not live.get("autoSubsOff") and last.startswith(f"{md}:") and last != f"{md}:none":
+        mark, body = f"{md}:none", "The changes are no longer worth it. If you haven't made them, leave your team as it is."
+    else:
         return
-    body = " · ".join(bits)
-    digest = hashlib.sha1(body.encode()).hexdigest()[:16]
-    if db.get_settings([Keys.LAST_ALERT_HASH]).get(Keys.LAST_ALERT_HASH) == digest:
-        return
-    if notify(f"CL MD{live['matchday']} — action needed", body):
-        db.set_setting(Keys.LAST_ALERT_HASH, digest)
+    if last != mark and notify(f"CL MD{md}: your team between match days", body):
+        db.set_setting(Keys.LAST_ALERT_HASH, mark)
         _log(f"live: pushed alert — {body}")
 
 
