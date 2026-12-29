@@ -86,6 +86,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   follow this season's goals.
 - You stay signed in for 30 days after your last visit, not after signing in.
 - Vercel builds only `main`. Preview links on pull requests are gone.
+- **NFL:** projections are ESPN's alone. FantasyPros' expert ranks are gone from
+  them and from the draft board, which shows ESPN's own draft rank instead: in
+  this season's weeks they changed the average miss by 0.05 points a player.
+- Vercel's hourly sync covers the NFL too, saves how much processor time each
+  league took, and tells your phone which league keeps failing.
 - GitHub tries to sync three times an hour, because it drops some scheduled runs.
   The home machine also syncs FPL, NFL or NBA when its data is more than two
   hours old.
