@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { $api, fetchClient } from "@/api/client";
 import { relTime } from "./format";
+import { NewVersion } from "./NewVersion";
 import { Loading } from "./ui";
 
 const LINKS = [
@@ -76,6 +77,7 @@ export function Layout() {
   }
   return (
     <>
+      <NewVersion />
       {session.data.demo && <DemoBanner />}
       <TopNav demo={session.data.demo} />
       <main className="mx-auto max-w-6xl px-4 py-6">
