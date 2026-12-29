@@ -218,6 +218,7 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **UCL:** two expected-goals columns that were always 0, the match ratings and
   the list of players without data. The last two came from Sofascore, which has
   refused the app since October; its reader is gone too.
+- Two tables and eight columns that nothing used any more. They were empty.
 
 ## [2.1.5] — 2026-10-15
 

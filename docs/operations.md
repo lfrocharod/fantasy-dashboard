@@ -112,10 +112,7 @@ League matchdays from before the log began are worked out from the predictions
 saved in time (`src/fantasy/advice_past.py`) and marked with a star: the app had
 no such page then, so nobody saw that advice.
 
-To undo it, revert the change; the unused table can stay. To remove it too, after
-the revert is live: `drop table advice_log` and `update alembic_version set
-version_num = '0004_drop_legacy_settings'`, which is all the migration's
-downgrade does.
+To undo it, revert the change; the unused table can stay.
 
 ## What does need a human
 
