@@ -130,6 +130,13 @@ def comes_on(p_start: float) -> float:
 # 2 to 6 of 2026/27 anything from 1 to 3 does about as well for the others.)
 OTHER_SIGNALS_WORTH: dict[Position, float] = {"GK": 0.5, "DEF": 2.0, "MID": 2.0, "FWD": 2.0}
 
+# How much his chance to start in the league now counts, where it's known (English
+# clubs, see sources/premier_league.py). On matchdays 2 to 6 of 2026/27 (some 130
+# players of 5 clubs) it brought the start chances closer to what happened on all
+# five. From 0.2 to 0.4 does about as well; the older the last Champions League
+# match, the more it should count, and before matchday 7 that's six weeks.
+LEAGUE_NOW_WORTH = 0.3
+
 # What a flag takes off a player's start chance on the day of a match. It fades
 # for matches further off: of the 353 players flagged before matchdays 4 to 6 of
 # 2026/27, 7% started that matchday (14% of their usual chance), 25% started the
@@ -156,6 +163,8 @@ def compose_start(
     Returns (p_start, disagreement, why). Sources, in rough order of trust:
       * uefa_minutes     — his share of the club's Champions League minutes this
                            season, each match counting as one
+      * league_start     — for the English clubs, his chance to start in the
+                           league now, on top of all the others
       * recent_form      — starts / minutes in the last few league matches
       * understat_mins   — domestic-league minutes share
       * a flat 0.70 prior anchors players we know nothing about.
@@ -240,6 +249,9 @@ def compose_start(
         others = OTHER_SIGNALS_WORTH[player.position]
         base = (n * mp + others * base) / (n + others)
         why = f"uefa_minutes {mp:.2f} over {n}, {why}"
+    if player.league_start is not None:
+        base += LEAGUE_NOW_WORTH * (player.league_start - base)
+        why = f"league now {player.league_start:.2f}, {why}"
     if fit < 1:
         base *= fit
         why += f" · {player.status_detail or 'doubtful'}"
@@ -392,6 +404,7 @@ def project_player(
             # for the reason (start_reasons.py)
             "minutes_share": round(player.minutes_prior, 3),
             "club_matches": float(player.club_matches),
+            **({} if player.league_start is None else {"league_start": round(player.league_start, 2)}),
             "confirmed": 1.0 if confirmed == "start" else (-1.0 if confirmed == "bench" else 0.0),
         },
     )

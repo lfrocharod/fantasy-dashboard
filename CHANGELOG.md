@@ -158,6 +158,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - A page that crashes no longer takes the menu with it.
 
 ### Changed
+- **UCL:** the start chances of the English clubs' players go by who starts in the
+  Premier League now, which the FPL part already knows. The other clubs' league
+  minutes are still those of 1 November.
 - **UCL:** the recommended eleven and captain favour players of a matchday's
   earlier days where it's close. If they do badly, someone who plays later can
   still come on or take the armband.

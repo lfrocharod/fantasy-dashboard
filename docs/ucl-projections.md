@@ -5,7 +5,7 @@ points. The Players and Overview pages show the parts: tap a player's xPts.
 
 | Way of scoring | Points | What the projection goes by |
 |---|---|---|
-| Playing, and reaching 60 minutes | 1, or 2 | **his own** minutes, line-ups and flags, with his price |
+| Playing, and reaching 60 minutes | 1, or 2 | **his own** minutes, line-ups and flags, with his price; for the English clubs also who starts in the league now |
 | Goals | GK, DEF 6 · MID 5 · FWD 4 | **his own** chances in his league (xG without penalties) and goals in this season's Champions League, mixed with what's usual at his price |
 | Assists | 3 | **his own** xA and assists, mixed the same way |
 | Goals from outside the box, penalties won | +1, +2 | **his own** from this season's Champions League, with his goals and assists |
@@ -34,6 +34,29 @@ of matchdays 1 to 6, each matchday predicted from the ones before it.
   One of those matches counts 0.3; counted in full, the projections got worse.
 * **Cards and penalties**: nobody's own record said anything about his next match,
   so everyone gets the average. That can change with more matches.
+
+## Who starts at the English clubs
+
+League minutes stopped on 1 November 2026, when their source went quiet. For the English
+clubs the FPL part of the app has something newer: with every update it stores each
+player's chance to start his club's next league match, learned from his last gameweeks.
+It counts for 30% of his start chance here, and nothing extra is fetched. Everyone else's
+start chance goes by the same as before.
+
+On matchdays 2 to 6, about 130 players of five clubs a matchday, with the chance as it was
+before each matchday:
+
+| | Without | With |
+|---|---|---|
+| Distance from what happened (Brier score, lower is better) | 0.185 | **0.181** |
+| ... if the last Champions League match were two matchdays older (matchdays 4 to 6) | 0.186 | **0.173** |
+| Telling starters from the others (AUC, 1 is perfect) | 0.783 | **0.797** |
+| 64 chances it raised by 0.1 or more: 55% started | 39% | **53%** |
+| 47 chances it lowered by as much: 40% started | 58% | **44%** |
+
+It was better on all five matchdays, though five clubs can't prove it: drawing the clubs
+and matchdays again at random, it helped in nine of ten draws. It counts for more the
+older the last Champions League match, and before matchday 7 that's six weeks.
 
 ## Between the match days
 
@@ -84,5 +107,6 @@ before). In total the gain is small, because most of a single match is luck. Bot
 versions were fitted on these matchdays; fitted without the one it predicts, the
 gain stays, but five matchdays can't prove it.
 
-The league numbers come from Understat and Sofascore and stood still from 1 November
-2026. A player without 200 league minutes gets what's usual at his price.
+The league numbers for goals and assists come from Understat and Sofascore and stood
+still from 1 November 2026, the English clubs' too. A player without 200 league minutes
+gets what's usual at his price.
