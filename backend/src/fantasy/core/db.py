@@ -665,6 +665,19 @@ class DB:
             ).fetchall()
         return {str(i): (o, n, a) for i, o, n, a in rows} if any(r[1] for r in rows) else {}
 
+    def fpl_starts(self) -> list[tuple[str, str, str, str, float]]:
+        """(club, full name, name on the shirt, position, chance to start his club's
+        next match if he's fit) of everyone still at a Premier League club, or nothing
+        if FPL's last update is weeks old, as between seasons."""
+        with self.conn() as c:
+            rows = c.execute(
+                """select team, raw->>'full_name', name, primary_pos, (raw->>'fit_start')::real
+                   from draft_players
+                   where sport='fpl' and injury_status <> 'u' and updated_at > now() - interval '14 days'
+                     and raw->>'full_name' <> '' and raw->>'fit_start' is not null""",
+            ).fetchall()
+        return [(club, full, shirt, "GK" if pos == "GKP" else pos, starts) for club, full, shirt, pos, starts in rows]
+
     def replace_draft_picks(self, sport: str, picks: list[dict], source: str = "espn") -> None:
         self._many(
             """insert into draft_picks

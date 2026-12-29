@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import select, update
 
 from fantasy import cli
 from fantasy.config import Docs, Keys
@@ -17,7 +19,7 @@ from fantasy.core.database import session_factory
 from fantasy.core.store import get_document, set_setting
 from fantasy.leagues.ucl import client, pipeline
 from fantasy.leagues.ucl import team as T
-from fantasy.leagues.ucl.sources import confirmed_xi
+from fantasy.leagues.ucl.sources import confirmed_xi, premier_league
 
 pytestmark = pytest.mark.db
 SAMPLES = Path(__file__).parent.parent / "samples"
@@ -62,9 +64,29 @@ def test_an_update_without_a_login(migrated_db: str, monkeypatch: pytest.MonkeyP
         assert advice is not None and advice["lockedMatchday"] == 2
         assert {p["playerId"] for p in advice["bestXI"]} <= set(mine)
 
+    # the English clubs' players get what the FPL part knows about who starts
+    city = [p for p in json.loads((SAMPLES / "players.json").read_text())["data"]["value"]["playerList"] if p["cCode"] == "MCI"]
+    monkeypatch.setattr(premier_league, "SAME_CLUB", len(city) - 1)
+    with session_factory()() as s:
+        for i, p in enumerate(city):
+            s.add(M.DraftPlayer(sport="fpl", ext_id=str(i), name=p["latinName"].split()[-1], team="MCI",
+                                primary_pos={1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}[p["skill"]], injury_status="u" if i == 0 else "a",
+                                raw={"full_name": p["latinName"], "fit_start": 0.5}))
+        s.commit()
     n = len(asked)
     sync()
     assert {"players", "fixtures", "teams"} <= set(asked[n:])
+
+    def found() -> set[int]:
+        with session_factory()() as s:
+            return {r.player_id for r in s.scalars(select(M.Projection)) if (r.components or {}).get("league_start") == 0.5}
+
+    assert found() == {int(p["id"]) for p in city[1:]}  # the first has left his club
+    with session_factory()() as s:  # last season's numbers say nothing
+        s.execute(update(M.DraftPlayer).values(updated_at=datetime.now(UTC) - timedelta(days=30)))
+        s.commit()
+    sync()
+    assert not found()
     assert not getattr(sync(), "skipped", False)
     n = len(asked)
     assert sync(min_age=1).skipped and len(asked) == n

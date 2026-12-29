@@ -900,6 +900,8 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                 "return_note": gone.note if gone else "",
                 "return_assumed": bool(gone and gone.assumed),
                 "ppg": ppg, "total_points": el.get("total_points"),
+                # the Champions League part looks him up by this
+                "full_name": f"{el.get('first_name', '')} {el.get('second_name', '')}".strip(),
                 "ict": _num(el.get("ict_index")),
                 # Season, Premier-League-scoped advanced stats, all per 90 so
                 # they compare across players regardless of minutes.

@@ -142,6 +142,12 @@ def run(args: argparse.Namespace) -> int:
             if not form_by_id and not args.dry_run:
                 form_by_id = db.load_player_form()
             _drop_namesakes(players, form_by_id, stats)
+            if not args.dry_run:
+                try:
+                    _league_now(db, players, teams)
+                except Exception as e:  # noqa: BLE001 - the projections do without it
+                    notes.append(f"league starts not read ({type(e).__name__})")
+                    _log(notes[-1])
 
             # ---- 3b. confirmed XIs (matchday only) ------------
             # UEFA publishes the team sheets ~1h before each kickoff; they're
@@ -685,6 +691,17 @@ def _drop_namesakes(players, form_by_id, stats) -> None:
         if form is not None and not form.team_ok and p.club_matches and p.minutes_prior > 0:
             form_by_id.pop(p.uefa_player_id)
             stats.pop(p.uefa_player_id, None)
+
+
+def _league_now(db, players, teams) -> None:
+    """Who starts in the league now, for the English clubs, from the last FPL update."""
+    from fantasy.leagues.ucl.sources.premier_league import Row, league_starts
+
+    starts = league_starts(players, teams, (Row(*r) for r in db.fpl_starts()))
+    for p in players:
+        p.league_start = starts.get(p.uefa_player_id)
+    if starts:
+        _log(f"league starts now: {len(starts)} players of the English clubs, from FPL")
 
 
 def _finished_matches(fixtures) -> dict[int, int]:

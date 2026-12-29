@@ -23,6 +23,9 @@ def row(cls: type[S.PlayerRow] = S.PlayerRow, pid: int = 1, **kw: Any) -> Any:
     ({"status_code": 2, "status_detail": "suspended"}, {"club_matches": 6.0}, "Suspended"),
     ({"recent_starts": 4, "recent_matches": 5}, {"club_matches": 6.0, "minutes_share": 0.784},
      "78% of the minutes in 6 Champions League matches · started 4 of the last 5 league matches"),
+    # an English club: what FPL's part says now, not the old league minutes
+    ({"recent_starts": 1, "recent_matches": 5}, {"club_matches": 6.0, "minutes_share": 0.784, "league_start": 0.93},
+     "78% of the minutes in 6 Champions League matches · 93% to start his club's next league match"),
     ({"status_code": 1, "status_detail": "injured"}, {"club_matches": 1.0, "minutes_share": 0.0},
      "Injured · hasn't played in the club's Champions League match"),
     ({"recent_starts": 5, "recent_matches": 5, "team_ok": False}, None, "No recent matches to go by"),  # a namesake's

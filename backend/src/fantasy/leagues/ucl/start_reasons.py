@@ -2,7 +2,7 @@
 
 `model/projections.compose_start` works the chance out. This names what it goes by
 most: the official lineup, a flag, this season's Champions League minutes, and the
-last few league matches.
+last few league matches or, for the English clubs, his chance to start the next one.
 """
 
 from __future__ import annotations
@@ -31,7 +31,9 @@ def why(p: PlayerRow, components: Mapping[str, Any] | None) -> str:
         parts.append(f"{round(share * 100)}% of the minutes in {matches}" if share > 0
                      else f"hasn't played in {matches}")
     rm = p.recent_matches or 0
-    if rm >= ENOUGH and p.team_ok is not False:
+    if (league := c.get("league_start")) is not None:
+        parts.append(f"{round(league * 100)}% to start his club's next league match")
+    elif rm >= ENOUGH and p.team_ok is not False:
         parts.append(f"started {p.recent_starts or 0} of the last {rm} league matches")
     if not parts or (p.status_code == 1 and len(parts) == 1):
         parts.append("no recent matches to go by")
