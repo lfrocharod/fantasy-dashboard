@@ -212,7 +212,12 @@ def sheet(session: Session, matchday: int) -> TeamSheet:
 def undoable(session: Session) -> str | None:
     """What an undo would take back, or None."""
     undo = _doc(session)["undo"]
-    return undo[-1]["what"] if undo and undo[-1]["matchday"] >= current(session) else None
+    return undo[-1]["what"] if undo and _until(undo[-1]) >= current(session) else None
+
+
+def _until(change: Mapping[str, Any]) -> int:
+    """The last matchday whose squad this change is in."""
+    return int(change["matchday"]) + ("next" in change)
 
 
 def _members(session: Session, ids: Collection[int]) -> dict[int, Member]:
@@ -292,13 +297,7 @@ def transfer(session: Session, out: Sequence[int], in_: Sequence[int], *, captai
     left = round(team.bank + sum(known[i].price for i in out) - sum(known[i].price for i in in_), 1)
     left = left if bank is None else bank
 
-    waiting: dict[str, list[int]] = {str(pos): [i for i in in_ if known[i].position == pos] for pos in SQUAD_QUOTA}
-    picks = []
-    for p in team.picks:
-        if p.player_id in out:  # the new one takes the old one's place
-            new = waiting[known[p.player_id].position].pop(0)
-            p = replace(p, player_id=new, is_captain=False, is_vice=False, purchase_price=known[new].price)
-        picks.append(p)
+    picks = _swapped(team.picks, out, in_, known)
     armband = captain or next((p.player_id for p in picks if p.is_captain), None)
     if armband is None:
         raise TeamError("Your captain leaves with this transfer. Choose the new one.")
@@ -309,6 +308,53 @@ def transfer(session: Session, out: Sequence[int], in_: Sequence[int], *, captai
     _refuse(lineup_problem(squad, _starters(picks), armband))
     what = ", ".join(known[i].name for i in in_) + " for " + ", ".join(known[i].name for i in out)
     return _save(session, team, Team(team.matchday, tuple(picks), left), what, chip=chip)
+
+
+def _swapped(picks: Sequence[SquadPick], out: Sequence[int], in_: Sequence[int],
+             known: Mapping[int, Member]) -> list[SquadPick]:
+    waiting: dict[str, list[int]] = {pos: [i for i in in_ if known[i].position == pos] for pos in WORD}
+    done = []
+    for p in picks:
+        if p.player_id in out:  # the new one takes the old one's place
+            new = waiting[known[p.player_id].position].pop(0)
+            p = replace(p, player_id=new, is_captain=False, is_vice=False, purchase_price=known[new].price)
+        done.append(p)
+    return done
+
+
+def settle(session: Session, matchday: int, out: Sequence[int], in_: Sequence[int], *, prices: Mapping[int, float],
+           lineup: tuple[Sequence[int], Sequence[int], int] | None = None, bank: float | None = None) -> Team:
+    """What you did before a matchday's deadline, told after it: transfers at the
+    `prices` of then, and the (starters, bench, captain). The next matchday's squad
+    follows if it's there already. The caller has the lock and commits."""
+    team, coming = load(session, matchday), load(session, matchday + 1)
+    mine = {p.player_id for p in team.picks}
+    if len(mine) != SQUAD_SIZE:
+        raise TeamError(f"There is no squad for matchday {matchday}.")
+    if coming.picks and {p.player_id for p in coming.picks} != mine:
+        raise TeamError(f"You confirmed transfers for matchday {matchday + 1} already. Undo them first.")
+    known = _members(session, {*mine, *out, *in_})
+    known = {i: replace(m, price=prices.get(i, m.price)) for i, m in known.items()}
+    if len({*out, *in_}) != 2 * len(out) or not set(out) <= mine or set(in_) & mine:
+        raise TeamError("Those transfers don't fit your squad.")
+    if Counter(known[i].position for i in out) != Counter(known[i].position for i in in_):
+        raise TeamError("A player can only be replaced by one in the same position.")
+    left = round(team.bank + sum(known[i].price for i in out) - sum(known[i].price for i in in_), 1)
+    left = left if bank is None else bank
+    picks = _swapped(team.picks, out, in_, known)
+    if lineup:
+        starters, bench, captain = lineup
+        picks = [replace(p, is_starter=p.player_id in starters, is_captain=p.player_id == captain, is_vice=False,
+                         bench_order=0 if p.player_id in starters else FIRST_BENCH + bench.index(p.player_id))
+                 for p in picks]
+    armband = next((p.player_id for p in picks if p.is_captain), None)
+    if armband is None:
+        raise TeamError("Your captain leaves with that. Save the line-up and captain too.")
+    squad = [known[p.player_id] for p in picks]
+    _refuse(squad_problem(squad, left, matchday, _doc(session)["chips"].get(str(matchday))))
+    _refuse(lineup_problem(squad, _starters(picks), armband))
+    what = ", ".join(known[i].name for i in in_) + " for " + ", ".join(known[i].name for i in out) if out else "line-up"
+    return _save(session, team, Team(matchday, tuple(picks), left), what, follows=coming if coming.picks else None)
 
 
 def set_lineup(session: Session, starters: Sequence[int], bench: Sequence[int], captain: int, *,
@@ -365,10 +411,12 @@ def undo(session: Session) -> Team:
     """Take back the last change to this matchday's squad, or the next one's."""
     _lock(session)
     doc = _doc(session)
-    if not doc["undo"] or doc["undo"][-1]["matchday"] < current(session):
+    if not doc["undo"] or _until(doc["undo"][-1]) < current(session):
         raise TeamError("There is no change to this matchday's squad to undo.")
     last = doc["undo"].pop()
     _write(session, Team(last["matchday"], tuple(SquadPick(**p) for p in last["picks"]), last["bank"]))
+    if "next" in last:
+        _write(session, Team(last["matchday"] + 1, tuple(SquadPick(**p) for p in last["next"]), last["bank"]))
     set_setting(session, Keys.FREE_TRANSFERS, last["free"])
     doc |= {"chips": last["chips"], "in_play": last["in_play"], "confirmed": last["confirmed"]}
     _put(session, doc)
@@ -406,12 +454,14 @@ def _open(session: Session, late: bool = False) -> Team:
 
 def _save(session: Session, before: Team, after: Team, what: str, *, chip: str | None = None,
           played: Mapping[str, Any] | None = None, free: int | None = None,
-          chips: Mapping[str, str] | None = None, confirm: bool = False) -> Team:
+          chips: Mapping[str, str] | None = None, confirm: bool = False, follows: Team | None = None) -> Team:
+    """`follows`: the next matchday's squad, which gets the same picks."""
     doc, md = _doc(session), str(before.matchday)
     doc["undo"] = [*doc["undo"], {
         "matchday": before.matchday, "what": what, "at": datetime.now(UTC).isoformat(), "bank": before.bank,
         "picks": [_plain(p) for p in before.picks], "free": get_setting(session, Keys.FREE_TRANSFERS) or "",
         "chips": dict(doc["chips"]), "in_play": dict(doc["in_play"]), "confirmed": doc["confirmed"],
+        **({"next": [_plain(p) for p in follows.picks]} if follows else {}),
     }][-KEEP:]
     if chips is not None:
         doc["chips"] = dict(chips)
@@ -423,6 +473,8 @@ def _save(session: Session, before: Team, after: Team, what: str, *, chip: str |
         doc["in_play"] = {md: dict(played)}
     doc["confirmed"] = doc["confirmed"] or confirm
     _write(session, after)
+    if follows:
+        _write(session, replace(after, matchday=follows.matchday))
     if free is not None:  # true for this squad: later transfers are counted from here
         set_setting(session, Keys.FREE_TRANSFERS, json.dumps(
             {"matchday": after.matchday, "left": free, "squad": sorted(p.player_id for p in after.picks)}))

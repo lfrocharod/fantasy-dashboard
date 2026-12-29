@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from fantasy import season
 from fantasy import settings_views as V
 from fantasy.api.deps import DB, require_user, writable
-from fantasy.api.schemas.common import Ok
+from fantasy.api.schemas.common import Ok, Schema
 from fantasy.api.schemas.home import (
     DraftConfig,
     DraftConfigUpdate,
@@ -17,6 +18,8 @@ from fantasy.api.schemas.home import (
     UclSettings,
     UclSettingsUpdate,
 )
+from fantasy.core.store import get_document
+from fantasy.leagues.ucl import question
 
 router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_user)])
 
@@ -57,4 +60,25 @@ def start_season(body: SeasonStart, session: DB) -> Ok:
             (season.pause if body.action == "pause" else season.resume)(session, body.sport)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+    return Ok()
+
+
+class TestQuestion(Schema):
+    sent: datetime | None = None
+    answer: Literal["yes", "no"] | None = None  # which button arrived
+
+
+@router.get("/test-question", response_model=TestQuestion)
+def test_question(session: DB) -> TestQuestion:
+    d = get_document(session, question.TEST) or {}
+    return TestQuestion(sent=d.get("sent"), answer=d.get("answer"))
+
+
+@router.post("/test-question", response_model=Ok, dependencies=[Depends(writable)])
+def send_test_question(session: DB, request: Request) -> Ok:
+    """A phone message with the same buttons as the one after a deadline."""
+    host = request.headers.get("x-forwarded-host") or request.url.netloc
+    question.remember_site(session, f"{request.headers.get('x-forwarded-proto') or request.url.scheme}://{host}")
+    if not question.send_test(session):
+        raise HTTPException(502, "the message couldn't be sent")
     return Ok()

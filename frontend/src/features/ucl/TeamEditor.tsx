@@ -163,25 +163,30 @@ export function TeamEditor({ team, advised, players, save }: {
 
 const byPosition = (a: Man, b: Man) => ORDER.indexOf(a.position) - ORDER.indexOf(b.position);
 
-function Transfer({ team, players, busy, save }: { team: MyTeam; players: Man[]; busy: boolean; save: Save }) {
-  const [pairs, setPairs] = useState<{ out: Mine; in: Man }[]>([]);
+/** One player out, one in. */
+export interface Swap {
+  out: Mine;
+  in: Man;
+}
+
+/** Choose who left and who came in, as often as needed. */
+export function Swaps({ squad, players, pairs, setPairs }: {
+  squad: Mine[];
+  players: Man[];
+  pairs: Swap[];
+  setPairs: (pairs: Swap[]) => void;
+}) {
   const [out, setOut] = useState<number | "">("");
   const [search, setSearch] = useState("");
-  const [captain, setCaptain] = useState<number | "">("");
-  const [chip, setChip] = useState<Chip | "">("");
-  const [late, setLate] = useState(false);
-  const leaving = team.squad.find((p) => p.id === out);
-  const taken = new Set([...team.squad.map((p) => p.id), ...pairs.map((p) => p.in.id)]);
+  const leaving = squad.find((p) => p.id === out);
+  const taken = new Set([...squad.map((p) => p.id), ...pairs.map((p) => p.in.id)]);
   const word = search.trim().toLowerCase();
   const found = leaving && word.length > 1
     ? players.filter((p) => p.position === leaving.position && !taken.has(p.id)
         && `${p.name} ${p.team}`.toLowerCase().includes(word)).slice(0, 8)
     : [];
-  const needsCaptain = pairs.some((p) => p.out.isCaptain);
-  const starters: Man[] = team.squad.filter((p) => p.isStarter).map((p) => pairs.find((x) => x.out.id === p.id)?.in ?? p);
-
   return (
-    <div className="space-y-3">
+    <>
       {pairs.map((p) => (
         <div key={p.out.id} className="flex items-center justify-between gap-2">
           <span><b>{p.in.name}</b> for {p.out.name}</span>
@@ -196,7 +201,7 @@ function Transfer({ team, players, busy, save }: { team: MyTeam; players: Man[];
         <select className="input mt-1 block w-full" value={out}
           onChange={(e) => { setOut(Number(e.target.value) || ""); setSearch(""); }}>
           <option value="">Choose a player</option>
-          {[...team.squad].sort(byPosition).filter((p) => !pairs.some((x) => x.out.id === p.id)).map((p) => (
+          {[...squad].sort(byPosition).filter((p) => !pairs.some((x) => x.out.id === p.id)).map((p) => (
             <option key={p.id} value={p.id}>{p.position} · {p.name} ({p.team})</option>
           ))}
         </select>
@@ -215,6 +220,21 @@ function Transfer({ team, players, busy, save }: { team: MyTeam; players: Man[];
         </button>
       ))}
       {leaving && word.length > 1 && !found.length && <p className="text-[var(--muted)]">Nobody found in that position.</p>}
+    </>
+  );
+}
+
+function Transfer({ team, players, busy, save }: { team: MyTeam; players: Man[]; busy: boolean; save: Save }) {
+  const [pairs, setPairs] = useState<Swap[]>([]);
+  const [captain, setCaptain] = useState<number | "">("");
+  const [chip, setChip] = useState<Chip | "">("");
+  const [late, setLate] = useState(false);
+  const needsCaptain = pairs.some((p) => p.out.isCaptain);
+  const starters: Man[] = team.squad.filter((p) => p.isStarter).map((p) => pairs.find((x) => x.out.id === p.id)?.in ?? p);
+
+  return (
+    <div className="space-y-3">
+      <Swaps squad={team.squad} players={players} pairs={pairs} setPairs={setPairs} />
       {pairs.length > 0 && (
         <>
           {needsCaptain && (

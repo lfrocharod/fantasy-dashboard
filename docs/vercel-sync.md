@@ -94,6 +94,14 @@ newly out, and his game hasn't begun, does it sync the NBA and send the phone
 message: who to start instead, and who to pick up. After your last player's game
 has begun, it asks ESPN nothing. The phone hears of each player once a day.
 
+**The Champions League question.** The first update after a deadline asks if you
+made the suggested transfers, with the buttons Yes, No and Choose. Yes and No call
+`POST /api/answer`, which needs no login: the button carries a random code, only
+its hash is stored, and it works once, for that question, until the next deadline.
+Without an answer nothing changes, and Home has the same question. Settings can
+send a test. A message's buttons need the app's address: Vercel gives it, or the
+app remembers the one the test was sent from.
+
 It is the hourly sync's function: Vercel names the schedule in the
 `ce-vssschedulename` header. That is about 750 short runs a month. On a laptop a
 check took 0.7 seconds of processor time, starting up included, so 0.15 hours a

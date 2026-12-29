@@ -9,6 +9,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **FPL:** Team watch places each club's lineup where the players really play: full-backs
   and wingers on their side, holding midfielders behind attacking ones, with the
   formation that makes (4-2-3-1, say). FPL itself only says defender or midfielder.
+- **UCL:** after each deadline your phone asks if you made the suggested transfers,
+  with the buttons Yes, No and Choose. Home has the same question until you answer
+  or the next deadline passes. Settings has a button to try it.
 - **FPL:** the Start chances page shows how the chances turned out: after every
   gameweek, how many starters they named, next to simply expecting the same
   lineup again, and the biggest misses.
