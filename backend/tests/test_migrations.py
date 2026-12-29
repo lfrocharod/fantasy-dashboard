@@ -18,6 +18,9 @@ from fantasy.core.models import Base
 
 pytestmark = pytest.mark.db
 
+# Nothing uses these any more, but they still hold data from September 2026.
+KEPT = {"player_form.avg_rating", "player_form.matches_14d", "player_form.comps"}
+
 def test_upgrade_head_matches_models(migrated_db: str) -> None:
     engine = create_engine(database_url(migrated_db))
     with engine.connect() as conn:
@@ -26,6 +29,7 @@ def test_upgrade_head_matches_models(migrated_db: str) -> None:
         )
         diff = compare_metadata(ctx, Base.metadata)
     engine.dispose()
+    diff = [c for c in diff if not (c[0] == "remove_column" and f"{c[2]}.{c[3].name}" in KEPT)]
     assert diff == [], f"models and migrations have drifted: {diff}"
 
 

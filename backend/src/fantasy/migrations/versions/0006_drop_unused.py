@@ -1,4 +1,4 @@
-"""drop the tables and columns nothing uses
+"""drop the empty tables and columns nothing uses
 
 Revision ID: 0006_drop_unused
 Revises: 0005_advice_log
@@ -6,7 +6,8 @@ Create Date: 2026-12-29
 
 Leftovers of sources and formulas that are gone. The version before this one
 already stopped reading and writing them, so it keeps working while this runs.
-They were empty, or held only their defaults.
+Nothing uses player_form's avg_rating, matches_14d and comps any more either, but
+they hold what Sofascore said in September 2026, so they stay.
 """
 
 from __future__ import annotations
@@ -24,16 +25,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def _columns() -> list[tuple[str, sa.Column]]:
-    zero, empty = sa.text("0"), sa.text("''::text")
+    zero = sa.text("0")
     return [
         ("players", sa.Column("fbref_id", sa.Text(), nullable=True)),
         ("players", sa.Column("understat_id", sa.Text(), nullable=True)),
         ("players", sa.Column("raw", postgresql.JSONB(astext_type=sa.Text()), nullable=True)),
         ("fixtures", sa.Column("home_xg_est", sa.REAL(), server_default=zero, nullable=False)),
         ("fixtures", sa.Column("away_xg_est", sa.REAL(), server_default=zero, nullable=False)),
-        ("player_form", sa.Column("avg_rating", sa.REAL(), server_default=zero, nullable=False)),
-        ("player_form", sa.Column("matches_14d", sa.Integer(), server_default=zero, nullable=False)),
-        ("player_form", sa.Column("comps", sa.Text(), server_default=empty, nullable=False)),
     ]
 
 
@@ -43,7 +41,6 @@ def upgrade() -> None:
     op.drop_table("player_id_overrides")
     for table, column in _columns():
         op.drop_column(table, column.name)
-    op.execute("DELETE FROM documents WHERE key = 'ucl.xg_coverage'")
 
 
 def downgrade() -> None:
