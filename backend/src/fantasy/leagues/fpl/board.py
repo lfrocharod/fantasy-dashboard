@@ -42,7 +42,6 @@ _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ch
 
 HORIZON = 6
 LEAGUE_AVG_GOALS = 1.42
-SOT_PER_XG = 3.0
 
 _SCORING = {
     "goals_scored_GKP": 10, "goals_scored_DEF": 6, "goals_scored_MID": 5, "goals_scored_FWD": 4,
@@ -53,8 +52,35 @@ _SCORING = {
     "defensive_contribution_DEF": 2, "defensive_contribution_MID": 2, "defensive_contribution_FWD": 2,
     "defensive_contribution_limit_DEF": 10, "defensive_contribution_limit_MID": 12,
     "defensive_contribution_limit_FWD": 12,
-    "yellow_cards": -1, "bonus": 1, "long_play": 2, "short_play": 1,
+    "yellow_cards": -1, "red_cards": -3, "own_goals": -2, "penalties_missed": -2, "penalties_saved": 5,
+    "bonus": 1, "long_play": 2, "short_play": 1,
 }
+
+# Every way of scoring counts with the player's own record this season, mixed with
+# the average for his position. The averages, per 90 minutes, and how many matches
+# each is worth next to his own come from 30,030 starts in 2022-23 to 2026-27
+# (docs/fpl-projections.md).
+_AVERAGE = {
+    "expected_goals": {"GKP": 0.0, "DEF": 0.048, "MID": 0.151, "FWD": 0.39},
+    "expected_assists": {"GKP": 0.002, "DEF": 0.052, "MID": 0.117, "FWD": 0.068},
+    "defensive_contribution": {"GKP": 0.0, "DEF": 7.8, "MID": 8.7, "FWD": 4.6},
+    "bps": {"GKP": 16.3, "DEF": 15.2, "MID": 17.1, "FWD": 18.4},
+    "saves": {"GKP": 3.0, "DEF": 0.0, "MID": 0.0, "FWD": 0.0},
+    "yellow_cards": {"GKP": 0.083, "DEF": 0.18, "MID": 0.20, "FWD": 0.146},
+}
+_AVERAGE_WORTH = {
+    "expected_goals": 8, "expected_assists": 8, "defensive_contribution": 3, "bps": 5,
+    # his own saves do predict his saves, but also a weak defence, so they count less
+    "saves": 20, "yellow_cards": 40,
+}
+# FPL also gives assists that expected assists leave out: rebounds, penalties won
+_ASSISTS_PER_XA = {"GKP": 1.0, "DEF": 1.20, "MID": 1.36, "FWD": 2.10}
+# too rare for his own record to say anything: always the average, per 90 minutes
+_RED_CARDS = {"GKP": 0.001, "DEF": 0.007, "MID": 0.005, "FWD": 0.003}
+_OWN_GOALS = {"GKP": 0.008, "DEF": 0.009, "MID": 0.002, "FWD": 0.001}
+_PENALTIES_SAVED = 0.016
+_PENALTIES_TAKEN = 0.12  # a club's, per match
+_PENALTY_SCORED = 0.79
 
 
 def _client() -> httpx.Client:
@@ -345,6 +371,49 @@ def _blend_club_strength(finished: list[dict], id_to_code: dict[int, str]) -> No
         _BLENDED_STRENGTH[code] = (round(atk, 3), round(dfn, 3))
 
 
+def _own_rate(el: dict, pos: str, stat: str, extra: float = 0.0) -> float:
+    """His `stat` per 90 minutes this season, mixed with the average for his position
+    (plus `extra`), which is worth `_AVERAGE_WORTH` matches."""
+    worth = _AVERAGE_WORTH[stat]
+    return (worth * (_AVERAGE[stat][pos] + extra) + _num(el.get(stat))) / (worth + _num(el.get("minutes")) / 90.0)
+
+
+def _every(mean: float, n: float) -> float:
+    """How often a point for every full `n` comes, for a count with this mean (Poisson):
+    two goals conceded cost one point, three don't cost one and a half."""
+    term = below = math.exp(-mean)  # the chance of 0, then of fewer than k
+    total, k = 0.0, 1
+    while k <= 12 * n:
+        if k % n == 0:
+            total += 1.0 - below
+        term *= mean / k
+        below += term
+        k += 1
+    return total
+
+
+def _reaches(mean: float, limit: float) -> float:
+    """The chance that a count with this mean gets to `limit`. Defensive contributions
+    vary more from match to match than a Poisson count (negative binomial, shape 12)."""
+    shape = 12.0
+    p = shape / (shape + mean)
+    term = below = p**shape
+    for k in range(1, int(limit)):
+        term *= (shape + k - 1) / k * (1.0 - p)
+        below += term
+    return max(0.0, 1.0 - below)
+
+
+def _bonus(pos: str, bps: float) -> float:
+    """Bonus points in a start, from his bonus system points (BPS) per 90 minutes."""
+    high = max(0.0, bps - 18.0)
+    if pos == "GKP":
+        return 0.25
+    if pos == "FWD":
+        return max(0.0, 0.031 * bps - 0.04)
+    return max(0.0, 0.0136 * bps + 0.0407 * high if pos == "DEF" else 0.023 * bps + 0.0263 * high - 0.127)
+
+
 def _gw_projection(
     el: dict, pos: str, sc: dict, own_code: str, opp_code: str, is_home: bool,
     p_start: float, p_any: float,
@@ -361,16 +430,9 @@ def _gw_projection(
     opp_atk, opp_def = _team_factor(opp_code)
     ha = 1.12 if is_home else 1.0 / 1.12
 
-    mins = max(1.0, _num(el.get("minutes")))
-    # per-90 rates from a tiny sample are noise — shrink toward a position
-    # default in proportion to minutes played.
-    conf = min(1.0, mins / 320.0)
-    dflt_xg = {"FWD": 0.34, "MID": 0.18, "DEF": 0.05, "GKP": 0.0}[pos]
-    dflt_xa = {"FWD": 0.14, "MID": 0.16, "DEF": 0.06, "GKP": 0.0}[pos]
-    if "P" in (el.get("duties") or ""):  # his own expected goals have his penalties in already
-        dflt_xg += 0.12 * 0.79
-    xg90 = min(1.2, _num(el.get("expected_goals")) / (mins / 90.0)) * conf + (1 - conf) * dflt_xg
-    xa90 = min(0.9, _num(el.get("expected_assists")) / (mins / 90.0)) * conf + (1 - conf) * dflt_xa
+    taker = "P" in (el.get("duties") or "")
+    xg90 = _own_rate(el, pos, "expected_goals", _PENALTIES_TAKEN * _PENALTY_SCORED if taker else 0.0)
+    xa90 = _own_rate(el, pos, "expected_assists") * _ASSISTS_PER_XA[pos]
     off_factor = max(0.35, opp_def * ha)
     exp_g = xg90 * mf * off_factor
     exp_a = xa90 * mf * off_factor
@@ -385,24 +447,26 @@ def _gw_projection(
     cs_pts = p60 * cs_prob * sc[f"clean_sheets_{pos}"]
     conc_pts = 0.0
     if sc[f"goals_conceded_{pos}"]:
-        conc_pts = p60 * (conc / sc["concede_limit"]) * sc[f"goals_conceded_{pos}"]
+        conc_pts = p60 * _every(conc, sc["concede_limit"]) * sc[f"goals_conceded_{pos}"]
 
     save_pts = 0.0
     if pos == "GKP":
-        opp_sot = conc * SOT_PER_XG
-        save_pts = mf * (max(0.0, opp_sot - conc) / sc["saves_limit"]) * sc["saves"]
+        saves = _own_rate(el, pos, "saves") * math.sqrt(conc / LEAGUE_AVG_GOALS)
+        save_pts = mf * (_every(saves, sc["saves_limit"]) * sc["saves"] + _PENALTIES_SAVED * sc["penalties_saved"])
 
     dc_pts = 0.0
     limit = sc.get(f"defensive_contribution_limit_{pos}", 0)
     dc_award = sc.get(f"defensive_contribution_{pos}", 0)
     if limit and dc_award:
-        dc90 = min(limit * 1.6, _num(el.get("defensive_contribution")) / (mins / 90.0)) * conf
-        p_hit = max(0.0, min(0.9, (dc90 - limit * 0.55) / (limit * 0.55)))
-        dc_pts = mf * p_hit * dc_award
+        dc_pts = p_start * _reaches(_own_rate(el, pos, "defensive_contribution") * 0.94, limit) * dc_award
 
-    bps90 = min(38.0, _num(el.get("bps")) / (mins / 90.0)) * conf
-    bonus_pts = mf * max(0.0, (bps90 - 20) / 12.0)
-    disc_pts = p_any * sc["yellow_cards"] * 0.16
+    bonus_pts = p_start * _bonus(pos, _own_rate(el, pos, "bps")) * sc["bonus"]
+    disc_pts = mf * (
+        _own_rate(el, pos, "yellow_cards") * sc["yellow_cards"]
+        + _RED_CARDS[pos] * sc["red_cards"]
+        + _OWN_GOALS[pos] * sc["own_goals"]
+        + (_PENALTIES_TAKEN * (1 - _PENALTY_SCORED) * sc["penalties_missed"] if taker else 0.0)
+    )
 
     total = g_pts + a_pts + app_pts + cs_pts + conc_pts + save_pts + dc_pts + bonus_pts + disc_pts
 
@@ -533,18 +597,17 @@ def _anchor(el: dict, pos: str, ppg: float, frm: float, opp_code: str, is_home: 
     return base
 
 
-def _w_model(pos: str, mins_seen: float) -> float:
-    """How much to trust the structural xPts model vs the season-rate anchor."""
-    if pos in ("GKP", "DEF"):
-        return 0.68  # two-sided clean-sheet model is the right tool here
-    return 0.35 + 0.45 * (1.0 - min(1.0, mins_seen / 450.0))
+# How much the model above counts next to the season-rate anchor. On gameweeks 7 to 17
+# of 2026-27 it beat the anchor at every position; the anchor keeps a share for
+# what FPL's own draft rank knows about someone who has hardly played.
+_MODEL_SHARE = 0.8
 
 
-def _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games=6):
+def _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, games=6):
     """One fixture: structural model blended with the season-rate anchor."""
     model, cs, cmp = _gw_projection(el, pos, sc, own_code, oc, ish, ps, pa)
     anchor = _anchor(el, pos, ppg, frm, oc, ish, ps, games, own_code)
-    x = wm * model + (1 - wm) * anchor if anchor > 0 else model
+    x = _MODEL_SHARE * model + (1 - _MODEL_SHARE) * anchor if anchor > 0 else model
     return round(x, 2), cs, _moved(cmp, model, x)
 
 
@@ -696,7 +759,6 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         seen = max(1, games - len(out_gws) - (el["id"] in waiting))
         siblings = depth.get((el["team"], el["element_type"]), [])
         ovr = _override_for(el)
-        wm = _w_model(pos, mins_seen)
         chance = chances[el["id"]]
 
         # each remaining match, and how kind it is to him next to the average one
@@ -721,7 +783,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             if i == 0:
                 bump, opened = bump_i, opened_i
             ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, True, r_started, opened_i)
-            own_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, wm, games)
+            own_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, games)
             if gw == next_gw:
                 own_next += chance[i] * own_x
             fit_x = round(_mix(own_x, season * kind[i], says[i], games), 2)
