@@ -7,7 +7,7 @@ Layering (import direction is one-way, top depends on bottom):
         db.py , config.py , secretbox.py
           types.py              plain dataclasses, no deps
 
-`model/` depends only on `types.py` + the standard library + `pulp`, so it is
+`model/` depends only on `types.py` + the standard library + `highspy`, so it is
 unit-testable without a database, network, or the heavy `soccerdata` stack.
 """
 

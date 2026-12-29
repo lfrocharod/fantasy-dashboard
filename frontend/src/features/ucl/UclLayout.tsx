@@ -7,8 +7,6 @@ const TABS: [string, string][] = [
   ["teams", "Team watch"],
   ["fixtures", "Fixture ticker"],
   ["optimizer", "Optimizer"],
-  ["rivals", "Rivals"],
-  ["league", "League"],
 ];
 
 export default function UclLayout() {

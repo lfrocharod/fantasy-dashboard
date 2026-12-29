@@ -499,34 +499,6 @@
         "title": "CaptainCandidate",
         "type": "object"
       },
-      "CaptainCount": {
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "playerId": {
-            "title": "Playerid",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "playerId",
-          "name",
-          "count",
-          "mine"
-        ],
-        "title": "CaptainCount",
-        "type": "object"
-      },
       "CaptainSwitch": {
         "properties": {
           "fromName": {
@@ -566,7 +538,7 @@
         "type": "object"
       },
       "CaptaincyVerdict": {
-        "description": "KEEP / CHANGE / SET the armband, given the league position.",
+        "description": "KEEP / CHANGE / SET the armband.",
         "properties": {
           "current": {
             "anyOf": [
@@ -1242,122 +1214,6 @@
           }
         },
         "title": "DraftConfigUpdate",
-        "type": "object"
-      },
-      "EntryAggregate": {
-        "properties": {
-          "avg": {
-            "title": "Avg",
-            "type": "number"
-          },
-          "best": {
-            "title": "Best",
-            "type": "integer"
-          },
-          "entryId": {
-            "title": "Entryid",
-            "type": "string"
-          },
-          "form3": {
-            "title": "Form3",
-            "type": "integer"
-          },
-          "lastRank": {
-            "title": "Lastrank",
-            "type": "integer"
-          },
-          "matchdays": {
-            "title": "Matchdays",
-            "type": "integer"
-          },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "stdev": {
-            "title": "Stdev",
-            "type": "number"
-          },
-          "team": {
-            "title": "Team",
-            "type": "string"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "worst": {
-            "title": "Worst",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "entryId",
-          "name",
-          "team",
-          "matchdays",
-          "total",
-          "avg",
-          "best",
-          "worst",
-          "stdev",
-          "form3",
-          "lastRank",
-          "mine"
-        ],
-        "title": "EntryAggregate",
-        "type": "object"
-      },
-      "FinishOdds": {
-        "properties": {
-          "entryId": {
-            "title": "Entryid",
-            "type": "string"
-          },
-          "firstPct": {
-            "title": "Firstpct",
-            "type": "number"
-          },
-          "meanRank": {
-            "title": "Meanrank",
-            "type": "number"
-          },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "now": {
-            "title": "Now",
-            "type": "integer"
-          },
-          "projPoints": {
-            "title": "Projpoints",
-            "type": "integer"
-          },
-          "topHalfPct": {
-            "title": "Tophalfpct",
-            "type": "number"
-          }
-        },
-        "required": [
-          "entryId",
-          "name",
-          "now",
-          "projPoints",
-          "meanRank",
-          "firstPct",
-          "topHalfPct",
-          "mine"
-        ],
-        "title": "FinishOdds",
         "type": "object"
       },
       "FixtureDifficulty": {
@@ -3173,116 +3029,6 @@
         "title": "IdealSquad",
         "type": "object"
       },
-      "LeagueResponse": {
-        "properties": {
-          "calibration": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Calibration"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "finish": {
-            "items": {
-              "$ref": "#/components/schemas/FinishOdds"
-            },
-            "title": "Finish",
-            "type": "array"
-          },
-          "leaderPoints": {
-            "title": "Leaderpoints",
-            "type": "integer"
-          },
-          "leagueId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Leagueid"
-          },
-          "matchday": {
-            "title": "Matchday",
-            "type": "integer"
-          },
-          "mdsLeft": {
-            "title": "Mdsleft",
-            "type": "integer"
-          },
-          "powerRanking": {
-            "items": {
-              "$ref": "#/components/schemas/EntryAggregate"
-            },
-            "title": "Powerranking",
-            "type": "array"
-          },
-          "standings": {
-            "items": {
-              "$ref": "#/components/schemas/UclStandingRow"
-            },
-            "title": "Standings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "matchday",
-          "leagueId",
-          "standings",
-          "leaderPoints",
-          "powerRanking",
-          "mdsLeft",
-          "finish",
-          "calibration"
-        ],
-        "title": "LeagueResponse",
-        "type": "object"
-      },
-      "LeagueStrategy": {
-        "properties": {
-          "captain": {
-            "enum": [
-              "safe",
-              "match",
-              "differential",
-              "best"
-            ],
-            "title": "Captain",
-            "type": "string"
-          },
-          "mdsLeft": {
-            "title": "Mdsleft",
-            "type": "integer"
-          },
-          "mode": {
-            "enum": [
-              "protect",
-              "hold",
-              "chase",
-              "free"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode",
-          "text",
-          "mdsLeft",
-          "captain"
-        ],
-        "title": "LeagueStrategy",
-        "type": "object"
-      },
       "LineupCover": {
         "description": "Why someone who may not play starts: the man who'd come on for him.",
         "properties": {
@@ -3547,135 +3293,6 @@
           "role"
         ],
         "title": "LivePlayerRow",
-        "type": "object"
-      },
-      "LiveRivalRow": {
-        "properties": {
-          "entryId": {
-            "title": "Entryid",
-            "type": "string"
-          },
-          "liveGapVsMe": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Livegapvsme"
-          },
-          "managerName": {
-            "default": "",
-            "title": "Managername",
-            "type": "string"
-          },
-          "mine": {
-            "default": false,
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "official": {
-            "default": false,
-            "title": "Official",
-            "type": "boolean"
-          },
-          "played": {
-            "default": 0,
-            "title": "Played",
-            "type": "integer"
-          },
-          "projected": {
-            "default": 0.0,
-            "title": "Projected",
-            "type": "number"
-          },
-          "rank": {
-            "default": 0,
-            "title": "Rank",
-            "type": "integer"
-          },
-          "secured": {
-            "default": 0.0,
-            "title": "Secured",
-            "type": "number"
-          },
-          "teamName": {
-            "default": "",
-            "title": "Teamname",
-            "type": "string"
-          },
-          "totalPoints": {
-            "default": 0.0,
-            "title": "Totalpoints",
-            "type": "number"
-          }
-        },
-        "required": [
-          "entryId",
-          "managerName",
-          "teamName",
-          "rank",
-          "totalPoints",
-          "mine",
-          "secured",
-          "projected",
-          "played",
-          "liveGapVsMe",
-          "official"
-        ],
-        "title": "LiveRivalRow",
-        "type": "object"
-      },
-      "LiveRivals": {
-        "properties": {
-          "matchday": {
-            "title": "Matchday",
-            "type": "integer"
-          },
-          "myEntryId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Myentryid"
-          },
-          "ready": {
-            "default": true,
-            "title": "Ready",
-            "type": "boolean"
-          },
-          "rows": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/LiveRivalRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "state": {
-            "default": "live",
-            "enum": [
-              "live",
-              "finished"
-            ],
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ready",
-          "matchday",
-          "state",
-          "myEntryId",
-          "rows"
-        ],
-        "title": "LiveRivals",
         "type": "object"
       },
       "LiveScore": {
@@ -3975,17 +3592,6 @@
             "title": "Maxmanualsubs",
             "type": "integer"
           },
-          "official": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Official"
-          },
           "played": {
             "default": 0,
             "title": "Played",
@@ -4049,7 +3655,6 @@
           "maxManualSubs",
           "inPlaySubs",
           "autoSubsOff",
-          "official",
           "fixtures",
           "squad",
           "autoSubs",
@@ -7538,24 +7143,9 @@
             ],
             "title": "Captainpickxpts"
           },
-          "leagueSize": {
-            "title": "Leaguesize",
-            "type": "integer"
-          },
           "projTotal": {
             "title": "Projtotal",
             "type": "number"
-          },
-          "rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rank"
           },
           "squadValue": {
             "title": "Squadvalue",
@@ -7566,39 +7156,9 @@
           "projTotal",
           "captainPickName",
           "captainPickXpts",
-          "squadValue",
-          "rank",
-          "leagueSize"
+          "squadValue"
         ],
         "title": "OverviewCards",
-        "type": "object"
-      },
-      "OwnedPlayer": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "ownedByRivals": {
-            "title": "Ownedbyrivals",
-            "type": "integer"
-          },
-          "playerId": {
-            "title": "Playerid",
-            "type": "integer"
-          },
-          "xpts": {
-            "title": "Xpts",
-            "type": "number"
-          }
-        },
-        "required": [
-          "playerId",
-          "name",
-          "xpts",
-          "ownedByRivals"
-        ],
-        "title": "OwnedPlayer",
         "type": "object"
       },
       "Pace": {
@@ -8324,44 +7884,6 @@
         "title": "PlayoffRun",
         "type": "object"
       },
-      "RivalPlayer": {
-        "properties": {
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "playerId": {
-            "title": "Playerid",
-            "type": "integer"
-          },
-          "position": {
-            "title": "Position",
-            "type": "string"
-          },
-          "team": {
-            "title": "Team",
-            "type": "string"
-          },
-          "xpts": {
-            "title": "Xpts",
-            "type": "number"
-          }
-        },
-        "required": [
-          "playerId",
-          "name",
-          "position",
-          "team",
-          "xpts",
-          "mine"
-        ],
-        "title": "RivalPlayer",
-        "type": "object"
-      },
       "RivalProjection": {
         "properties": {
           "diffs": {
@@ -8391,185 +7913,6 @@
           "diffs"
         ],
         "title": "RivalProjection",
-        "type": "object"
-      },
-      "RivalReport": {
-        "properties": {
-          "captainPicks": {
-            "items": {
-              "$ref": "#/components/schemas/CaptainCount"
-            },
-            "title": "Captainpicks",
-            "type": "array"
-          },
-          "commonThreats": {
-            "items": {
-              "$ref": "#/components/schemas/OwnedPlayer"
-            },
-            "title": "Commonthreats",
-            "type": "array"
-          },
-          "effectiveOwnership": {
-            "items": {
-              "$ref": "#/components/schemas/UclEffectiveOwnership"
-            },
-            "title": "Effectiveownership",
-            "type": "array"
-          },
-          "myProjectedPoints": {
-            "title": "Myprojectedpoints",
-            "type": "number"
-          },
-          "myRank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Myrank"
-          },
-          "ready": {
-            "title": "Ready",
-            "type": "boolean"
-          },
-          "rivalCount": {
-            "title": "Rivalcount",
-            "type": "integer"
-          },
-          "rivals": {
-            "items": {
-              "$ref": "#/components/schemas/RivalRow"
-            },
-            "title": "Rivals",
-            "type": "array"
-          },
-          "squadsAsOf": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squadsasof"
-          },
-          "squadsMatchday": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squadsmatchday"
-          },
-          "stale": {
-            "title": "Stale",
-            "type": "boolean"
-          },
-          "strategy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LeagueStrategy"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "templateRisk": {
-            "items": {
-              "$ref": "#/components/schemas/OwnedPlayer"
-            },
-            "title": "Templaterisk",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ready",
-          "myProjectedPoints",
-          "myRank",
-          "rivals",
-          "templateRisk",
-          "commonThreats",
-          "effectiveOwnership",
-          "captainPicks",
-          "strategy",
-          "rivalCount",
-          "squadsAsOf",
-          "squadsMatchday",
-          "stale"
-        ],
-        "title": "RivalReport",
-        "type": "object"
-      },
-      "RivalRow": {
-        "properties": {
-          "entryId": {
-            "title": "Entryid",
-            "type": "string"
-          },
-          "gapVsMe": {
-            "title": "Gapvsme",
-            "type": "number"
-          },
-          "managerName": {
-            "title": "Managername",
-            "type": "string"
-          },
-          "myEdges": {
-            "items": {
-              "$ref": "#/components/schemas/RivalPlayer"
-            },
-            "title": "Myedges",
-            "type": "array"
-          },
-          "overlap": {
-            "title": "Overlap",
-            "type": "integer"
-          },
-          "projectedPoints": {
-            "title": "Projectedpoints",
-            "type": "number"
-          },
-          "rank": {
-            "title": "Rank",
-            "type": "integer"
-          },
-          "teamName": {
-            "title": "Teamname",
-            "type": "string"
-          },
-          "theirDifferentials": {
-            "items": {
-              "$ref": "#/components/schemas/RivalPlayer"
-            },
-            "title": "Theirdifferentials",
-            "type": "array"
-          },
-          "totalPoints": {
-            "title": "Totalpoints",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "entryId",
-          "managerName",
-          "teamName",
-          "rank",
-          "totalPoints",
-          "projectedPoints",
-          "gapVsMe",
-          "overlap",
-          "theirDifferentials",
-          "myEdges"
-        ],
-        "title": "RivalRow",
         "type": "object"
       },
       "RosterRow": {
@@ -9829,42 +9172,64 @@
         "title": "Transfer",
         "type": "object"
       },
-      "UclEffectiveOwnership": {
+      "UclCorrection": {
         "properties": {
-          "mine": {
-            "title": "Mine",
+          "bank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "chips": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "enum": [
+                    "limitless",
+                    "wildcard"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chips"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
             "type": "boolean"
           },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "ownedPct": {
-            "title": "Ownedpct",
-            "type": "integer"
-          },
-          "playerId": {
-            "title": "Playerid",
-            "type": "integer"
-          },
-          "team": {
-            "title": "Team",
-            "type": "string"
-          },
-          "xpts": {
-            "title": "Xpts",
-            "type": "number"
+          "freeTransfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freetransfers"
           }
         },
-        "required": [
-          "playerId",
-          "name",
-          "team",
-          "xpts",
-          "ownedPct",
-          "mine"
-        ],
-        "title": "UclEffectiveOwnership",
+        "title": "UclCorrection",
         "type": "object"
       },
       "UclFixturesResponse": {
@@ -9941,10 +9306,6 @@
             ],
             "title": "Ingestok"
           },
-          "leagueSize": {
-            "title": "Leaguesize",
-            "type": "integer"
-          },
           "live": {
             "anyOf": [
               {
@@ -9962,17 +9323,6 @@
           "projected": {
             "title": "Projected",
             "type": "integer"
-          },
-          "rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rank"
           }
         },
         "required": [
@@ -9981,13 +9331,49 @@
           "deadlineIso",
           "projected",
           "captain",
-          "rank",
-          "leagueSize",
           "ingestOk",
           "ingestAt",
           "live"
         ],
         "title": "UclHome",
+        "type": "object"
+      },
+      "UclLineup": {
+        "properties": {
+          "bench": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Bench",
+            "type": "array"
+          },
+          "captain": {
+            "title": "Captain",
+            "type": "integer"
+          },
+          "inPlay": {
+            "default": false,
+            "title": "Inplay",
+            "type": "boolean"
+          },
+          "starters": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 11,
+            "minItems": 11,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "starters",
+          "bench",
+          "captain"
+        ],
+        "title": "UclLineup",
         "type": "object"
       },
       "UclLive": {
@@ -10045,11 +9431,94 @@
         "title": "UclLive",
         "type": "object"
       },
+      "UclMarketPlayer": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "GK",
+              "DEF",
+              "MID",
+              "FWD"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "team",
+          "position",
+          "price"
+        ],
+        "title": "UclMarketPlayer",
+        "type": "object"
+      },
+      "UclNewSquad": {
+        "properties": {
+          "bank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "captain": {
+            "title": "Captain",
+            "type": "integer"
+          },
+          "players": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 15,
+            "minItems": 15,
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players",
+          "captain"
+        ],
+        "title": "UclNewSquad",
+        "type": "object"
+      },
       "UclOptimizerResponse": {
         "properties": {
           "available": {
             "title": "Available",
             "type": "boolean"
+          },
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Calibration"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "output": {
             "anyOf": [
@@ -10064,7 +9533,8 @@
         },
         "required": [
           "available",
-          "output"
+          "output",
+          "calibration"
         ],
         "title": "UclOptimizerResponse",
         "type": "object"
@@ -10141,16 +9611,6 @@
             "title": "Livehistory",
             "type": "array"
           },
-          "liveRivals": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LiveRivals"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "matchday": {
             "title": "Matchday",
             "type": "integer"
@@ -10161,16 +9621,6 @@
             },
             "title": "Squad",
             "type": "array"
-          },
-          "strategy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LeagueStrategy"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -10180,8 +9630,6 @@
           "cards",
           "live",
           "liveHistory",
-          "liveRivals",
-          "strategy",
           "captaincy",
           "checklist",
           "squad",
@@ -10220,58 +9668,10 @@
         "title": "UclPlayersResponse",
         "type": "object"
       },
-      "UclRivalsResponse": {
-        "properties": {
-          "live": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LiveRivals"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "matchday": {
-            "title": "Matchday",
-            "type": "integer"
-          },
-          "report": {
-            "$ref": "#/components/schemas/RivalReport"
-          }
-        },
-        "required": [
-          "matchday",
-          "report",
-          "live"
-        ],
-        "title": "UclRivalsResponse",
-        "type": "object"
-      },
       "UclSettings": {
         "properties": {
-          "authState": {
-            "title": "Authstate",
-            "type": "string"
-          },
           "deadlineIso": {
             "title": "Deadlineiso",
-            "type": "string"
-          },
-          "entryId": {
-            "title": "Entryid",
-            "type": "string"
-          },
-          "hasToken": {
-            "title": "Hastoken",
-            "type": "boolean"
-          },
-          "leagueCode": {
-            "title": "Leaguecode",
-            "type": "string"
-          },
-          "leagueId": {
-            "title": "Leagueid",
             "type": "string"
           },
           "matchdayOverride": {
@@ -10281,28 +9681,11 @@
           "modelParams": {
             "title": "Modelparams",
             "type": "string"
-          },
-          "tokenSavedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tokensavedat"
           }
         },
         "required": [
-          "leagueId",
-          "leagueCode",
-          "entryId",
           "matchdayOverride",
           "deadlineIso",
-          "authState",
-          "tokenSavedAt",
-          "hasToken",
           "modelParams"
         ],
         "title": "UclSettings",
@@ -10310,52 +9693,6 @@
       },
       "UclSettingsUpdate": {
         "properties": {
-          "entryId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entryid"
-          },
-          "freeTransfers": {
-            "anyOf": [
-              {
-                "maximum": 5.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Freetransfers"
-          },
-          "leagueCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Leaguecode"
-          },
-          "leagueId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Leagueid"
-          },
           "matchdayOverride": {
             "anyOf": [
               {
@@ -10377,8 +9714,79 @@
               }
             ],
             "title": "Modelparams"
+          }
+        },
+        "title": "UclSettingsUpdate",
+        "type": "object"
+      },
+      "UclSquadRow": {
+        "properties": {
+          "benchOrder": {
+            "title": "Benchorder",
+            "type": "integer"
           },
-          "uefaToken": {
+          "components": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Components"
+          },
+          "confirmed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start",
+                  "bench"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed"
+          },
+          "expMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expminutes"
+          },
+          "hotScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotscore"
+          },
+          "isCaptain": {
+            "title": "Iscaptain",
+            "type": "boolean"
+          },
+          "isStarter": {
+            "title": "Isstarter",
+            "type": "boolean"
+          },
+          "isVice": {
+            "title": "Isvice",
+            "type": "boolean"
+          },
+          "leverageRole": {
             "anyOf": [
               {
                 "type": "string"
@@ -10387,58 +9795,451 @@
                 "type": "null"
               }
             ],
-            "title": "Uefatoken"
-          }
-        },
-        "title": "UclSettingsUpdate",
-        "type": "object"
-      },
-      "UclStandingRow": {
-        "properties": {
-          "entryId": {
-            "title": "Entryid",
+            "title": "Leveragerole"
+          },
+          "name": {
+            "title": "Name",
             "type": "string"
           },
-          "managerName": {
-            "title": "Managername",
+          "npxg90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npxg90"
+          },
+          "pStart": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pstart"
+          },
+          "playerId": {
+            "title": "Playerid",
+            "type": "integer"
+          },
+          "position": {
+            "title": "Position",
             "type": "string"
           },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
+          "price": {
+            "title": "Price",
+            "type": "number"
           },
-          "points": {
-            "title": "Points",
+          "priceMomentum": {
+            "title": "Pricemomentum",
+            "type": "number"
+          },
+          "purchasePrice": {
+            "title": "Purchaseprice",
+            "type": "number"
+          },
+          "recentAssists": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentassists"
+          },
+          "recentGoalInvolvements": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentgoalinvolvements"
+          },
+          "recentGoals": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentgoals"
+          },
+          "recentMatches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentmatches"
+          },
+          "recentMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentminutes"
+          },
+          "recentStarts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recentstarts"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "roleNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolenote"
+          },
+          "selectedPct": {
+            "title": "Selectedpct",
+            "type": "number"
+          },
+          "setPiece": {
+            "title": "Setpiece",
+            "type": "string"
+          },
+          "shots90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shots90"
+          },
+          "startDisagreement": {
+            "default": 0.0,
+            "title": "Startdisagreement",
+            "type": "number"
+          },
+          "startPct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startpct"
+          },
+          "startProb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startprob"
+          },
+          "statusCode": {
+            "title": "Statuscode",
             "type": "integer"
           },
-          "prevRank": {
-            "title": "Prevrank",
-            "type": "integer"
+          "statusDetail": {
+            "title": "Statusdetail",
+            "type": "string"
           },
-          "rank": {
-            "title": "Rank",
+          "teamId": {
+            "title": "Teamid",
             "type": "integer"
           },
           "teamName": {
             "title": "Teamname",
             "type": "string"
           },
-          "totalPoints": {
-            "title": "Totalpoints",
-            "type": "integer"
+          "teamOk": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teamok"
+          },
+          "uefaForm": {
+            "title": "Uefaform",
+            "type": "number"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "xa90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xa90"
+          },
+          "xgMatches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xgmatches"
+          },
+          "xgMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xgminutes"
+          },
+          "xgi90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xgi90"
+          },
+          "xpts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpts"
+          },
+          "xptsCaptain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xptscaptain"
+          },
+          "xptsHigh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xptshigh"
+          },
+          "xptsLow": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xptslow"
           }
         },
         "required": [
-          "entryId",
-          "managerName",
+          "playerId",
+          "name",
+          "position",
+          "teamId",
           "teamName",
-          "rank",
-          "prevRank",
-          "points",
-          "totalPoints",
-          "mine"
+          "price",
+          "selectedPct",
+          "statusCode",
+          "statusDetail",
+          "uefaForm",
+          "priceMomentum",
+          "setPiece",
+          "xpts",
+          "xptsCaptain",
+          "xptsHigh",
+          "xptsLow",
+          "value",
+          "pStart",
+          "expMinutes",
+          "components",
+          "role",
+          "roleNote",
+          "teamOk",
+          "startProb",
+          "hotScore",
+          "recentGoals",
+          "recentAssists",
+          "recentStarts",
+          "recentMatches",
+          "recentMinutes",
+          "npxg90",
+          "xa90",
+          "xgi90",
+          "shots90",
+          "xgMatches",
+          "xgMinutes",
+          "confirmed",
+          "startPct",
+          "startDisagreement",
+          "leverageRole",
+          "recentGoalInvolvements",
+          "isStarter",
+          "isCaptain",
+          "isVice",
+          "benchOrder",
+          "purchasePrice"
         ],
-        "title": "UclStandingRow",
+        "title": "UclSquadRow",
+        "type": "object"
+      },
+      "UclTeam": {
+        "properties": {
+          "bank": {
+            "title": "Bank",
+            "type": "number"
+          },
+          "chips": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Chips",
+            "type": "object"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "freeTransfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freetransfers"
+          },
+          "matchday": {
+            "title": "Matchday",
+            "type": "integer"
+          },
+          "playing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playing"
+          },
+          "playingSquad": {
+            "items": {
+              "$ref": "#/components/schemas/UclSquadRow"
+            },
+            "title": "Playingsquad",
+            "type": "array"
+          },
+          "squad": {
+            "items": {
+              "$ref": "#/components/schemas/UclSquadRow"
+            },
+            "title": "Squad",
+            "type": "array"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          }
+        },
+        "required": [
+          "matchday",
+          "bank",
+          "freeTransfers",
+          "chips",
+          "confirmed",
+          "squad",
+          "undo",
+          "playing",
+          "playingSquad"
+        ],
+        "title": "UclTeam",
         "type": "object"
       },
       "UclTeamsResponse": {
@@ -10460,6 +10261,76 @@
           "teams"
         ],
         "title": "UclTeamsResponse",
+        "type": "object"
+      },
+      "UclTransfer": {
+        "properties": {
+          "bank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "captain": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captain"
+          },
+          "chip": {
+            "anyOf": [
+              {
+                "enum": [
+                  "limitless",
+                  "wildcard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chip"
+          },
+          "in": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 15,
+            "minItems": 1,
+            "title": "In",
+            "type": "array"
+          },
+          "late": {
+            "default": false,
+            "title": "Late",
+            "type": "boolean"
+          },
+          "out": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 15,
+            "minItems": 1,
+            "title": "Out",
+            "type": "array"
+          }
+        },
+        "required": [
+          "out",
+          "in"
+        ],
+        "title": "UclTransfer",
         "type": "object"
       },
       "ValidationError": {
@@ -12912,6 +12783,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "ucl",
                 "fpl",
                 "nfl",
                 "nba"
@@ -13009,55 +12881,6 @@
           }
         },
         "summary": "Fixtures",
-        "tags": [
-          "ucl"
-        ]
-      }
-    },
-    "/api/ucl/league": {
-      "get": {
-        "operationId": "ucl_league",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "fd_session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Fd Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeagueResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "League",
         "tags": [
           "ucl"
         ]
@@ -13273,9 +13096,9 @@
         ]
       }
     },
-    "/api/ucl/rivals": {
+    "/api/ucl/team": {
       "get": {
-        "operationId": "ucl_rivals",
+        "operationId": "ucl_my_team",
         "parameters": [
           {
             "in": "cookie",
@@ -13299,7 +13122,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UclRivalsResponse"
+                  "$ref": "#/components/schemas/UclTeam"
                 }
               }
             },
@@ -13316,7 +13139,346 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Rivals",
+        "summary": "My Team",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/correct": {
+      "post": {
+        "operationId": "ucl_correct_numbers",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UclCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Numbers",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/lineup": {
+      "post": {
+        "operationId": "ucl_confirm_lineup",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UclLineup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Lineup",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/market": {
+      "get": {
+        "description": "Everyone in the game, to choose from.",
+        "operationId": "ucl_market",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UclMarketPlayer"
+                  },
+                  "title": "Response Ucl Market",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Market",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/squad": {
+      "post": {
+        "operationId": "ucl_enter_squad",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UclNewSquad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enter Squad",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/transfer": {
+      "post": {
+        "operationId": "ucl_confirm_transfer",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UclTransfer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Transfer",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/undo": {
+      "post": {
+        "operationId": "ucl_undo_change",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Change",
         "tags": [
           "ucl"
         ]

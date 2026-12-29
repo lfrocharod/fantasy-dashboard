@@ -193,7 +193,7 @@ def test_the_wrap_up_updates_once_a_day(all_over: Session, monkeypatch: pytest.M
     monkeypatch.setattr(cli, "sync_league", lambda _lg, args: ages.append(args.min_age) or True)
     monkeypatch.setattr(season, "current", lambda: dict.fromkeys(season.LEAGUES, "wrapup"))
     scheduled.run()
-    assert ages == [23.0] * 3
+    assert ages == [23.0] * 4
     for hours, wanted in ((3.0, False), (24.0, True), (None, True)):
         monkeypatch.setattr(season, "age", lambda _lg, h=hours: h)
         assert cli._season_wants("ucl", "wrapup") is wanted

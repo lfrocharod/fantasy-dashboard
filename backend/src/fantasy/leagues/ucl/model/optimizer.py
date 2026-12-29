@@ -6,11 +6,9 @@ unit-testable without a DB. See tests/test_optimizer.py.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-
-import pulp
 
 from fantasy.leagues.ucl import rules
 from fantasy.leagues.ucl.model.swaps import Market, Swaps
@@ -81,26 +79,39 @@ def best_xi(
     for picking from everyone: a squad already keeps to it, and needs no solver."""
     if max_per_club is None:
         return eleven(squad, score)
-    prob = pulp.LpProblem("best_xi", pulp.LpMaximize)
-    x = {p.player_id: pulp.LpVariable(f"s_{p.player_id}", cat="Binary") for p in squad}
-
-    prob += pulp.lpSum(score(p) * x[p.player_id] for p in squad)
-    prob += pulp.lpSum(x.values()) == XI_SIZE
-    for pos in ("GK", "DEF", "MID", "FWD"):
-        in_pos = [x[p.player_id] for p in squad if p.position == pos]
-        prob += pulp.lpSum(in_pos) >= XI_MIN[pos]
-        prob += pulp.lpSum(in_pos) <= XI_MAX[pos]
-    for club in {p.club_id for p in squad}:
-        prob += pulp.lpSum(x[p.player_id] for p in squad if p.club_id == club) <= max_per_club
-
-    prob.solve(pulp.PULP_CBC_CMD(msg=False))
-
-    starters = [p for p in squad if x[p.player_id].value() and x[p.player_id].value() > 0.5]
+    rows = [([1.0] * len(squad), XI_SIZE, XI_SIZE)]
+    rows += [([p.position == pos for p in squad], XI_MIN[pos], XI_MAX[pos]) for pos in XI_MIN]
+    rows += [([p.club_id == club for p in squad], 0, max_per_club) for club in {p.club_id for p in squad}]
+    starters = _choose(squad, score, rows)
     bench = [p for p in squad if p not in starters]
     counts = {pos: sum(1 for p in starters if p.position == pos) for pos in ("DEF", "MID", "FWD")}
     formation = f"{counts['DEF']}-{counts['MID']}-{counts['FWD']}"
     xi_score = sum(score(p) for p in starters)
     return starters, bench, formation, xi_score
+
+
+def _choose(
+    among: Sequence[OptPlayer], score: _Score, rows: Iterable[tuple[Sequence[float], float, float]],
+) -> list[OptPlayer]:
+    """The players with the highest total score that keep to every row: (how much
+    each player counts, at least, at most). Empty when nobody's choice does."""
+    import highspy  # a solver inside this process: Vercel has no other program to run
+
+    if not among:
+        return []
+    h = highspy.Highs()
+    h.silent()
+    for p in among:
+        h.addVar(0, 1)
+        h.changeColCost(h.numVariables - 1, -score(p))  # it minimises
+        h.changeColIntegrality(h.numVariables - 1, highspy.HighsVarType.kInteger)
+    for counts, low, high in rows:
+        used = [i for i, n in enumerate(counts) if n]
+        h.addRow(low, high, len(used), used, [float(counts[i]) for i in used])
+    h.run()
+    if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
+        return []
+    return [p for p, x in zip(among, h.getSolution().col_value, strict=True) if x > 0.5]
 
 
 def _bench_sorted(bench: list[OptPlayer]) -> list[OptPlayer]:
@@ -292,26 +303,12 @@ def build_squad(
     budget = rules.budget(matchday) if budget is None else budget
     per_club = rules.max_per_club(matchday)
     per_club_pos = 3 if matchday >= rules.FINAL else 2
-    prob = pulp.LpProblem("build_squad", pulp.LpMaximize)
-    x = {p.player_id: pulp.LpVariable(f"p_{p.player_id}", cat="Binary") for p in pool}
-
-    prob += pulp.lpSum(p.hx * x[p.player_id] for p in pool)
-    prob += pulp.lpSum(x.values()) == SQUAD_SIZE
-    prob += pulp.lpSum(p.price * x[p.player_id] for p in pool) <= budget
-    for pos, n in SQUAD_QUOTA.items():
-        prob += pulp.lpSum(x[p.player_id] for p in pool if p.position == pos) == n
-    clubs = {p.club_id for p in pool}
-    for cid in clubs:
-        prob += pulp.lpSum(x[p.player_id] for p in pool if p.club_id == cid) <= per_club
-        for pos in ("GK", "DEF", "MID", "FWD"):
-            same = [x[p.player_id] for p in pool if p.club_id == cid and p.position == pos]
-            if len(same) > per_club_pos:
-                prob += pulp.lpSum(same) <= per_club_pos
-
-    prob.solve(pulp.PULP_CBC_CMD(msg=False))
-    if pulp.LpStatus[prob.status] != "Optimal":
-        return []
-    return [p for p in pool if x[p.player_id].value() and x[p.player_id].value() > 0.5]
+    rows = [([1.0] * len(pool), SQUAD_SIZE, SQUAD_SIZE), ([p.price for p in pool], 0, budget)]
+    rows += [([p.position == pos for p in pool], n, n) for pos, n in SQUAD_QUOTA.items()]
+    for club in {p.club_id for p in pool}:
+        rows.append(([p.club_id == club for p in pool], 0, per_club))
+        rows += [([p.club_id == club and p.position == pos for p in pool], 0, per_club_pos) for pos in SQUAD_QUOTA]
+    return _choose(pool, _HX, rows)
 
 
 def suggest_initial_squad(

@@ -36,60 +36,12 @@ function Sparkline({ points }: { points: Api["LiveSnapshotPoint"][] }) {
   );
 }
 
-export function LiveRivalTable({ rivals }: { rivals: Api["LiveRivals"] }) {
-  // once every game is over, secured and projected are the same number
-  const final = rivals.state === "finished";
-  return (
-    <div className="card table-wrap">
-      <table className="dtable">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Manager</th>
-            <th className="num">Played</th>
-            {final ? (
-              <th className="num">{rivals.rows.every((r) => r.official) ? "Points (UEFA)" : "Points"}</th>
-            ) : (
-              <>
-                <th className="num">Secured</th>
-                <th className="num">Proj. finish</th>
-              </>
-            )}
-            <th className="num">vs you</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rivals.rows.map((r) => (
-            <tr key={r.entryId} className={r.mine ? "font-semibold" : undefined}>
-              <td>{r.rank || "–"}</td>
-              <td>
-                {r.managerName || r.teamName}
-                {r.mine && <span className="ml-1 text-[var(--accent)]">(you)</span>}
-              </td>
-              <td className="num">{r.played}</td>
-              {!final && <td className="num">{fmt(r.secured, 0)}</td>}
-              <td className="num">{fmt(r.projected, 0)}</td>
-              <td className="num" style={{
-                color: r.mine ? "var(--muted)" : (r.liveGapVsMe ?? 0) > 0 ? "var(--bad)" : "var(--good)",
-              }}>
-                {r.mine ? "–" : `${(r.liveGapVsMe ?? 0) >= 0 ? "+" : ""}${fmt(r.liveGapVsMe, 0)}`}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function LiveMatchday({
   live,
   history,
-  rivals,
 }: {
   live: Live;
   history: Api["LiveSnapshotPoint"][];
-  rivals: Api["LiveRivals"] | null | undefined;
 }) {
   const final = live.state === "finished";
   const delta = live.projectedFinish - live.preMatchProjection;
@@ -127,7 +79,7 @@ export function LiveMatchday({
             <StatCard
               label="Final score"
               value={fmt(live.securedPoints, 0)}
-              sub={live.official != null ? "UEFA's official score" : "incl. captain and auto-subs"}
+              sub="incl. captain and auto-subs"
             />
             <StatCard
               label="vs pre-match"
@@ -305,13 +257,6 @@ export function LiveMatchday({
           </tbody>
         </table>
       </div>
-
-      {rivals && rivals.rows.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-[var(--muted)]">Mini-league — {final ? "final" : "live"}</h3>
-          <LiveRivalTable rivals={rivals} />
-        </div>
-      )}
     </Section>
   );
 }

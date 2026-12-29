@@ -26,6 +26,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
+- **UCL:** the Champions League syncs from the website's own host, without a login or
+  the home machine: daily on quiet days, hourly around a matchday, every 15 minutes
+  before a deadline and during matches. "Sync now" covers it too.
+- **UCL:** your squad is kept in the app. Confirm it once on the Optimizer page, then
+  tell it each transfer, chip and line-up change; the advice follows at once.
 - **UCL:** when all matches of the next matchday start together, the Optimizer
   compares using every free transfer now with saving one until the teams are out.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
@@ -34,7 +39,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. It comes from whichever machine
   syncs first after 8:00. An NBA starter ruled out later in the day is told once.
-- Home has a "Sync now" button for FPL, NFL and NBA.
+- Home has a "Sync now" button for each league.
+- The hourly updates run until 23:20, so late NFL and NBA games count the same evening.
 - The daily phone message covers the NFL lineup too. A league that misses two
   updates in a row is told once, and once more when it works again.
 - **NBA:** on game evenings the app checks every 15 minutes whether one of your

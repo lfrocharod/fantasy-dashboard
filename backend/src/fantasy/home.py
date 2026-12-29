@@ -12,9 +12,7 @@ from sqlalchemy.orm import Session
 
 from fantasy import season
 from fantasy.api.schemas import home as S
-from fantasy.config import Keys
 from fantasy.core import models as M
-from fantasy.core.store import get_settings
 from fantasy.football.jsmath import js_round
 from fantasy.leagues.fpl import analysis as FA
 from fantasy.leagues.fpl import views as fpl_views
@@ -23,11 +21,13 @@ from fantasy.leagues.nba.players import OUT_STATUS as NBA_OUT
 from fantasy.leagues.nfl import analysis as NA
 from fantasy.leagues.nfl import views as nfl_views
 from fantasy.leagues.nfl.players import OUT_STATUS
+from fantasy.leagues.ucl import team as ucl_team
 from fantasy.leagues.ucl import views as ucl_views
 
-# The home runner refreshes every 30 minutes through the day; a gap this long
-# means it has stopped (machine off, a crash, an expired cookie).
-STALE_AFTER = timedelta(hours=12)
+# Updates come every hour through the day; a gap this long means they have stopped.
+# The Champions League has one a day between matchdays.
+STALE_AFTER = {"UCL": timedelta(hours=36)}
+STALE = timedelta(hours=12)
 # The sources that only some numbers come from. Without them a sync still
 # succeeds, on what they said last, so their age is worth a note of its own.
 SOURCE_STALE_AFTER = timedelta(days=7)
@@ -66,10 +66,14 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHo
             alerts.append(S.Alert(league="UCL", tone="accent", text=f"Live: {note}.", href="/ucl"))
     out = S.UclHome(
         active=d["squad_size"] > 0, matchday=d["matchday"], deadline_iso=d["deadline_iso"],
-        projected=js_round(d["projected"]), captain=captain, rank=d["rank"],
-        league_size=d["league_size"], ingest_ok=d["ingest_ok"], ingest_at=d["ingest_at"],
+        projected=js_round(d["projected"]), captain=captain, ingest_ok=d["ingest_ok"], ingest_at=d["ingest_at"],
         live=live_out,
     )
+    if out.active and not demo and not ucl_team.confirmed(session):
+        alerts.append(S.Alert(
+            league="UCL", tone="warn", href="/ucl/optimizer",
+            text="Check the Champions League squad the app has for you, once. It no longer reads it from UEFA.",
+        ))
     h = _hours_until(out.deadline_iso)
     due = out.active and h is not None and 0 < h < 48
     if h is not None and due:
@@ -87,14 +91,6 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHo
         alerts.append(S.Alert(
             league="UCL", tone="accent", href="/ucl/optimizer",
             text=f"Bench your late-day options ({', '.join(late)}) — you can sub them in after the early games.",
-        ))
-    auth = get_settings(session, [Keys.UEFA_TOKEN, Keys.UEFA_AUTH_STATE])
-    # the demo has no real login to renew, so there's nothing to warn about
-    if not demo and auth.get(Keys.UEFA_TOKEN) and auth.get(Keys.UEFA_AUTH_STATE) == "public_only":
-        alerts.append(S.Alert(
-            league="UCL", tone="bad", href="/settings",
-            text="Your UEFA login has expired — paste a fresh cookie in Settings. Your squad, "
-            "rivals and the mini-league table stop updating until then.",
         ))
     return out
 
@@ -300,7 +296,8 @@ def _freshness(
                     ("NBA", board.get("nba"))):
         phase = phases[tag.lower()]
         # the demo's dataset is frozen on purpose: old data there isn't a fault
-        stale = bool(not demo and phase == "active" and active[tag] and at and now - at > STALE_AFTER)
+        stale = bool(not demo and phase == "active" and active[tag] and at
+                     and now - at > STALE_AFTER.get(tag, STALE))
         out.append(S.Freshness(
             league=tag, updated_at=at.isoformat() if at else None, stale=stale,  # type: ignore[arg-type]
             note=quiet.get(tag) if phase == "active" else None, season=phase, by_hand=tag.lower() in by_hand,
@@ -310,7 +307,7 @@ def _freshness(
             hours = js_round((now - at).total_seconds() / 3600)
             alerts.append(S.Alert(
                 league=tag, tone="warn", href="/settings",  # type: ignore[arg-type]
-                text=f"{tag} data is {hours}h old — the home runner may be off or a login expired.",
+                text=f"{tag} data is {hours}h old — its updates have stopped.",
             ))
     return out
 

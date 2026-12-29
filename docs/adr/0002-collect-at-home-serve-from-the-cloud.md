@@ -51,3 +51,9 @@ Understat and UEFA's match centre all reachable; only UEFA's fantasy API
 (`gaming.uefa.com`) still refuses cloud IPs (it times out). FPL, NFL and NBA can
 therefore also sync from GitHub Actions (`cloud-sync.yml`, opt-in), which
 leaves only the Champions League dependent on the home machine.
+
+## Update — 2026-12-28
+
+UEFA's fantasy API answers Vercel's functions, and the Champions League now needs
+only its public feeds: the squad is kept in the app. Every league therefore syncs on
+Vercel ([Vercel sync](../vercel-sync.md)), and nothing depends on the home machine.

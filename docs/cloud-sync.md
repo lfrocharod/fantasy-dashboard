@@ -7,8 +7,8 @@ minutes old ends there, before it touches a secret or the database. It costs
 nothing: Actions minutes are free for a public repository. **It does nothing
 until you finish the steps below.**
 
-Still at home: the Champions League (UEFA's fantasy API times out from cloud
-addresses, checked 2026-10-15), its matchday alerts, and the learned FPL model,
+Not here: the Champions League, which [Vercel](vercel-sync.md) syncs (UEFA's fantasy
+API times out from GitHub's addresses, checked 2026-10-15). Still at home: the learned FPL model,
 which is trained there and keeps predicting there whenever the machine is on.
 It predicts six gameweeks at a time, and the FPL sync here keeps using those
 numbers while the machine is off.

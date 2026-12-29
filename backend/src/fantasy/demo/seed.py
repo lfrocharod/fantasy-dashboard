@@ -3,8 +3,7 @@
     fantasy demo seed            # into $DATABASE_URL (a dedicated demo database!)
 
 * UCL: the real pipeline runs on the committed sample feeds, then a finished
-  matchday 1 (scores, rival squads, standings) is simulated so every page —
-  rivals, league, calibration — has something to show.
+  matchday 1 (scores) is simulated so that the graded projections have something to show.
 * FPL Draft: the real board builder runs against recorded public FPL data;
   a 5-manager league is drafted around it.
 * NFL: an in-season board built from nflverse aggregates and this season's
@@ -25,21 +24,19 @@ import math
 import os
 import random
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
 import httpx
 
-from fantasy.config import Docs, Env, Keys
+from fantasy.config import Docs, Env
 from fantasy.core.db import DB
 from fantasy.demo.record import DEMO_DIR
 from fantasy.leagues.draft.types import FPL_ROSTER, DraftRow
 
 SAMPLES = DEMO_DIR.parent
 SEED = 20261011
-ME_UCL = "00000000-0000-4000-8000-000000000001"  # the sample feeds' "You"
 
 LEAGUE_TABLES = (
     "projections", "player_scores", "player_stats", "player_form", "my_squad",
@@ -63,12 +60,7 @@ def _wipe(db: DB) -> None:
 
 
 def seed_ucl(db: DB, rng: random.Random) -> None:
-    from fantasy.leagues.ucl import calibrate, pipeline
-
-    db.set_setting(Keys.LEAGUE_ID, "demo-league")
-    db.set_setting(Keys.LEAGUE_CODE, "DEMO42")
-    db.set_setting(Keys.ENTRY_ID, ME_UCL)
-    db.set_setting(Keys.UEFA_AUTH_STATE, "authed")
+    from fantasy.leagues.ucl import calibrate, pipeline, team
 
     def run(md: int) -> None:
         ns = argparse.Namespace(matchday=md, skip_sources=True, live=False,
@@ -104,78 +96,9 @@ def seed_ucl(db: DB, rng: random.Random) -> None:
     db.upsert_player_scores(scores)
     calibrate.compute_and_store(db)
 
-    # ---- rival squads + standings for MD1 and MD2 -------------------------------------
-    with db.conn() as c:
-        pool = c.execute(
-            "select p.uefa_player_id, p.position, p.price, coalesce(pr.xpts, 0), p.team_id "
-            "from players p left join projections pr on pr.player_id = p.uefa_player_id "
-            "and pr.matchday = 2 where p.status_code < 2"
-        ).fetchall()
-    by_pos: dict[str, list[tuple]] = defaultdict(list)
-    for row in pool:
-        by_pos[row[1]].append(row)
-    for lst in by_pos.values():
-        lst.sort(key=lambda r: -r[3])
-    pts1 = {pid: p for pid, _, p, _, _ in scores}
-    xpts_of = {r[0]: r[3] for r in pool}
-
-    def squad() -> list[dict]:
-        picks: list[dict] = []
-        for pos, n, start in (("GK", 2, 1), ("DEF", 5, 4), ("MID", 5, 4), ("FWD", 3, 2)):
-            top = by_pos[pos][: max(n * 4, 12)]
-            chosen = rng.sample(top, n)
-            chosen.sort(key=lambda r: -r[3])
-            for i, r in enumerate(chosen):
-                picks.append({"id": r[0], "c": False, "s": i < start, "b": 0 if i < start else i})
-        best = max((p for p in picks if p["s"]), key=lambda p: xpts_of.get(p["id"], 0.0))
-        best["c"] = True
-        return picks
-
-    managers = [
-        (ME_UCL, "You", "Demo XI"), ("rival-1", "Alex", "Gegenpress FC"),
-        ("rival-2", "Sam", "Low Block United"), ("rival-3", "Jordan", "False Nine"),
-        ("rival-4", "Riley", "Inverted Fullbacks"),
-    ]
-    my_ids = [r[0] for r in _fetch(db, "select player_id from my_squad where matchday = 2")]
-    rows1: list[_UclEntry] = []
-    for entry, manager, team in managers:
-        sq = [{"id": i, "c": False, "s": True, "b": 0} for i in my_ids] if entry == ME_UCL else squad()
-        md1 = sum(pts1.get(p["id"], 0) * (2 if p["c"] else 1) for p in sq if p["s"])
-        rows1.append(_UclEntry(entry, manager, team, int(md1), sq))
-    rows1.sort(key=lambda r: -r.points)
-    me = next(i for i, r in enumerate(rows1) if r.entry_id == ME_UCL)
-    if me != 1:  # second place, a few points behind: the "chase" strategy shows
-        you = rows1.pop(me)
-        you.points = rows1[0].points - rng.randint(2, 6)
-        rows1.insert(1, you)
-        for r in rows1[2:]:
-            r.points = min(r.points, you.points - 1)
-    from fantasy.leagues.ucl.types import LeagueEntry
-
-    entries1, entries2 = [], []
-    for rank, r in enumerate(rows1, start=1):
-        e = LeagueEntry(entry_id=r.entry_id, manager_name=r.manager, team_name=r.team, matchday=1,
-                        points=r.points, total_points=r.points, rank=rank, prev_rank=rank)
-        e.squad = r.squad
-        entries1.append(e)
-        e2 = LeagueEntry(entry_id=r.entry_id, manager_name=r.manager, team_name=r.team, matchday=2,
-                         points=0, total_points=r.points, rank=rank, prev_rank=rank)
-        e2.squad = r.squad if r.entry_id != ME_UCL else []
-        entries2.append(e2)
-    with db.conn() as c:  # drop the sample feed's own (2-rival) table
-        c.execute("delete from league_standings where league_id = 'demo-league'")
-    db.upsert_league_standings("demo-league", entries1 + entries2)
     # keep the demo's deadline ahead of "now" (the demo re-seeds daily)
     db.upsert_league("ucl", deadline=datetime.now(UTC) + timedelta(hours=40))
-
-
-@dataclass(slots=True)
-class _UclEntry:
-    entry_id: str
-    manager: str
-    team: str
-    points: int
-    squad: list[dict[str, Any]]
+    db.put_document(team.KEY, {"confirmed": True})
 
 
 def _fetch(db: DB, sql: str) -> list[tuple[Any, ...]]:
