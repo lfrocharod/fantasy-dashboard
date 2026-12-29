@@ -9392,20 +9392,16 @@
       },
       "TestQuestion": {
         "properties": {
-          "answer": {
+          "result": {
             "anyOf": [
               {
-                "enum": [
-                  "yes",
-                  "no"
-                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Answer"
+            "title": "Result"
           },
           "sent": {
             "anyOf": [
@@ -9422,7 +9418,7 @@
         },
         "required": [
           "sent",
-          "answer"
+          "result"
         ],
         "title": "TestQuestion",
         "type": "object"
@@ -9677,6 +9673,31 @@
           "lineup"
         ],
         "title": "UclAnswer",
+        "type": "object"
+      },
+      "UclAnswered": {
+        "description": "What came of the last answer, as the phone's message said it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text",
+          "at"
+        ],
+        "title": "UclAnswered",
         "type": "object"
       },
       "UclCorrection": {
@@ -14023,6 +14044,63 @@
           }
         },
         "summary": "My Team",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/answered": {
+      "get": {
+        "operationId": "ucl_answered",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UclAnswered"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Ucl Answered"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answered",
         "tags": [
           "ucl"
         ]

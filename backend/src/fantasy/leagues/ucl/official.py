@@ -66,7 +66,7 @@ def before_deadline(session: Session, md: int, now: datetime) -> str:
     if said is None:
         if not (back := [i for i in kept.get("missing") or () if roles.get(i) == "start"]):
             return "your starters are in them"
-        who = _and(_names(session, back).values())  # a line-up can change until the kickoff
+        who = Q.listed(_names(session, back).values())  # a line-up can change until the kickoff
         said = f"{who} {'is' if len(back) == 1 else 'are'} starting after all", ["Go back to the line-up you had."], [[], back]
     title, lines, what = said
     mark = hashlib.sha1(json.dumps(what).encode()).hexdigest()[:16]
@@ -108,7 +108,7 @@ def _instead(session: Session, md: int, before: Mapping[str, Any] | None, plan: 
     more = (*plan["out"], *plan["in"], *(i for side in plan["fewer"] or () for i in side)) if plan else ()
     names = _names(session, [*squad, *more])
     lines = [f"{absent({names[i]: roles[i] for i in missing})}."]
-    lines.append(f"Start {_and(names[i] for i in on)} instead." if on else
+    lines.append(f"Start {Q.listed(names[i] for i in on)} instead." if on else
                  f"Nobody on your bench can replace {'him' if len(missing) == 1 else 'them'}.")
     if armband != captain and armband:
         lines.append(f"New captain: {names[armband]}.")
@@ -130,7 +130,7 @@ def _whole_plan(session: Session, md: int, plan: Mapping[str, Any], roles: Mappi
     bench = [i for i in after if i not in plan["start"]]
     lines = [f"Transfers: {_swaps(names, plan['out'], plan['in'])}, together +{plan['gain']} points." if plan["in"]
              else "No transfer is worth it.",
-             f"Bench: {_and(names[i] for i in bench)}.", f"Captain: {names[plan['captain']]}."]
+             f"Bench: {Q.listed(names[i] for i in bench)}.", f"Captain: {names[plan['captain']]}."]
     if missing := {names[i]: roles[i] for i in squad if roles.get(i) in ("bench", "out")}:
         lines.append(f"In your squad now: {absent(missing)}.")
     # not the transfers: once you've made them and told the app, there's nothing new to say
@@ -140,18 +140,13 @@ def _whole_plan(session: Session, md: int, plan: Mapping[str, Any], roles: Mappi
 def absent(who: Mapping[str, str]) -> str:
     """{name: "bench" or "out"} in words, without the full stop."""
     bench, out = ([n for n, role in who.items() if role == r] for r in ("bench", "out"))
-    parts = [f"{_and(bench)} {'is' if len(bench) == 1 else 'are'} on the bench"] if bench else []
-    parts += [f"{_and(out)} {'is' if len(out) == 1 else 'are'} not in the squad"] if out else []
+    parts = [f"{Q.listed(bench)} {'is' if len(bench) == 1 else 'are'} on the bench"] if bench else []
+    parts += [f"{Q.listed(out)} {'is' if len(out) == 1 else 'are'} not in the squad"] if out else []
     return ", and ".join(parts)
 
 
 def _swaps(names: Mapping[int, str], out: Sequence[int], in_: Sequence[int]) -> str:
-    return _and(f"{names[i]} for {names[o]}" for o, i in zip(out, in_, strict=True))
-
-
-def _and(names: Any) -> str:
-    *most, last = list(names)
-    return f"{', '.join(most)} and {last}" if most else last
+    return Q.listed(f"{names[i]} for {names[o]}" for o, i in zip(out, in_, strict=True))
 
 
 # ---- what the update stored ------------------------------------------------------------------

@@ -876,6 +876,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ucl/team/answered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Answered */
+        get: operations["ucl_answered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ucl/team/correct": {
         parameters: {
             query?: never;
@@ -4217,8 +4234,8 @@ export interface components {
         };
         /** TestQuestion */
         TestQuestion: {
-            /** Answer */
-            answer: ("yes" | "no") | null;
+            /** Result */
+            result: string | null;
             /** Sent */
             sent: string | null;
         };
@@ -4314,6 +4331,21 @@ export interface components {
             lineup: boolean;
             /** Out */
             out: number[];
+        };
+        /**
+         * UclAnswered
+         * @description What came of the last answer, as the phone's message said it.
+         */
+        UclAnswered: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
         };
         /** UclCorrection */
         UclCorrection: {
@@ -6425,6 +6457,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UclTeam"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_answered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclAnswered"] | null;
                 };
             };
             /** @description Validation Error */
