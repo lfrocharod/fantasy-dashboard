@@ -241,6 +241,33 @@ class FplStartsResponse(Schema):
     free: list[FplPlayer]  # free agents likely to start, best projection first
 
 
+class StartBand(Schema):
+    lo: float  # chances from here up to the next band's
+    players: int
+    said: float  # their average chance
+    started: float  # the share who started
+
+
+class StartMiss(Schema):
+    name: str
+    club: str
+    said: float
+    started: bool
+
+
+class StartWeek(Schema):
+    gw: int
+    places: int  # in all line-ups
+    right: int  # starters among each club's likeliest eleven
+    same: int  # of the line-up before who started again: a simple rule to beat
+    misses: list[StartMiss]
+
+
+class FplStartRecord(Schema):
+    weeks: list[StartWeek]  # newest first
+    bands: list[StartBand]  # over all weeks, likeliest first
+
+
 class FplTeamsResponse(Schema):
     my_ids: list[str]
     clubs: list[ClubDossier]

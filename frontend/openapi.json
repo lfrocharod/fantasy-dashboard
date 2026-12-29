@@ -2361,6 +2361,30 @@
         "title": "FplStandingsResponse",
         "type": "object"
       },
+      "FplStartRecord": {
+        "properties": {
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/StartBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/StartWeek"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weeks",
+          "bands"
+        ],
+        "title": "FplStartRecord",
+        "type": "object"
+      },
       "FplStartsResponse": {
         "properties": {
           "compared": {
@@ -8713,6 +8737,62 @@
         "title": "SquadsRead",
         "type": "object"
       },
+      "StartBand": {
+        "properties": {
+          "lo": {
+            "title": "Lo",
+            "type": "number"
+          },
+          "players": {
+            "title": "Players",
+            "type": "integer"
+          },
+          "said": {
+            "title": "Said",
+            "type": "number"
+          },
+          "started": {
+            "title": "Started",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lo",
+          "players",
+          "said",
+          "started"
+        ],
+        "title": "StartBand",
+        "type": "object"
+      },
+      "StartMiss": {
+        "properties": {
+          "club": {
+            "title": "Club",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "said": {
+            "title": "Said",
+            "type": "number"
+          },
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "club",
+          "said",
+          "started"
+        ],
+        "title": "StartMiss",
+        "type": "object"
+      },
       "StartSitRow": {
         "properties": {
           "call": {
@@ -8733,6 +8813,42 @@
           "call"
         ],
         "title": "StartSitRow",
+        "type": "object"
+      },
+      "StartWeek": {
+        "properties": {
+          "gw": {
+            "title": "Gw",
+            "type": "integer"
+          },
+          "misses": {
+            "items": {
+              "$ref": "#/components/schemas/StartMiss"
+            },
+            "title": "Misses",
+            "type": "array"
+          },
+          "places": {
+            "title": "Places",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "same": {
+            "title": "Same",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gw",
+          "places",
+          "right",
+          "same",
+          "misses"
+        ],
+        "title": "StartWeek",
         "type": "object"
       },
       "StreamGroup": {
@@ -11171,6 +11287,55 @@
           }
         },
         "summary": "Starts",
+        "tags": [
+          "fpl"
+        ]
+      }
+    },
+    "/api/fpl/starts/record": {
+      "get": {
+        "operationId": "fpl_starts_record",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FplStartRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starts Record",
         "tags": [
           "fpl"
         ]
