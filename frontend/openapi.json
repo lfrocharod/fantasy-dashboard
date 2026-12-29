@@ -82,6 +82,18 @@
           "app": {
             "$ref": "#/components/schemas/AdviceSide"
           },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
           "expected": {
             "title": "Expected",
             "type": "number"
@@ -118,6 +130,7 @@
         },
         "required": [
           "round",
+          "day",
           "expected",
           "app",
           "you",

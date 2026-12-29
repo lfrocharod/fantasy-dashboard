@@ -52,6 +52,7 @@ class NbaPlayer:
     slot: str  # lineup slot for a rostered player (PG … UT, BE, IR), on the day his team can still change
     droppable: bool
     adp: float
+    total_now: float = 0.0  # this season's points
     since: int = 0  # the first scoring period he can play for his fantasy team: tomorrow's after a late move
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -104,4 +105,5 @@ class NbaPlayer:
             slot=str(raw.get("slot") or ""),
             droppable=raw.get("droppable") is not False,
             adp=_num(row.adp),
+            total_now=_num(raw.get("totalNow"), _num(raw.get("fppgNow")) * _num(raw.get("gpNow"))),
         )

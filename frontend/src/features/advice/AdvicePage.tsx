@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { StartRecord } from "@/features/fpl/StartRecord";
+import { dayLabel } from "@/features/nba/common";
 import { fmt, signed } from "@/shared/format";
 import { EmptyState, QueryView, Section, SubHeading } from "@/shared/ui";
 
@@ -10,8 +12,9 @@ const WORDS: Record<Api["AdviceLeague"]["league"], { name: string; round: string
   UCL: { name: "Champions League", round: "matchday", short: "MD", moves: "Transfers" },
   FPL: { name: "FPL Draft", round: "gameweek", short: "GW", moves: "Waivers and pickups" },
   NFL: { name: "NFL", round: "week", short: "Week ", moves: "Pickups" },
-  NBA: { name: "NBA", round: "day", short: "Day ", moves: "Pickups" },
+  NBA: { name: "NBA", round: "night", short: "Day ", moves: "Pickups" },
 };
+const LATEST = 10;
 
 export default function AdvicePage() {
   const q = $api.useQuery("get", "/api/advice");
@@ -39,17 +42,22 @@ export default function AdvicePage() {
   );
 }
 
+const NOTE: Record<Api["AdviceLeague"]["league"], string> = {
+  UCL: "Yours is the lineup the app last saw, so changes you made between the match days can be in it. The app's is from before the first match, without the changes it advises later. Automatic subs count for neither.",
+  FPL: "Automatic subs count for both sides.",
+  NFL: "",
+  NBA: "Only nights when you started someone else than the app are listed. The app's lineup is from before the night's first game.",
+};
+
 function League({ l }: { l: Api["AdviceLeague"] }) {
   const w = WORDS[l.league];
+  // most NBA nights leave nothing to choose: everyone who plays fits in
+  const listed = l.league === "NBA" ? l.lineups.filter((r) => r.app.players.length || r.you?.players.length) : l.lineups;
   return (
     <Section title={w.name}>
       <Verdict rounds={l.lineups} what="lineups" word={w.round} />
-      <Rounds rounds={l.lineups} short={w.short} />
-      <p className="text-xs text-[var(--muted)]">
-        {l.league === "UCL"
-          ? "Yours is the lineup the app last saw, so changes you made between the match days can be in it. The app's is from before the first match, without the changes it advises later. Automatic subs count for neither."
-          : "Automatic subs count for both sides."}
-      </p>
+      {listed.length > 0 && <Rounds rounds={listed} short={w.short} />}
+      <p className="text-xs text-[var(--muted)]">{NOTE[l.league]}</p>
       {l.moves.length > 0 && (
         <>
           <SubHeading>{w.moves}</SubHeading>
@@ -92,7 +100,9 @@ function Verdict({ rounds, what, word }: { rounds: Round[]; what: string; word: 
 }
 
 function Rounds({ rounds, short, moves = false }: { rounds: Round[]; short: string; moves?: boolean }) {
+  const [all, setAll] = useState(false);
   const points = (n: number | null | undefined) => (n == null ? "–" : moves ? signed(n, 0) : fmt(n, 0));
+  const more = rounds.some((r) => r.day) && rounds.length > LATEST;
   return (
     <div className="card table-wrap">
       <table className="dtable">
@@ -101,16 +111,15 @@ function Rounds({ rounds, short, moves = false }: { rounds: Round[]; short: stri
             <th>Round</th>
             <th className="num">App</th>
             <th className="num">You</th>
-            <th className="num">+/−</th>
+            <th className="num whitespace-nowrap">+/−</th>
           </tr>
         </thead>
         <tbody>
-          {rounds.map((r) => (
+          {(more && !all ? rounds.slice(0, LATEST) : rounds).map((r) => (
             <tr key={r.round}>
               <td>
                 <span className="font-medium">
-                  {short}
-                  {r.round}
+                  {r.day ? dayLabel(r.day) : `${short}${r.round}`}
                   {r.rebuilt && " *"}
                 </span>
                 <Who label="App" side={r.app} moves={moves} />
@@ -137,6 +146,11 @@ function Rounds({ rounds, short, moves = false }: { rounds: Round[]; short: stri
           ))}
         </tbody>
       </table>
+      {more && (
+        <button type="button" className="btn m-2" onClick={() => setAll(!all)}>
+          {all ? `Show the latest ${LATEST}` : `Show all ${rounds.length}`}
+        </button>
+      )}
     </div>
   );
 }

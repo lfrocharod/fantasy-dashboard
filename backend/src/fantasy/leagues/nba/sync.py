@@ -16,7 +16,7 @@ from typing import Any
 from fantasy.config import Docs, Env
 from fantasy.core.db import DB
 from fantasy.leagues.draft.sync import _espn_cookies, config_for
-from fantasy.leagues.nba import board, espn, grading
+from fantasy.leagues.nba import board, espn, grading, nights
 from fantasy.leagues.nba import league as L
 from fantasy.leagues.nba.league import default_season, today_day
 from fantasy.leagues.nba.players import NbaPlayer
@@ -149,10 +149,13 @@ def store(db: DB, lg: dict[str, Any], pool: list[dict[str, Any]], schedule: dict
          f"matchup {rules.current_period} · "
          + (f"{len(mine.roster)} on your roster" if mine else "no team of yours set"))
     if pinned_today is None:  # the demo's day never moves on
-        try:
-            said = grading.run(db, [NbaPlayer.from_row(r) for r in rows], cal.periods, pro, datetime.now(UTC))
-        except Exception as e:  # noqa: BLE001 - the league is stored: keeping score can't fail the sync
-            _log(f"predictions not saved ({type(e).__name__})")
-        else:
-            if said:
-                _log(said)
+        players, now = [NbaPlayer.from_row(r) for r in rows], datetime.now(UTC)
+        for what, keep in (("predictions", lambda: grading.run(db, players, cal.periods, pro, now)),
+                           ("last night's points", lambda: nights.run(db, players, pro, now))):
+            try:
+                said = keep()
+            except Exception as e:  # noqa: BLE001 - the league is stored: keeping score can't fail the sync
+                _log(f"{what} not saved ({type(e).__name__})")
+            else:
+                if said:
+                    _log(said)
