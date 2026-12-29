@@ -432,6 +432,9 @@ def build_parser() -> argparse.ArgumentParser:
     mb.add_argument("--report-only", action="store_true",
                     help="rewrite the report from the last run's cached predictions")
     mb.set_defaults(func=cmd_ml)
+    ms = msub.add_parser("starts", help="fit and test the FPL start chances (docs/ml/fpl-starts.md)")
+    ms.add_argument("data", help="a copy of github.com/olbauday/FPL-Core-Insights")
+    ms.set_defaults(func=cmd_ml)
     mt = msub.add_parser("train", help="fit on all history and save the model")
     mt.set_defaults(func=cmd_ml)
 
