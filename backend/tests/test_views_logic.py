@@ -59,6 +59,19 @@ def test_keep_means_the_captain_you_have() -> None:
     assert not check.ok and check.text == "Captain is P1 — model prefers P2"
 
 
+def test_an_early_captain_can_still_hand_on_the_armband() -> None:
+    first, later = _cand(1, 11.0), _cand(2, 12.5)
+    caps = CaptainAnalysis(candidates=[first, later])
+    assert captaincy_verdict(caps, {1, 2}, None).pick.player_id == 2
+    first.early = True  # worth a point, so two in the doubled numbers
+    call = captaincy_verdict(caps, {1, 2}, None)
+    assert call.pick.player_id == 1 and "P2 can still take the armband" in call.why
+    # half a point between them is no reason to change
+    assert captaincy_verdict(caps, {1, 2}, 2).recommendation == "keep"
+    later.ev = 14.0
+    assert captaincy_verdict(caps, {1, 2}, None).pick.player_id == 2
+
+
 def test_the_optimizers_xi_wears_the_same_armband() -> None:
     def xi() -> list[OptPlayer]:
         return [OptPlayer(player_id=1, name="P1"), OptPlayer(player_id=2, name="P2", is_captain=True),

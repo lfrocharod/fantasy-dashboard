@@ -47,7 +47,7 @@ function League({ l }: { l: Api["AdviceLeague"] }) {
       <Rounds rounds={l.lineups} short={w.short} />
       <p className="text-xs text-[var(--muted)]">
         {l.league === "UCL"
-          ? "Yours is the lineup the app last saw, so changes you made between the match days can be in it. The app's is from before the first match. Automatic subs count for neither."
+          ? "Yours is the lineup the app last saw, so changes you made between the match days can be in it. The app's is from before the first match, without the changes it advises later. Automatic subs count for neither."
           : "Automatic subs count for both sides."}
       </p>
       {l.moves.length > 0 && (

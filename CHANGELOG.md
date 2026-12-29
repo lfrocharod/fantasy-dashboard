@@ -46,6 +46,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   goals, assists, balls recovered, clean sheet, cards and the rest.
 - **UCL:** when all matches of the next matchday start together, the Optimizer
   compares using every free transfer now with saving one until the teams are out.
+- **UCL:** what to change between the days of a matchday: who to take off, played
+  or not, for whom, and who gets the armband, less what UEFA's automatic
+  substitutions are worth. It's on the Overview and in the phone message.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
   which day, and what it does to your points and your win chance. One spot can
   serve several players in turn.
@@ -150,6 +153,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - A page that crashes no longer takes the menu with it.
 
 ### Changed
+- **UCL:** the recommended eleven and captain favour players of a matchday's
+  earlier days where it's close. If they do badly, someone who plays later can
+  still come on or take the armband.
 - **FPL:** every way of scoring now counts in the app's own projection, with each
   player's own record: a keeper's saves and penalties, yellow and red cards, own
   goals and missed penalties were missing or the same for everyone. Bonus points,

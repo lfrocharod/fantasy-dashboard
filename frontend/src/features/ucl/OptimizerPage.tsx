@@ -69,6 +69,7 @@ function OppCell({ opp, home, fdr }: FixtureCtx) {
 
 function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
   const gain = data.optimisedXpts - data.baselineXpts;
+  const early = data.waiting.length > 0;
   return (
     <div className="space-y-8">
       {data.lockedMatchday != null && (
@@ -94,11 +95,24 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Formation" value={data.formation} />
         <StatCard label="Best XI xPts" value={fmt(data.optimisedXpts)} />
-        <StatCard label="Gain vs current" value={signed(gain)} sub="lineup only, no transfers" />
+        <StatCard
+          label="Gain vs current"
+          value={signed(gain)}
+          sub={early && gain < 0 ? "before any swaps: early players start first" : "lineup only, no transfers"}
+        />
         <StatCard label="Horizon" value={`${data.horizon} MD`} />
       </div>
 
       <Section title="Recommended starting XI">
+        {early && (
+          <p className="text-sm text-[var(--muted)]">
+            Players of the earlier days start where it's close. <b>{data.waiting.join(", ")}</b>{" "}
+            {data.waiting.length > 1 ? "wait" : "waits"} on the bench until the last day, and can still come on for
+            whoever does badly. On paper that's {fmt((data.highestXpts ?? data.optimisedXpts) - data.optimisedXpts)}{" "}
+            points fewer, but tested on matchdays 2 to 6 it brought about one more a matchday, as long as you make the
+            swaps. The Overview says which, once the day's matches are over.
+          </p>
+        )}
         <div className="card table-wrap">
           <table className="dtable">
             <thead>
@@ -340,13 +354,12 @@ function AnalysisSections({ data }: { data: Output }) {
       {timing && timing.days > 1 && (
         <Section title="Matchday timing — bench decisions you can defer">
           <p className="text-sm text-[var(--muted)]">
-            This matchday runs over {timing.days} days. You can still change your bench <em>after</em> the early games
-            kick off, so lock in your day-1/2 nailed starters and keep high-upside day-{timing.days} players on the
-            bench as live options — promote them only if you need the points after seeing the early results.
+            This matchday runs over {timing.days} days. Between them you can take off up to four starters, whether they
+            have played or not, for bench players still to play, and hand the armband to someone still to play.
             {timing.liveOptions.length > 0 && (
               <>
                 {" "}
-                Live options this week: <b>{timing.liveOptions.join(", ")}</b>.
+                On your recommended bench until day {timing.days}: <b>{timing.liveOptions.join(", ")}</b>.
               </>
             )}
           </p>

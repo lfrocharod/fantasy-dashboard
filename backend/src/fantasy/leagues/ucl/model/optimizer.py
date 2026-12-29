@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fantasy.leagues.ucl import rules
+from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN, EARLY_START
 from fantasy.leagues.ucl.model.swaps import Market, Swaps
 from fantasy.leagues.ucl.model.xi import best_xi as eleven
 from fantasy.leagues.ucl.rules import (
@@ -120,8 +121,8 @@ def _bench_sorted(bench: list[OptPlayer]) -> list[OptPlayer]:
     return outfield + gk  # outfield subs first, keeper last
 
 
-def captain_pick(starters: list[OptPlayer]) -> tuple[int | None, int | None]:
-    ranked = sorted(starters, key=lambda p: -p.xpts)
+def captain_pick(starters: list[OptPlayer], early: Collection[int] = ()) -> tuple[int | None, int | None]:
+    ranked = sorted(starters, key=lambda p: -p.xpts - (EARLY_CAPTAIN if p.player_id in early else 0.0))
     cap = ranked[0].player_id if ranked else None
     vice = ranked[1].player_id if len(ranked) > 1 else None
     return cap, vice
@@ -248,11 +249,15 @@ def optimise(
     horizon: int = 2,
     current_starter_ids: set[int] | None = None,
     current_captain_id: int | None = None,
+    early: Collection[int] = (),
 ) -> dict:
-    starters, bench, formation, xi_xpts = best_xi(squad)
-    cap, vice = captain_pick(starters)
+    """`early`: the players whose match isn't on the matchday's last day."""
+    starters, bench, formation, _ = best_xi(
+        squad, lambda p: p.xpts + (EARLY_START if p.player_id in early else 0.0))
+    cap, vice = captain_pick(starters, early)
     cap_bonus = next((p.xpts for p in starters if p.player_id == cap), 0.0)
-    optimised = xi_xpts + cap_bonus
+    optimised = sum(p.xpts for p in starters) + cap_bonus
+    waiting = [p.name for p in best_xi(squad)[0] if p not in starters]
 
     # Baseline = the XI the manager currently has picked, if we know it.
     if current_starter_ids:
@@ -284,6 +289,9 @@ def optimise(
         "formation": formation,
         "baselineXpts": round(baseline, 2),
         "optimisedXpts": round(optimised, 2),
+        # with the highest projections in the eleven, and who then isn't on the bench
+        "highestXpts": round(_score_squad(squad), 2),
+        "waiting": waiting,
         "bestXI": xi_rows,
         "bench": bench_rows,
         "transfers": transfers,

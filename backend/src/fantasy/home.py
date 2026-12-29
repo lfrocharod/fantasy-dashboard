@@ -59,8 +59,7 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHo
             n = len(live.manual_subs)
             alerts.append(S.Alert(
                 league="UCL", tone="warn", href="/ucl",
-                text=f"Live: {n} substitution{'s' if n > 1 else ''} still worth making before "
-                "those players' games kick off.",
+                text=f"Live: {n} substitution{'s' if n > 1 else ''} worth making before the next match day.",
             ))
         if note:
             alerts.append(S.Alert(league="UCL", tone="accent", text=f"Live: {note}.", href="/ucl"))

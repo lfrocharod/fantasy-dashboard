@@ -626,6 +626,11 @@
             "title": "Ceiling",
             "type": "number"
           },
+          "early": {
+            "default": false,
+            "title": "Early",
+            "type": "boolean"
+          },
           "ev": {
             "default": 0.0,
             "title": "Ev",
@@ -668,7 +673,8 @@
           "ev",
           "ceiling",
           "floor",
-          "owned"
+          "owned",
+          "early"
         ],
         "title": "CaptainCandidate",
         "type": "object"
@@ -3752,6 +3758,11 @@
             "title": "Autosubsoff",
             "type": "boolean"
           },
+          "autoSubsWorth": {
+            "default": 0.0,
+            "title": "Autosubsworth",
+            "type": "number"
+          },
           "benchSlots": {
             "default": 0,
             "title": "Benchslots",
@@ -3766,6 +3777,22 @@
                 "type": "null"
               }
             ]
+          },
+          "changesBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changesby"
+          },
+          "changesGain": {
+            "default": 0.0,
+            "title": "Changesgain",
+            "type": "number"
           },
           "fixtures": {
             "default": [],
@@ -3870,6 +3897,9 @@
           "maxManualSubs",
           "inPlaySubs",
           "autoSubsOff",
+          "changesBy",
+          "changesGain",
+          "autoSubsWorth",
           "fixtures",
           "squad",
           "autoSubs",
@@ -7171,6 +7201,17 @@
             "title": "Generatedat",
             "type": "string"
           },
+          "highestXpts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highestxpts"
+          },
           "horizon": {
             "default": 1,
             "title": "Horizon",
@@ -7289,6 +7330,14 @@
             "title": "Transfers",
             "type": "array"
           },
+          "waiting": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Waiting",
+            "type": "array"
+          },
           "xiXpts": {
             "anyOf": [
               {
@@ -7308,6 +7357,8 @@
           "formation",
           "baselineXpts",
           "optimisedXpts",
+          "highestXpts",
+          "waiting",
           "bestXI",
           "bench",
           "transfers",
