@@ -1,9 +1,7 @@
 """Parsers for UEFA Champions League Fantasy feed JSON.
 
-Shapes below are the real 2026 feeds (competition id 90). The public feeds
-(players / teams / fixtures) are confirmed; the authed ones (my-team, leagues,
-standings) are best-effort tolerant parsers keyed through `_pick`, since their
-exact keys are only visible once the session cookie is in place.
+Shapes below are the real 2026 feeds (competition id 90): players, teams and
+fixtures.
 """
 
 from __future__ import annotations
@@ -19,12 +17,9 @@ from dateutil import parser as dateparser
 
 from fantasy.leagues.ucl.types import (
     Fixture,
-    LeagueEntry,
     Player,
     Position,
-    SquadPick,
     Team,
-    TeamSheet,
 )
 
 # UEFA's Fantasy feeds emit *naive* wall-clock times in their own timezone
@@ -58,10 +53,6 @@ def _i(v: Any, default: int = 0) -> int:
 
 def _opt_i(v: Any) -> int | None:
     return _i(v) if v not in (None, "", " ") else None
-
-
-def _opt_f(v: Any) -> float | None:
-    return _f(v) if v not in (None, "", " ") else None
 
 
 def unwrap(data: Any, *keys: str, depth: int = 0) -> Any:
@@ -337,124 +328,6 @@ def parse_fixtures(
     return fixtures, teams, md_info
 
 
-def parse_my_team(payload: Any, matchday: int) -> tuple[list[SquadPick], float]:
-    val = payload
-    if isinstance(payload, dict):
-        val = payload.get("data", payload)
-        if isinstance(val, dict) and isinstance(val.get("value"), dict):
-            val = val["value"]
-    rows = []
-    bank = 0.0
-    if isinstance(val, dict):
-        rows = val.get("playerid") or val.get("teamPlayers") or val.get("players") or []
-        bank = _f(_pick(val, "teamBalance", "budget", "bank"))
-    elif isinstance(val, list):
-        rows = val
-
-    picks: list[SquadPick] = []
-    for r in rows:
-        pid = _i(_pick(r, "id", "playerId", "pId"))
-        if not pid:
-            continue
-        bench = _i(_pick(r, "benchposition", "benchOrder", "playerPosition"))
-        on_bench = bench >= 12 or (0 < bench <= 4 and "benchposition" in r)
-        picks.append(
-            SquadPick(
-                player_id=pid,
-                is_starter=not on_bench,
-                is_captain=bool(_i(_pick(r, "iscaptain", "isCaptain"))),
-                is_vice=bool(_i(_pick(r, "isvicecaptain", "isViceCaptain", "isvicecpt"))),
-                bench_order=bench if on_bench else 0,
-                purchase_price=_f(_pick(r, "value", "buyValue", "purchasePrice")),
-                is_played=bool(_i(_pick(r, "isplayed", "isPlayed", default=0))),
-                points=_opt_f(_pick(r, "overallpoints", "overallPoints")),
-                sub_flag=_i(_pick(r, "autosubflag", "autoSubFlag")),
-                cap_flag=_i(_pick(r, "capchgflag", "capChgFlag")),
-            )
-        )
-    return picks, bank
-
-
-def parse_team_sheet(payload: Any) -> TeamSheet:
-    """The squad payload's matchday summary: the official score once UEFA has
-    scored the matchday, and the in-play changes made (which switch UEFA's
-    automatic subs off)."""
-    val = payload.get("data", payload) if isinstance(payload, dict) else {}
-    if isinstance(val, dict) and isinstance(val.get("value"), dict):
-        val = val["value"]
-    if not isinstance(val, dict):
-        return TeamSheet()
-    rows = val.get("playerid") or val.get("teamPlayers") or val.get("players") or []
-    return TeamSheet(
-        points=_opt_f(_pick(val, "gdPoints", "mdPoints")),
-        in_play_subs=_i(_pick(val, "mdSubstitutions")),
-        captain_moved=any(_i(_pick(r, "capchgflag", "capChgFlag")) for r in rows if isinstance(r, dict)),
-    )
-
-
-def parse_private_leagues(payload: Any) -> list[dict]:
-    """-> [{id, name, code, memberCount}]"""
-    out = []
-    for r in _rows(payload):
-        lid = _pick(r, "leagueId", "id", "lId")
-        if lid is None:
-            continue
-        out.append(
-            {
-                "id": str(lid),
-                "name": str(_pick(r, "leagueName", "name", "lName", default="")),
-                "code": str(_pick(r, "leagueCode", "code", "lCode", default="")).upper(),
-                "memberCount": _i(_pick(r, "memberCount", "members", "totalMembers")),
-            }
-        )
-    return out
-
-
-def league_rows(payload: Any) -> tuple[list[dict], int | None]:
-    """(rows, total members) from a leaderboard page. The site's payload
-    splits rows into `initial` and `rest`; older shapes are a plain list."""
-    v = payload.get("data", payload) if isinstance(payload, dict) else payload
-    if isinstance(v, dict):
-        v = v.get("value", v)
-    if isinstance(v, dict) and ("rest" in v or "initial" in v):
-        rows, seen = [], set()
-        for r in [*(v.get("initial") or []), *(v.get("rest") or [])]:
-            key = str(_pick(r, "guid", "userGuid", "socialId", default=id(r)))
-            if isinstance(r, dict) and key not in seen:
-                seen.add(key)
-                rows.append(r)
-        total = v.get("totalMembers") or v.get("totUserNew")
-        return rows, int(total) if str(total or "").isdigit() else None
-    return _rows(payload), None
-
-
-def parse_league_standings(payload: Any, matchday: int) -> list[LeagueEntry]:
-    entries: list[LeagueEntry] = []
-    rows = payload if isinstance(payload, list) else league_rows(payload)[0]
-    for r in rows:
-        entry_id = str(
-            _pick(r, "guid", "userGuid", "entryId", "userId", "gameEntryId", "socialId", default="")
-        )
-        if not entry_id:
-            continue
-        entries.append(
-            LeagueEntry(
-                entry_id=entry_id,
-                manager_name=str(
-                    _pick(r, "fullName", "memberName", "userName", "managerName", default="")
-                ),
-                team_name=str(_pick(r, "teamName", "tName", "userTeamName", default="")),
-                matchday=matchday,
-                points=_i(_pick(r, "currentGamedayPoints", "gdPoints", "gamedayPoints",
-                                "matchdayPoints", "points", "mdPoints")),
-                total_points=_i(_pick(r, "overallPoints", "totPoints", "totalPoints", "ovPoints")),
-                rank=_i(_pick(r, "rank", "overallRank", "ovRank", "position")),
-                prev_rank=_i(_pick(r, "previousRank", "prevRank", "lastRank")),
-            )
-        )
-    return entries
-
-
 def current_matchday(md_info: Iterable[MatchdayInfo], default: int = 1) -> int:
     cur = [m for m in md_info if m.is_current]
     if cur:
@@ -467,9 +340,3 @@ def current_matchday(md_info: Iterable[MatchdayInfo], default: int = 1) -> int:
         return future[0].matchday
     allmd = [m.matchday for m in md_info]
     return max(allmd) if allmd else default
-
-
-# Back-compat shim for run.py / tests that still import unwrap_list.
-def unwrap_list(data: Any, keys: tuple[str, ...]) -> list[dict]:
-    got = unwrap(data, *keys)
-    return got if isinstance(got, list) else []

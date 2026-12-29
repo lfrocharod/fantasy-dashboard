@@ -2,38 +2,33 @@
 
 Ported from the old web app (lib/ucl/queries.ts and the logic that lived
 inline in the page components): the player/squad/fixture queries, team
-dossiers, rival projections, the league-phase strategy, the captaincy verdict,
-the pre-deadline checklist and the finish-position simulation.
+dossiers, the captaincy verdict and the pre-deadline checklist.
 """
 
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from datetime import datetime
+from typing import Any, Literal
 
-import numpy as np
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session, aliased
 
 from fantasy.api.schemas import ucl as S
 from fantasy.api.schemas.common import CheckItem
-from fantasy.config import Docs, Keys
+from fantasy.config import Docs
 from fantasy.core import models as M
-from fantasy.core.store import get_document, get_settings
+from fantasy.core.store import get_document
 from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
-from fantasy.football.jsmath import js_round, round1
+from fantasy.football.jsmath import round1
 from fantasy.leagues.ucl import rules
-from fantasy.leagues.ucl.model.live import one_squad_for_all
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
 XG_MIN_MATCHES = 3
 LAST_LEAGUE_MD = rules.LEAGUE_PHASE
 POSITIONS = ("GK", "DEF", "MID", "FWD")
-RIVAL_STALE_SECONDS = 2 * 24 * 60 * 60
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -49,16 +44,6 @@ def current_matchday(session: Session) -> int:
         return league.current_round
     md = session.scalar(select(func.max(M.Fixture.matchday)))
     return int(md or 1)
-
-
-def played_matchday(session: Session) -> int:
-    """The latest matchday with a game kicked off (0 before MD1). From one
-    matchday's final whistle to the next one's first kickoff, the current
-    matchday — the one open for transfers — is one ahead of it."""
-    md = session.scalar(
-        select(func.max(M.Fixture.matchday)).where(M.Fixture.status.in_(("live", "finished")))
-    )
-    return int(md or 0)
 
 
 # ---- players -------------------------------------------------------------------------
@@ -188,15 +173,14 @@ def all_players(session: Session, matchday: int) -> list[S.PlayerRow]:
 
 
 def my_squad(session: Session, matchday: int) -> list[S.UclSquadRow]:
-    q = (
-        _player_select(matchday)
-        .add_columns(M.MySquad)
-        .join(M.MySquad, M.MySquad.player_id == M.Player.uefa_player_id)
-        .where(M.MySquad.matchday == matchday)
-    )
+    """Your squad for a matchday with that matchday's numbers. Before you've changed
+    anything for a coming matchday, that is the squad of the one before."""
+    from fantasy.leagues.ucl import team
+
+    picks = {p.player_id: p for p in team.planned(session, matchday).picks}
     out = []
-    for r in session.execute(q):
-        sq: M.MySquad = r.MySquad
+    for r in session.execute(_player_select(matchday).where(M.Player.uefa_player_id.in_(picks))):
+        sq = picks[r.Player.uefa_player_id]
         out.append(
             _player_row(
                 S.UclSquadRow, r, is_starter=sq.is_starter, is_captain=sq.is_captain,
@@ -365,79 +349,6 @@ def teams_page(session: Session) -> S.UclTeamsResponse:
     return S.UclTeamsResponse(matchday=md, teams=out)
 
 
-# ---- league table + strategy -----------------------------------------------------------
-
-
-def _league_ids(session: Session) -> tuple[str | None, str | None]:
-    s = get_settings(session, [Keys.LEAGUE_ID, Keys.ENTRY_ID])
-    return s.get(Keys.LEAGUE_ID) or None, s.get(Keys.ENTRY_ID) or None
-
-
-def league_table(session: Session, matchday: int) -> tuple[str | None, str | None, list[M.LeagueStanding]]:
-    league_id, me = _league_ids(session)
-    if not league_id:
-        return None, me, []
-    rows = session.scalars(
-        select(M.LeagueStanding)
-        .where(M.LeagueStanding.league_id == league_id, M.LeagueStanding.matchday == matchday)
-        .order_by(M.LeagueStanding.rank)
-    ).all()
-    return league_id, me, list(rows)
-
-
-class StandingLike(Protocol):
-    entry_id: str
-    rank: int
-    total_points: int
-    manager_name: str
-
-
-def league_phase_strategy(
-    standings: Sequence[StandingLike],
-    my_entry_id: str | None,
-    matchday: int,
-    last_league_md: int = LAST_LEAGUE_MD,
-) -> S.LeagueStrategy | None:
-    """What the league-phase table position says about playing the armband and
-    differentials: protect a lead, chase a gap, or just play the best XI."""
-    mds_left = max(0, last_league_md - matchday + 1)
-    me = next((r for r in standings if r.entry_id == my_entry_id), None)
-    if me is None or me.rank is None:
-        return None
-    room = mds_left * 14  # ~a plausible points swing between two managers per MD
-    behind = next((r for r in standings if r.rank == me.rank + 1), None)
-    ahead = next((r for r in standings if r.rank == me.rank - 1), None)
-    gap_ahead = ahead.total_points - me.total_points if ahead else None
-    lead = me.total_points - behind.total_points if behind else None
-    lead_txt = f"{lead:g}" if lead is not None else "—"
-    if me.rank == 1:
-        if (lead if lead is not None else 999) > room:
-            return S.LeagueStrategy(
-                mode="protect", mds_left=mds_left, captain="safe",
-                text=f"You lead by {lead_txt} with {mds_left} MD left — protect it. Own what "
-                "your rivals own (template), take the safe captain, and don't chase "
-                "differentials that only help if they blow up.",
-            )
-        return S.LeagueStrategy(
-            mode="hold", mds_left=mds_left, captain="match",
-            text=f"Lead is only {lead_txt} with {mds_left} MD left — match your nearest "
-            "rival's captain and their big differentials so a single haul can't flip the table.",
-        )
-    if gap_ahead is not None and gap_ahead <= room:
-        name = (ahead.manager_name if ahead else "") or "the spot ahead"
-        return S.LeagueStrategy(
-            mode="chase", mds_left=mds_left, captain="differential",
-            text=f"{gap_ahead:g} pts behind {name} with {mds_left} MD left — you need variance. "
-            "Fade template, take the aggressive (differential) captain, and prioritise "
-            "low-owned high-xPts players from the list below.",
-        )
-    return S.LeagueStrategy(
-        mode="free", mds_left=mds_left, captain="best",
-        text="Out of realistic range of a prize place — just play the highest expected "
-        "points every matchday, no need to hedge or gamble.",
-    )
-
-
 # ---- captaincy + checklist ----------------------------------------------------------------
 
 
@@ -462,11 +373,9 @@ def captaincy_verdict(
     captains: S.CaptainAnalysis,
     squad_ids: set[int],
     current_captain_id: int | None,
-    strategy: S.LeagueStrategy | None,
     current_captain: S.CaptainCandidate | None = None,
 ) -> S.CaptaincyVerdict | None:
-    """The armband as a KEEP / CHANGE / SET call: the model's safe or
-    differential pick, chosen by what the league position needs. `pick` is the
+    """The armband as a KEEP / CHANGE / SET call on expected points. `pick` is the
     captain to have: on KEEP, the one you've set."""
     cands = [c for c in captains.candidates if c.player_id in squad_ids]
     if not cands:
@@ -475,29 +384,9 @@ def captaincy_verdict(
     def in_squad(c: S.CaptainCandidate | None) -> S.CaptainCandidate | None:
         return c if c and c.player_id in squad_ids else None
 
-    safe = in_squad(captains.safe_pick) or sorted(
-        cands, key=lambda c: -(0.6 * c.ev + 0.4 * c.floor)
-    )[0]
     diff = in_squad(captains.differential_pick)
-    best = sorted(cands, key=lambda c: -c.ev)[0]
-    mode = strategy.captain if strategy else "best"
-
-
-    def worth(c: S.CaptainCandidate) -> float:
-        """What a captain is judged on, given the league position."""
-        if mode == "differential" and diff:
-            return c.ceiling
-        return 0.6 * c.ev + 0.4 * c.floor if mode == "safe" else c.ev
-
-    pick = diff if mode == "differential" and diff else safe if mode == "safe" else best
-    if mode == "differential" and diff:
-        why = "you're chasing — take the higher ceiling"
-    elif mode == "safe":
-        why = "protecting a lead — take the higher floor"
-    elif mode == "match":
-        why = "narrow lead — match the field, but this is the model's pick"
-    else:
-        why = "highest expected points"
+    pick = max(cands, key=lambda c: c.ev)
+    why = "highest expected points"
     current = next((c for c in cands if c.player_id == current_captain_id), None)
     if current is None and current_captain_id is not None and current_captain is not None:
         # a captain is set but the model didn't shortlist him: still judge the move
@@ -505,7 +394,7 @@ def captaincy_verdict(
     rec: Literal["keep", "change", "set"]
     if current is None:
         rec = "set"
-    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 0.6:
+    elif pick.player_id != current.player_id and round(pick.ev - current.ev, 2) >= 0.6:
         rec = "change"
     else:
         rec = "keep"
@@ -530,7 +419,7 @@ def _as_candidate(r: S.UclSquadRow | None) -> S.CaptainCandidate | None:
 
 
 def captain_call(
-    squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None, strategy: S.LeagueStrategy | None,
+    squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None,
 ) -> S.CaptaincyVerdict | None:
     """The one answer to "who should be captain", for every place that names him."""
     cap = next((r for r in squad if r.is_captain), None)
@@ -538,7 +427,6 @@ def captain_call(
         opt.captains if opt and opt.captains else S.CaptainAnalysis(),
         {r.player_id for r in squad},
         cap.player_id if cap else None,
-        strategy,
         current_captain=_as_candidate(cap),
     )
 
@@ -604,13 +492,6 @@ def live_state(session: Session) -> S.LiveState | None:
     return S.LiveState.model_validate(doc)
 
 
-def live_rivals(session: Session) -> S.LiveRivals | None:
-    doc = get_document(session, Docs.UCL_LIVE_RIVALS)
-    if not doc or not isinstance(doc.get("rows"), list):
-        return None
-    return S.LiveRivals.model_validate(doc)
-
-
 def live_history(session: Session, matchday: int) -> list[S.LiveSnapshotPoint]:
     """The in-play graph, first kickoff to final whistle. Snapshots taken after
     the matchday finished add nothing, so the graph stops at the first one."""
@@ -639,19 +520,17 @@ def overview(session: Session) -> S.UclOverview:
     league = session.get(M.League, "ucl")
     live = live_state(session)
     # the live document may be for a just-finished matchday during the
-    # roll-over window: key its history and rivals off its own matchday, and
+    # roll-over window: key its history off its own matchday, and
     # everything about the squad (opponents, fixtures) off the current one
     live_md = live.matchday if live else md
     squad = my_squad(session, md)
     fx = fixtures(session, md)
-    _, me, table = league_table(session, md)
     opt = optimizer_output(session)
-    rivals_doc = live_rivals(session)
     deadline = _iso(league.deadline) if league else None
     if not squad:
         return S.UclOverview(
             matchday=md, deadline_iso=deadline, has_squad=False, cards=None, live=live,
-            live_history=[], live_rivals=None, strategy=None, captaincy=None, checklist=[],
+            live_history=[], captaincy=None, checklist=[],
             squad=[], fixtures_matchday=md, fixtures=fx,
         )
 
@@ -663,9 +542,7 @@ def overview(session: Session) -> S.UclOverview:
             ctx[h.name] = (a.name, True, a, h)
             ctx[a.name] = (h.name, False, h, a)
 
-    my_row = next((r for r in table if r.entry_id == me), None)
-    strategy = league_phase_strategy(table, me, md)
-    verdict = captain_call(squad, opt, strategy)
+    verdict = captain_call(squad, opt)
     captain_pick = next(
         (r for r in squad if verdict and r.player_id == verdict.pick.player_id),
         max(squad, key=lambda r: r.xpts or 0),
@@ -696,13 +573,9 @@ def overview(session: Session) -> S.UclOverview:
             captain_pick_name=captain_pick.name,
             captain_pick_xpts=captain_pick.xpts,
             squad_value=round(sum(r.price for r in squad), 1),
-            rank=my_row.rank if my_row else None,
-            league_size=len(table),
         ),
         live=live,
         live_history=live_history(session, live_md) if live else [],
-        live_rivals=rivals_doc if rivals_doc and rivals_doc.matchday == live_md else None,
-        strategy=strategy,
         captaincy=verdict,
         checklist=pre_deadline_checklist(squad, opt, verdict),
         squad=rows,
@@ -722,283 +595,13 @@ def give_armband(xi: Sequence[S.OptPlayer], captain: int) -> None:
 def optimizer_page(session: Session) -> S.UclOptimizerResponse:
     opt = optimizer_output(session)
     if opt and not opt.pre_season:
-        _, me, table = league_table(session, current_matchday(session))
-        opt.captaincy = captain_call(
-            my_squad(session, opt.matchday), opt, league_phase_strategy(table, me, opt.matchday))
+        opt.captaincy = captain_call(my_squad(session, opt.matchday), opt)
         if opt.captaincy:
             give_armband(opt.best_xi, opt.captaincy.pick.player_id)
-    return S.UclOptimizerResponse(available=opt is not None, output=opt)
-
-
-# ---- rivals --------------------------------------------------------------------------------
-
-
-def _norm_squad(raw: Any) -> tuple[list[int], int | None, set[int]]:
-    """A rival's saved squad: new rows are [{id,c,s,b}], older ones a bare list."""
-    if not isinstance(raw, list) or not raw:
-        return [], None, set()
-    if isinstance(raw[0], int):
-        return [int(x) for x in raw], None, set()
-    ids = [int(x["id"]) for x in raw if isinstance(x, dict) and "id" in x]
-    cap = next((int(x["id"]) for x in raw if isinstance(x, dict) and x.get("c")), None)
-    starters = {int(x["id"]) for x in raw if isinstance(x, dict) and x.get("s")}
-    return ids, cap, starters
-
-
-def rival_report(session: Session, matchday: int) -> S.RivalReport:
-    league_id, me = _league_ids(session)
-    empty = S.RivalReport(
-        ready=False, my_projected_points=0, my_rank=None, rivals=[], template_risk=[],
-        common_threats=[], effective_ownership=[], captain_picks=[], strategy=None,
-        rival_count=0, squads_as_of=None, squads_matchday=None, stale=False,
-    )
-    if not league_id:
-        return empty
-
-    # this matchday's squads or, until they're in, the latest earlier matchday
-    # that has them, flagged as stale
-    by_md: dict[int, list[M.LeagueStanding]] = {}
-    for row in session.scalars(
-        select(M.LeagueStanding)
-        .where(M.LeagueStanding.league_id == league_id, M.LeagueStanding.matchday <= matchday)
-        .order_by(M.LeagueStanding.matchday.desc(), M.LeagueStanding.rank)
-    ):
-        by_md.setdefault(row.matchday, []).append(row)
-
-    def has_rivals(rows: list[M.LeagueStanding]) -> bool:
-        squads = [r.squad for r in rows if r.entry_id != me and _norm_squad(r.squad)[0]]
-        return bool(squads) and not one_squad_for_all(squads)
-
-    squads_md = next((md for md, rows in by_md.items() if has_rivals(rows)), None)
-    if squads_md is None:
-        return empty
-    standings = by_md[squads_md]
-    parsed = {r.entry_id: _norm_squad(r.squad) for r in standings}
-    with_squads = [r for r in standings if parsed[r.entry_id][0]]
-
-    as_of = min(r.updated_at for r in with_squads)
-    stale = squads_md != matchday or (datetime.now(UTC) - as_of).total_seconds() > RIVAL_STALE_SECONDS
-
-    mine = my_squad(session, matchday)
-    my_ids = {r.player_id for r in mine}
-    my_starters = {r.player_id for r in mine if r.is_starter}
-    my_captain = next((r.player_id for r in mine if r.is_captain), None)
-    all_ids = set(my_ids)
-    for r in with_squads:
-        all_ids.update(parsed[r.entry_id][0])
-
-    meta: dict[int, tuple[str, str, str, float]] = {}
-    q = (
-        select(M.Player.uefa_player_id, M.Player.name, M.Player.position, M.Team.name, M.Projection.xpts)
-        .join(M.Team, M.Team.uefa_team_id == M.Player.team_id)
-        .outerjoin(
-            M.Projection,
-            and_(M.Projection.player_id == M.Player.uefa_player_id, M.Projection.matchday == matchday),
-        )
-        .where(M.Player.uefa_player_id.in_(all_ids))
-    )
-    for pid, name, pos, team, xpts in session.execute(q).tuples():
-        meta[pid] = (name, pos, team, xpts or 0.0)
-
-    def project(ids: list[int], captain: int | None, starters: set[int]) -> float:
-        rows = [(i, meta[i][3]) for i in ids if i in meta]
-        xi = (
-            [r for r in rows if r[0] in starters]
-            if len(starters) >= 11
-            else sorted(rows, key=lambda r: -r[1])[:11]
-        )
-        total = sum(x for _, x in xi)
-        cap = meta[captain][3] if captain is not None and captain in meta else max(
-            [0.0, *(x for _, x in xi)]
-        )
-        return total + cap
-
-    my_proj = round1(project(list(my_ids), my_captain, my_starters))
-    my_rank = next((r.rank for r in standings if r.entry_id == me), None)
-
-    def player(pid: int, is_mine: bool) -> S.RivalPlayer | None:
-        if pid not in meta:
-            return None
-        name, pos, team, xpts = meta[pid]
-        return S.RivalPlayer(player_id=pid, name=name, position=pos, team=team, xpts=xpts, mine=is_mine)
-
-    rivals_st = [r for r in with_squads if r.entry_id != me]
-    rivals: list[S.RivalRow] = []
-    for r in rivals_st:
-        ids, cap, starters = parsed[r.entry_id]
-        theirs = set(ids)
-        diffs = sorted(
-            (p for i in ids if i not in my_ids and (p := player(i, False))), key=lambda p: -p.xpts
-        )
-        edges = sorted(
-            (p for i in my_ids if i not in theirs and (p := player(i, True))), key=lambda p: -p.xpts
-        )
-        proj = round1(project(ids, cap, starters))
-        rivals.append(S.RivalRow(
-            entry_id=r.entry_id, manager_name=r.manager_name, team_name=r.team_name, rank=r.rank,
-            total_points=r.total_points, projected_points=proj, gap_vs_me=round1(proj - my_proj),
-            overlap=15 - len(diffs), their_differentials=diffs[:6], my_edges=edges[:6],
-        ))
-    rivals.sort(key=lambda x: x.rank)
-
-    own_count: dict[int, int] = {}
-    for r in rivals_st:
-        for i in parsed[r.entry_id][0]:
-            own_count[i] = own_count.get(i, 0) + 1
-
-    def owned(pid: int, n: int) -> S.OwnedPlayer:
-        name = meta[pid][0] if pid in meta else str(pid)
-        return S.OwnedPlayer(player_id=pid, name=name, xpts=meta[pid][3] if pid in meta else 0.0,
-                             owned_by_rivals=n)
-
-    template = sorted(
-        (owned(i, own_count.get(i, 0)) for i in my_ids if own_count.get(i, 0) > 0),
-        key=lambda o: (-o.owned_by_rivals, -o.xpts),
-    )
-    half = math.ceil(len(rivals_st) / 2)
-    threats = sorted(
-        (owned(i, n) for i, n in own_count.items() if n >= half and i not in my_ids),
-        key=lambda o: (-o.owned_by_rivals, -o.xpts),
-    )
-    size = len(with_squads)
-    own_all: dict[int, int] = {}
-    for r in with_squads:
-        for i in parsed[r.entry_id][0]:
-            own_all[i] = own_all.get(i, 0) + 1
-    eff = sorted(
-        (
-            S.UclEffectiveOwnership(
-                player_id=i, name=meta[i][0] if i in meta else str(i),
-                team=meta[i][2] if i in meta else "", xpts=meta[i][3] if i in meta else 0.0,
-                owned_pct=js_round(100 * own_all.get(i, 0) / size), mine=i in my_ids,
-            )
-            for i in all_ids
-        ),
-        key=lambda e: -e.xpts,
-    )
-    eff = [e for e in eff if e.xpts > 0]
-    cap_count: dict[int, int] = {}
-    for r in with_squads:
-        cid = parsed[r.entry_id][1]
-        if cid:
-            cap_count[cid] = cap_count.get(cid, 0) + 1
-    captain_picks = sorted(
-        (
-            S.CaptainCount(player_id=i, name=meta[i][0] if i in meta else str(i), count=n,
-                           mine=my_captain == i)
-            for i, n in cap_count.items()
-        ),
-        key=lambda c: -c.count,
-    )
-    return S.RivalReport(
-        ready=True, my_projected_points=my_proj, my_rank=my_rank, rivals=rivals,
-        template_risk=template, common_threats=threats, effective_ownership=eff,
-        captain_picks=captain_picks, strategy=league_phase_strategy(standings, me, matchday),
-        rival_count=len(rivals_st), squads_as_of=as_of.isoformat(), squads_matchday=squads_md,
-        stale=stale,
-    )
-
-
-def rivals_page(session: Session) -> S.UclRivalsResponse:
-    md = current_matchday(session)
-    live = live_rivals(session)
-    return S.UclRivalsResponse(
-        matchday=md, report=rival_report(session, md), live=live if live and live.rows else None
-    )
-
-
-# ---- league (standings, power ranking, finish odds, calibration) -----------------------------
-
-
-def project_finish(
-    aggs: Sequence[S.EntryAggregate],
-    played_md: int,
-    iters: int = 4000,
-    rng: np.random.Generator | None = None,
-) -> list[S.FinishOdds]:
-    """Monte Carlo the rest of the league phase: each entry's remaining
-    matchdays drawn from their per-MD mean (nudged toward the last 3) with the
-    observed spread, floored so a 1-2 MD sample doesn't look certain."""
-    remaining = max(0, LAST_LEAGUE_MD - played_md)
-    if remaining == 0 or len(aggs) < 2:
-        return []
-    rng = rng or np.random.default_rng()
-    n = len(aggs)
-    rate = np.array([0.65 * e.avg + 0.35 * (e.form3 / min(3, max(1, e.matchdays))) for e in aggs])
-    sd = np.array([max(6.0, e.stdev) for e in aggs])
-    draws = np.maximum(0, rng.normal(rate[None, None, :], sd[None, None, :], size=(iters, remaining, n)))
-    finals = np.array([e.total for e in aggs])[None, :] + draws.sum(axis=1)
-    order = np.argsort(-finals, axis=1, kind="stable")
-    rank = np.empty_like(order)
-    rank[np.arange(iters)[:, None], order] = np.arange(n)[None, :]
-    half = math.ceil(n / 2)
-    return [
-        S.FinishOdds(
-            entry_id=e.entry_id, name=e.name, now=e.total,
-            proj_points=js_round(e.total + remaining * rate[i]),
-            mean_rank=float(rank[:, i].mean() + 1),
-            first_pct=float((rank[:, i] == 0).mean() * 100),
-            top_half_pct=float((rank[:, i] < half).mean() * 100),
-            mine=e.mine,
-        )
-        for i, e in enumerate(aggs)
-    ]
-
-
-def league_page(session: Session) -> S.LeagueResponse:
-    md = current_matchday(session)
-    league_id, me, table = league_table(session, md)
-    cal_doc = get_document(session, Docs.UCL_CALIBRATION)
-    calibration = S.Calibration.model_validate(cal_doc) if cal_doc else None
-    if not league_id:
-        return S.LeagueResponse(matchday=md, league_id=None, standings=[], leader_points=0,
-                                power_ranking=[], mds_left=0, finish=[], calibration=calibration)
-    # Each sync files the table under the current matchday, so from the
-    # moment a matchday becomes current to its first kickoff there's a row
-    # for it with no points of its own. Only matchdays that have kicked off
-    # count.
-    kicked_off = played_matchday(session)
-    history = session.scalars(
-        select(M.LeagueStanding)
-        .where(M.LeagueStanding.league_id == league_id, M.LeagueStanding.matchday <= kicked_off)
-        .order_by(M.LeagueStanding.matchday, M.LeagueStanding.rank)
-    ).all()
-    if history:
-        md = history[-1].matchday
-        table = [r for r in history if r.matchday == md]
-    per: dict[str, list[M.LeagueStanding]] = {}
-    for r in history:
-        per.setdefault(r.entry_id, []).append(r)
-    aggs: list[S.EntryAggregate] = []
-    for entry, rows in per.items():
-        pts = [r.points for r in rows]
-        n = len(pts) or 1
-        avg = sum(pts) / n
-        aggs.append(S.EntryAggregate(
-            entry_id=entry, name=rows[-1].manager_name, team=rows[-1].team_name, matchdays=n,
-            total=rows[-1].total_points, avg=avg, best=max(pts, default=0),
-            worst=min(pts, default=0), stdev=math.sqrt(sum((p - avg) ** 2 for p in pts) / n),
-            form3=sum(pts[-3:]), last_rank=rows[-1].rank, mine=entry == me,
-        ))
-    played = max((r.matchday for r in history), default=0)
-    finish = sorted(project_finish(aggs, played), key=lambda o: o.mean_rank)
-    return S.LeagueResponse(
-        matchday=md,
-        league_id=league_id,
-        standings=[
-            S.UclStandingRow(
-                entry_id=r.entry_id, manager_name=r.manager_name, team_name=r.team_name,
-                rank=r.rank, prev_rank=r.prev_rank, points=r.points, total_points=r.total_points,
-                mine=r.entry_id == me,
-            )
-            for r in table
-        ],
-        leader_points=max((r.total_points for r in table), default=0),
-        power_ranking=sorted(aggs, key=lambda e: -e.form3),
-        mds_left=max(0, LAST_LEAGUE_MD - played),
-        finish=finish,
-        calibration=calibration,
-    )
+    graded = get_document(session, Docs.UCL_CALIBRATION)
+    return S.UclOptimizerResponse(
+        available=opt is not None, output=opt,
+        calibration=S.Calibration.model_validate(graded) if graded else None)
 
 
 # ---- for the home page ------------------------------------------------------------------------
@@ -1008,19 +611,15 @@ def dashboard_summary(session: Session, opt: S.OptimizerOutput | None) -> dict[s
     md = current_matchday(session)
     league = session.get(M.League, "ucl")
     squad = my_squad(session, md)
-    _, me, table = league_table(session, md)
     run = session.scalars(select(M.IngestRun).order_by(M.IngestRun.started_at.desc()).limit(1)).first()
     live = live_state(session)
-    my_row = next((r for r in table if r.entry_id == me), None)
-    verdict = captain_call(squad, opt, league_phase_strategy(table, me, md))
+    verdict = captain_call(squad, opt)
     return {
         "matchday": md,
         "captain": verdict.pick.name if verdict else None,
         "deadline_iso": _iso(league.deadline) if league else None,
         "squad_size": len(squad),
         "projected": best_xi_plus_captain(squad),
-        "rank": my_row.rank if my_row else None,
-        "league_size": len(table),
         "ingest_ok": run.ok if run else None,
         "ingest_at": _iso(run.finished_at or run.started_at) if run else None,
         "live": live,

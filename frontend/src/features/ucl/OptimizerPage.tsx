@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { $api, fetchClient, type Api } from "@/api/client";
+import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { dateTime, fmt, signed } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section, StatCard } from "@/shared/ui";
+import { CalibrationSection } from "./CalibrationSection";
+import { MyTeam } from "./MyTeam";
 import { SaveOne } from "./SaveOne";
 
 type Output = Api["OptimizerOutput"];
@@ -15,21 +17,44 @@ interface FixtureCtx {
 
 export default function OptimizerPage() {
   const q = $api.useQuery("get", "/api/ucl/optimizer");
+  const team = $api.useQuery("get", "/api/ucl/team");
   return (
     <QueryView query={q}>
-      {(d) =>
-        !d.available || !d.output ? (
-          <EmptyState
-            title="No optimizer run yet"
-            hint="The optimizer runs inside each scheduled sync, right after projections are built."
-          />
-        ) : d.output.preSeason && d.output.squad.length > 0 ? (
-          <PreSeasonSquad data={d.output} />
-        ) : (
-          <Optimizer data={d.output} />
-        )
-      }
+      {(d) => (
+        <QueryView query={team}>
+          {(t) => <Page d={d} confirmed={t.confirmed && t.squad.length > 0} />}
+        </QueryView>
+      )}
     </QueryView>
+  );
+}
+
+function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boolean }) {
+  // Until you've said that the squad is right, it comes first. Then it stays there for this visit.
+  const [settled] = useState(confirmed);
+  return (
+    <div className="space-y-8">
+      {!settled && <YourTeam advised={d.output?.transfers ?? []} />}
+      {!d.available || !d.output ? (
+        <EmptyState
+          title="No optimizer run yet"
+          hint="The optimizer runs inside each scheduled sync, right after projections are built."
+        />
+      ) : d.output.preSeason && d.output.squad.length > 0 ? (
+        <PreSeasonSquad data={d.output} />
+      ) : (
+        <Optimizer data={d.output} settled={settled} />
+      )}
+      {d.calibration && d.calibration.overall.n > 0 && <CalibrationSection cal={d.calibration} />}
+    </div>
+  );
+}
+
+function YourTeam({ advised }: { advised: Api["Transfer"][] }) {
+  return (
+    <Section title="Your team in the app">
+      <MyTeam advised={advised} />
+    </Section>
   );
 }
 
@@ -42,43 +67,7 @@ function OppCell({ opp, home, fdr }: FixtureCtx) {
   );
 }
 
-function FreeTransfers({ left, sure, md }: { left: number; sure: boolean; md: number }) {
-  const [value, setValue] = useState(String(left));
-  const [msg, setMsg] = useState("");
-  async function save() {
-    const { response } = await fetchClient.POST("/api/settings/ucl", { body: { freeTransfers: Number(value) } });
-    setMsg(response.ok ? "Saved. The next sync uses it." : "Couldn't save it. Try again.");
-  }
-  return (
-    <div className="space-y-2 text-sm">
-      <p>
-        {sure ? "" : "About "}
-        <b>{left}</b> free transfer{left === 1 ? "" : "s"} left for matchday {md}.{" "}
-        <span className="text-[var(--muted)]">
-          {sure
-            ? "Counted from your saved squads: 2 a matchday, and one unused one carries over."
-            : "This is an estimate: the app missed your final squad for an earlier matchday. Check it in UEFA's app."}
-        </span>
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-[var(--muted)]">
-          UEFA&apos;s app says
-          <select value={value} onChange={(e) => setValue(e.target.value)} className="input w-auto">
-            {[0, 1, 2, 3, 4, 5].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="btn" onClick={() => void save()}>
-          Save
-        </button>
-        <span role="status">{msg}</span>
-      </div>
-    </div>
-  );
-}
-
-function Optimizer({ data }: { data: Output }) {
+function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
   const gain = data.optimisedXpts - data.baselineXpts;
   return (
     <div className="space-y-8">
@@ -173,7 +162,12 @@ function Optimizer({ data }: { data: Output }) {
         {data.deadlineOpen ? (
           <p className="text-sm">Every transfer is free until matchday {data.matchday}&apos;s deadline.</p>
         ) : (
-          data.freeTransfers != null && <FreeTransfers left={data.freeTransfers} sure={data.freeTransfersSure} md={data.matchday} />
+          data.freeTransfers != null && (
+            <p className="text-sm">
+              {data.freeTransfersSure ? "" : "About "}
+              <b>{data.freeTransfers}</b> free transfer{data.freeTransfers === 1 ? "" : "s"} left for matchday {data.matchday}.
+            </p>
+          )
         )}
         {data.transfers.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">
@@ -216,6 +210,8 @@ function Optimizer({ data }: { data: Output }) {
           </div>
         )}
       </Section>
+
+      {settled && <YourTeam advised={data.transfers} />}
 
       {data.saveOne && <SaveOne s={data.saveOne} md={data.matchday} />}
 

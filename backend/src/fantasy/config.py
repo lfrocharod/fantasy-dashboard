@@ -7,15 +7,9 @@ from dataclasses import dataclass
 
 
 class Keys:
-    LEAGUE_ID = "ucl.league_id"
-    LEAGUE_CODE = "ucl.league_code"
-    ENTRY_ID = "ucl.entry_id"
     # Manual pin from Settings; blank = follow the game. The resolved matchday
     # itself is written to leagues.current_round, never read back as input.
     MATCHDAY_OVERRIDE = "ucl.matchday_override"
-    UEFA_TOKEN = "ucl.uefa_token_enc"
-    UEFA_TOKEN_SAVED_AT = "ucl.uefa_token_saved_at"
-    UEFA_AUTH_STATE = "ucl.uefa_auth_state"
     MODEL_PARAMS = "model.params"
     # In-matchday substitutions the game allows / rolls over (parsed from the
     # fixtures feed; a manual `ucl.subs_allowed` row still wins if you set one).
@@ -35,8 +29,6 @@ class Docs:
     # Live-matchday state (CL overview). Present while a matchday is live or
     # just finished; removed once the next matchday is fully upcoming.
     UCL_LIVE_STATE = "ucl.live_state"
-    # Live rival scores (per mini-league entry), same cadence as UCL_LIVE_STATE.
-    UCL_LIVE_RIVALS = "ucl.live_rivals"
     # xPts model calibration vs actual matchday points.
     UCL_CALIBRATION = "ucl.calibration"
     # FPL Draft live gameweek (points banked, H2H score), while a GW is on.
@@ -58,8 +50,6 @@ class Docs:
 @dataclass(slots=True)
 class Env:
     database_url: str
-    uefa_email: str | None
-    uefa_password: str | None
     web_crypto_key: str | None
     # Comma-separated Understat league names for the (fallback) domestic source.
     source_leagues: str
@@ -86,8 +76,6 @@ class Env:
         _season = str(_now.year if _now.month >= 7 else _now.year - 1)
         return cls(
             database_url=db,
-            uefa_email=env("UEFA_EMAIL"),
-            uefa_password=env("UEFA_PASSWORD"),
             web_crypto_key=env("WEB_CRYPTO_KEY"),
             source_leagues=env(
                 "SOURCE_LEAGUES",

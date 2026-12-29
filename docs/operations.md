@@ -9,7 +9,7 @@ few things that do need a human.
 |---|---|---|
 | **App** — the React SPA + the FastAPI API | Vercel (Hobby plan), one project with two services | The SPA is static files on Vercel's CDN; `/api/*` runs FastAPI as a Python function in `cle1` (Cleveland), next to the database. Reads the database; the only writes are your settings and the draft board. |
 | **Database** | Neon Postgres (AWS us-east-2) | Everything. Schema owned by Alembic (`backend/src/fantasy/migrations`). |
-| **Syncs** | systemd user timers on a home machine; FPL, NFL and NBA also on [Vercel's scheduler](vercel-sync.md), or optionally GitHub Actions | Pull every league's data, rebuild projections, write the database. The Champions League stays home on purpose: UEFA's fantasy API refuses datacenter IPs. |
+| **Syncs** | [Vercel's scheduler](vercel-sync.md), for every league; systemd user timers on a home machine can fill in | Pull every league's data, rebuild projections, write the database. |
 | **CI** | GitHub Actions, every push | Lint, types, tests (Postgres 18), the generated API client check, both Docker images and an API smoke test. |
 | **Deploys** | Vercel's Git integration | Only `main` is built (`git.deploymentEnabled` in `vercel.json`): the Hobby plan allows 100 deployments a day, and a push used two, one for the app and one for the demo. The build runs `fantasy db upgrade` before the new version takes traffic. |
 
@@ -107,11 +107,15 @@ downgrade does.
 
 ## What does need a human
 
-* **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
+* **Your Champions League transfers.** UEFA shows a squad only to its owner's login,
+  which the app doesn't use. Tell it what you changed on the Optimizer page, line-up
+  and chips included; it counts the bank and the free transfers, and you can correct
+  both there. Without that the advice is for the squad it last knew.
+* **Expired logins.** The ESPN `espn_s2` /
   `SWID` cookies (NFL → Setup; basketball uses the same ones
-  unless it has its own) expire every few weeks. Settings shows the UEFA
-  state; the home page flags a league that stops updating. Re-paste in the app —
-  the next sync uses it. FPL needs no login.
+  unless it has its own) expire every few weeks. The home page flags a
+  league that stops updating. Re-paste in the app — the next sync uses it. The
+  Champions League and FPL need no login.
 * **Draft night.** `fantasy draft-board --sport nfl --sync --loop 15` follows
   live ESPN picks every 15 seconds for the evening.
 * **A new season for the ML model.** Add the finished season to
@@ -154,7 +158,8 @@ later release).
    It clones the runner, writes `~/.config/fantasy-dashboard/env` (mode 600),
    migrates, installs and starts the timers, and trains the FPL model once.
    Add `NTFY_TOPIC=…` to that env file for phone alerts.
-4. **Leagues.** Sign in and connect each one: the UEFA login in Settings, the
+4. **Leagues.** Sign in and set up each one: your Champions League squad on its
+   Optimizer page, the
    FPL Draft league and entry on the FPL overview, the ESPN league and cookies
    in NFL → Setup, and basketball in NBA → Setup (paste your
    ESPN team page URL; it reuses the NFL cookies). The next sync pulls them.

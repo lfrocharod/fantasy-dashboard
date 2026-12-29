@@ -13,7 +13,6 @@ import psycopg
 
 from fantasy.leagues.ucl.types import (
     Fixture,
-    LeagueEntry,
     Player,
     PlayerForm,
     PlayerStat,
@@ -84,10 +83,19 @@ class DB:
                     pass  # the connection dropped, and the lock with it
 
     def board_ages(self) -> dict[str, float]:
-        """Hours since each draft league's board was last rebuilt."""
+        """Hours since each draft league's board was last rebuilt. All that GitHub's
+        login (infra/database/sync-role.sql) may ask about."""
+        return self._ages("select sport, max(updated_at) as at from draft_players group by 1")
+
+    def data_ages(self) -> dict[str, float]:
+        """Hours since each league's data last landed."""
+        return self._ages("select sport, max(updated_at) as at from draft_players group by 1 "
+                          "union all select 'ucl', max(updated_at) from players")
+
+    def _ages(self, landed: str) -> dict[str, float]:
         with self.conn() as c:
             return {s: float(h) for s, h in c.execute(
-                "select sport, extract(epoch from now() - max(updated_at)) / 3600 from draft_players group by 1")}
+                f"select sport, extract(epoch from now() - at) / 3600 from ({landed}) t where at is not null")}  # noqa: S608
 
     def _many(self, sql: str, rows: list[tuple], *, atomic_delete: str | None = None,
               delete_args: tuple = ()) -> None:
@@ -298,25 +306,6 @@ class DB:
             )
             c.commit()
 
-    def load_league_standings(self, league_id: str, matchday: int) -> list[LeagueEntry]:
-        with self.conn() as c:
-            rows = c.execute(
-                """select entry_id, manager_name, team_name, points, total_points,
-                          rank, prev_rank, squad
-                   from league_standings where league_id=%s and matchday=%s
-                   order by rank""",
-                (league_id, matchday),
-            ).fetchall()
-        out: list[LeagueEntry] = []
-        for r in rows:
-            e = LeagueEntry(
-                entry_id=r[0], manager_name=r[1], team_name=r[2], matchday=matchday,
-                points=r[3], total_points=r[4], rank=r[5], prev_rank=r[6],
-            )
-            e.squad = r[7] if isinstance(r[7], list) else (json.loads(r[7]) if r[7] else [])
-            out.append(e)
-        return out
-
     def has_projections(self, matchday: int) -> bool:
         with self.conn() as c:
             row = c.execute(
@@ -354,36 +343,6 @@ class DB:
             ],
             atomic_delete="delete from my_squad where matchday=%s",
             delete_args=(matchday,),
-        )
-
-    def upsert_league_standings(self, league_id: str, entries: list[LeagueEntry]) -> None:
-        self._many(
-            """insert into league_standings
-               (league_id, entry_id, manager_name, team_name, matchday, points,
-                total_points, rank, prev_rank, squad, updated_at)
-               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
-               on conflict (league_id, entry_id, matchday) do update set
-                 manager_name=excluded.manager_name, team_name=excluded.team_name,
-                 points=excluded.points, total_points=excluded.total_points,
-                 rank=excluded.rank, prev_rank=excluded.prev_rank,
-                 squad=excluded.squad, updated_at=now()""",
-            [
-                (league_id, e.entry_id, e.manager_name, e.team_name, e.matchday,
-                 e.points, e.total_points, e.rank, e.prev_rank, json.dumps(e.squad))
-                for e in entries
-            ],
-        )
-
-    def update_league_points(self, league_id: str, matchday: int, entries: list[LeagueEntry]) -> None:
-        """Points, totals and ranks onto `matchday`'s stored rows, squads kept."""
-        self._many(
-            """update league_standings set points=%s, total_points=%s, rank=%s, prev_rank=%s,
-                 updated_at=now()
-               where league_id=%s and entry_id=%s and matchday=%s""",
-            [
-                (e.points, e.total_points, e.rank, e.prev_rank, league_id, e.entry_id, matchday)
-                for e in entries
-            ],
         )
 
     def load_players(self) -> list[Player]:
@@ -458,14 +417,6 @@ class DB:
                       bench_order=r[4], purchase_price=r[5])
             for r in rows
         ]
-
-    def load_squad_ids(self) -> dict[int, tuple[set[int], datetime]]:
-        """matchday -> (the players in the squad saved for it, when it was saved)."""
-        out: dict[int, tuple[set[int], datetime]] = {}
-        with self.conn() as c:
-            for md, pid, at in c.execute("select matchday, player_id, updated_at from my_squad"):
-                out.setdefault(md, (set(), at))[0].add(pid)
-        return out
 
     # ---- league state (leagues / entries / matchups / lineup / documents) ----
 

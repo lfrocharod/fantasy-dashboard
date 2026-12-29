@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
-import { dateTime } from "@/shared/format";
 import { QueryView } from "@/shared/ui";
 
 export default function SettingsPage() {
@@ -142,10 +142,7 @@ function NewSeason({ league, open }: { league: Api["Freshness"]["league"]; open:
 
 function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
   const qc = useQueryClient();
-  const [leagueCode, setLeagueCode] = useState(cfg.leagueCode);
-  const [entryId, setEntryId] = useState(cfg.entryId);
   const [matchday, setMatchday] = useState(cfg.matchdayOverride);
-  const [token, setToken] = useState("");
   const [modelParams, setModelParams] = useState(cfg.modelParams);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,17 +153,13 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
     setMsg(null);
     const { error, response } = await fetchClient.POST("/api/settings/ucl", {
       body: {
-        leagueCode,
-        entryId,
         modelParams,
         matchdayOverride: matchday ? Number(matchday) : 0,
-        ...(token.trim() ? { uefaToken: token.trim() } : {}),
       },
     });
     setBusy(false);
     if (response.ok) {
       setMsg("Saved — the next sync picks it up.");
-      setToken("");
       qc.invalidateQueries();
     } else {
       const detail = (error as { detail?: unknown } | undefined)?.detail;
@@ -174,47 +167,17 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
     }
   }
 
-  const authColor =
-    cfg.authState === "authed" ? "var(--good)" : cfg.authState === "public_only" ? "var(--warn)" : undefined;
-
   return (
-    <>
-      <div className="card p-4 text-sm">
-        <div className="font-medium">UEFA connection</div>
-        <div className="mt-1 text-[var(--muted)]">
-          State: <b style={{ color: authColor }}>{cfg.authState}</b>
-          {cfg.tokenSavedAt && <> · cookie saved {dateTime(cfg.tokenSavedAt)}</>}
-        </div>
-        <p className="mt-2 text-[var(--muted)]">
-          Players, prices, fixtures and projections load with no login. Your squad and the mini-league table need
-          your session cookie: sign in at gaming.uefa.com, open DevTools → Network, click any request to{" "}
-          <code>gaming.uefa.com/.../services/api/…</code>, and under <b>Request Headers</b> copy the whole{" "}
-          <code>Cookie:</code> value into the box below. It expires after a while — re-paste when the state shows{" "}
-          <code>public_only</code>.
+    <form onSubmit={save} className="card space-y-4 p-4">
+      <div className="text-sm">
+        <div className="font-medium">Champions League</div>
+        <p className="text-[var(--muted)]">
+          The app reads UEFA&apos;s public numbers, without a login. You keep your squad on the{" "}
+          <Link to="/ucl/optimizer" className="text-[var(--accent)]">Optimizer</Link> page.
         </p>
       </div>
-
-      <form onSubmit={save} className="card space-y-4 p-4">
-        <Field label="Mini-league code" hint="e.g. DEMO42 — the code you share to invite people">
-          <input className="input w-full" value={leagueCode} onChange={(e) => setLeagueCode(e.target.value)} />
-        </Field>
-        <Field label="Your UEFA GUID" hint="the id in any /Gameplay/user/<GUID>/… request URL">
-          <input className="input w-full font-mono text-xs" value={entryId} onChange={(e) => setEntryId(e.target.value)} />
-        </Field>
         <Field label="Pin a matchday" hint="leave blank to follow the game (recommended)">
           <input className="input w-32" inputMode="numeric" value={matchday} onChange={(e) => setMatchday(e.target.value)} />
-        </Field>
-        <Field
-          label="UEFA session cookie"
-          hint={cfg.hasToken ? "a cookie is stored; paste a new one to replace it" : "the full Cookie: request header value"}
-        >
-          <textarea
-            className="input w-full font-mono text-xs"
-            rows={3}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="name1=value1; name2=value2; …"
-          />
         </Field>
         <details>
           <summary className="cursor-pointer select-none text-sm font-medium">Advanced</summary>
@@ -236,8 +199,7 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
           </button>
           {msg && <span className="text-sm text-[var(--muted)]">{msg}</span>}
         </div>
-      </form>
-    </>
+    </form>
   );
 }
 

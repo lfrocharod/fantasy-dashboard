@@ -36,8 +36,7 @@ locally._
 * **Champions League** — expected points per player from minutes, team-strength
   xG models and recent form; an integer-programming optimizer for the best legal
   XI, transfers over a horizon, and when to play the two chips; a captaincy
-  verdict that changes with the mini-league situation (protect a lead, chase a
-  gap); a live matchday panel with auto-subs, manual-sub and armband-move advice.
+  verdict; your squad kept in the app, without a UEFA login; a live matchday panel with auto-subs, manual-sub and armband-move advice.
 * **FPL Draft** — gameweek projections, rotation planner, waiver claims and
   stash candidates, rival rosters and their likely claims, simulated final
   standings, and a trade lab that values a deal for both sides.
@@ -59,12 +58,10 @@ locally._
 
 ```mermaid
 flowchart LR
-  subgraph home["Home machine — systemd timers"]
-    R["fantasy sync<br/>fast · full · live<br/>fantasy ml train"]
-  end
   subgraph vercel["Vercel — free Hobby plan"]
     W["web<br/>React SPA on the CDN"]
     A["api<br/>FastAPI, Python function"]
+    R["sync · model<br/>scheduled functions"]
   end
   DB[("Neon Postgres")]
   GH["GitHub<br/>CI on every push"]
@@ -77,11 +74,10 @@ flowchart LR
   B -- "/api" --> A
 ```
 
-* **Collect at home, serve from the cloud.** UEFA's and ESPN's edges block
-  datacenter IPs, so the syncs run as systemd timers on a home machine (from a
-  clone that tracks `main`). The app runs on Vercel's free tier: the SPA on the
-  CDN, FastAPI as a Python function next to the database. No card on file
-  anywhere.
+* **Nothing at home.** Vercel's scheduler syncs every league from public feeds and
+  ESPN's fantasy API; the systemd timers for a home machine are optional. The app
+  runs on Vercel's free tier: the SPA on the CDN, FastAPI as a Python function next
+  to the database. No card on file anywhere.
   ([ADR 2](docs/adr/0002-collect-at-home-serve-from-the-cloud.md))
 * **Python owns the numbers.** Every projection, verdict and checklist comes
   from FastAPI; React renders. The TypeScript client is generated from the
@@ -190,9 +186,8 @@ Tests: `TEST_DATABASE_URL=postgresql://… uv run pytest` and `npm test`.
 
 Merging to `main` deploys: Vercel builds both services, and the production
 build migrates the database before the new version takes traffic. The data side
-needs nothing run by hand: timers sync every league every 30 minutes, fully
-once a day, every 5 minutes during Champions League matches, and retrain the
-model weekly; a daily to-do and any failure push to a phone. The live demo is a
+needs nothing run by hand: every league syncs hourly, and every 15 minutes during
+Champions League matches and NBA evenings; a daily to-do and any failure push to a phone. The live demo is a
 second Vercel project built from the same commits. It reads its own database
 through a role that can't reach production. All of it runs on free tiers.
 [docs/operations.md](docs/operations.md) is the runbook (deploys, the home
