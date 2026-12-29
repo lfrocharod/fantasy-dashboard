@@ -1,6 +1,5 @@
 """In-season NFL: current rosters, weekly + rest-of-season projections, matchup
-ratings, schedule and standings from the ESPN Fantasy API (+ FantasyPros weekly
-and ROS expert-consensus ranks).
+ratings, schedule and standings from the ESPN Fantasy API.
 
 Reuses the draft cookies. Writes a `draft_players` board (sport=nfl) whose `raw`
 carries the in-season fields, plus `draft.nfl.*` settings for schedule /
@@ -10,16 +9,14 @@ standings / my roster / current week.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Sequence
 
 import httpx
 
 from fantasy.core.joblog import reason
-from fantasy.core.text import normalise
 from fantasy.leagues.draft.types import ESPN_POS, ESPN_SLOT, DraftRow
 from fantasy.leagues.nfl import espn as espn_nfl
-from fantasy.leagues.nfl import fantasypros, nflverse
+from fantasy.leagues.nfl import nflverse
 
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0 Safari/537.36"
 _BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons"
@@ -247,7 +244,7 @@ def _matchup_rating(opp_abbr: str, uses_rush: bool, sched_ids: dict[str, int]) -
     return opp_abbr, fdr
 
 
-def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
+def build(year: int, league_id: str, espn_s2: str, swid: str,
           my_team_id: int | None) -> tuple[list[DraftRow], dict]:  # pragma: no cover - network
     lg = fetch_league(year, league_id, espn_s2, swid)
     L = parse_league(lg)
@@ -262,17 +259,6 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
                           states=games_now, state_week=week)
     bye_by_abbr = _bye_index(sched)
     abbr_to_id = {v: k for k, v in _PRO_ABBR.items()}
-
-    # FantasyPros weekly + ROS ranks
-    fp_week, fp_ros = {}, {}
-    try:
-        fp_week = _fp_index(fantasypros.fetch_weekly(scoring, week))
-    except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP weekly skipped: {reason(e)}", flush=True)
-    try:
-        fp_ros = _fp_index(fantasypros.fetch_ros(scoring))
-    except Exception as e:  # noqa: BLE001
-        print(f"[draft] FP ROS skipped: {reason(e)}", flush=True)
 
     # usage: snap share / target share / opportunity (nflverse, best-effort).
     # nflverse only cuts a season's release once games have been played. Pin it
@@ -329,32 +315,12 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         espn_ros = _ros_points(projs, espn_wk, season_proj, left)
         pool.append((pe, p, pos, team_abbr, season_proj, projs, espn_wk, espn_ros))
 
-    # each position's projections, best first: what the experts' ranks are worth
-    wk_by_pos: dict[str, list[float]] = {}
-    ros_by_pos: dict[str, list[float]] = {}
-    for _pe, _p, pos, _t, _s, _projs, espn_wk, espn_ros in pool:
-        wk_by_pos.setdefault(pos, []).append(espn_wk)
-        ros_by_pos.setdefault(pos, []).append(espn_ros)
-    for d in (wk_by_pos, ros_by_pos):
-        for vals in d.values():
-            vals.sort(reverse=True)
-
     rows: list[DraftRow] = []
     for pe, p, pos, team_abbr, season_proj, projs, espn_wk, espn_ros in pool:
         pid = p["id"]
         name = p.get("fullName", "")
         pro_team = p.get("proTeamId")
         own = p.get("ownership", {}) or {}
-        key = _fp_key(name, pos, team_abbr)
-        rec_w, rec_r = fp_week.get(key), fp_ros.get(key)
-        wk_proj, ros_proj = espn_wk, espn_ros
-        expert_wk = _rank_points(wk_by_pos, pos, _pos_rank(rec_w))
-        if expert_wk is not None:
-            wk_proj = round(0.6 * espn_wk + 0.4 * expert_wk, 1)
-        expert_ros = _rank_points(ros_by_pos, pos, _pos_rank(rec_r))
-        if expert_ros is not None:
-            ros_proj = round(0.55 * espn_ros + 0.45 * expert_ros, 1)
-
         bye = bye_by_abbr.get(team_abbr) or p.get("byeWeek") or _bye_for(pro_team)
         inj = _norm_inj(p.get("injuryStatus"))
         u = usage.get((nflverse.norm_name(name), team_abbr), {})
@@ -375,10 +341,8 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         rows.append(DraftRow(
             sport="nfl", ext_id=str(pid), name=name, team=team_abbr,
             positions=[pos], primary_pos=pos,
-            proj_points=wk_proj, adp=_num(pe.get("draftAuctionValue")) or 0.0,
-            provider_rank=int(_num((rec_r or {}).get("rank_ecr"))) or None,
-            ecr_rank=int(_num((rec_r or {}).get("rank_ecr"))) or None,
-            ecr_tier=int(_num((rec_r or {}).get("tier"))) or None,
+            proj_points=espn_wk, adp=_num(pe.get("draftAuctionValue")) or 0.0,
+            provider_rank=espn_nfl.draft_rank(p),
             injury_status=inj,
             outlook="",
             owner=str(L["owner_of"].get(pid, "")) if L["owner_of"].get(pid) else "",
@@ -390,7 +354,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
             form=round(own.get("percentOwned", 0.0), 1),
             minutes=0,
             raw={
-                "weekProj": wk_proj, "rosProj": ros_proj, "seasonProj": season_proj,
+                "weekProj": espn_wk, "rosProj": espn_ros, "seasonProj": season_proj,
                 # ESPN's matchup-aware projections for the weeks the matchups cover
                 "weekProjs": {str(w): projs[w] for w in range(week, week + 4) if w in projs},
                 "game": games_now.get(team_abbr),
@@ -423,43 +387,6 @@ def build(year: int, league_id: str, espn_s2: str, swid: str, scoring: str,
         "my_team_id": my_team_id,
     }
     return rows, meta
-
-
-_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
-# FantasyPros' team codes where ESPN's differ
-_FP_TEAM = {"JAC": "JAX", "WAS": "WSH"}
-
-
-def _fp_key(name: str, pos: str, team: str) -> str:
-    """How a player is matched across ESPN and FantasyPros: the name without a
-    suffix (FantasyPros' "Patrick Mahomes II" is ESPN's "Patrick Mahomes"), a
-    defence by its team ("Kansas City Chiefs" is "Chiefs D/ST")."""
-    if pos == "DST":
-        return f"dst:{_FP_TEAM.get(team, team)}"
-    return " ".join(t for t in normalise(name).split() if t not in _SUFFIXES)
-
-
-def _fp_index(rows: list[dict]) -> dict[str, dict]:
-    return {
-        _fp_key(r.get("player_name", ""), r.get("player_position_id", ""),
-                r.get("player_team_id", "")): r
-        for r in rows
-    }
-
-
-def _pos_rank(rec: dict | None) -> int | None:
-    """FantasyPros' rank within the position: "QB2" -> 2."""
-    m = re.fullmatch(r"[A-Z]+(\d+)", str((rec or {}).get("pos_rank") or ""))
-    return int(m.group(1)) if m else None
-
-
-def _rank_points(by_pos: dict[str, list[float]], pos: str, rank: int | None) -> float | None:
-    """An expert rank in points: the k-th ranked player at a position is worth
-    the k-th best projection there (`by_pos`: each position's, best first).
-    Ranks within a position, not overall, where a QB's rank says more about
-    draft scarcity than about points."""
-    vals = by_pos.get(pos) or []
-    return vals[rank - 1] if rank and rank <= len(vals) else None
 
 
 def _vor(rows: list[DraftRow], slots: dict[str, int], teams: int) -> None:

@@ -1,0 +1,15 @@
+# The daily FPL model job's own service on Vercel (`model` in vercel.json). A
+# service installs what the pyproject.toml in its folder asks for, so this keeps
+# pandas and scikit-learn out of the website and the hourly sync.
+[project]
+name = "fantasy-model-job"
+version = "1.0.0"
+requires-python = ">=3.13"
+dependencies = ["fantasy[model]"]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-09-26T00:00:00Z" # as in ../backend/pyproject.toml
+
+[tool.uv.sources]
+fantasy = { path = "../backend" }

@@ -79,7 +79,10 @@ def save(artifact: Artifact, path: Path) -> None:
 
 
 def load(path: Path) -> Artifact:
-    artifact = joblib.load(path)
+    return checked(joblib.load(path), str(path))
+
+
+def checked(artifact: Any, path: str) -> Artifact:
     if not isinstance(artifact, Artifact) or artifact.features != FEATURES:
         raise ValueError(f"{path} was trained with a different feature set — retrain it")
     return artifact

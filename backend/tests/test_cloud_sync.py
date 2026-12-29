@@ -169,18 +169,15 @@ def test_github_never_fills_in(home: Callable[..., list[tuple[str, bool]]], monk
     assert home({"ucl": 99.0, "fpl": 99.0}) == [("fpl", False), ("nfl", False), ("nba", False)]
 
 
-def test_the_home_machine_also_sends_the_message_of_the_other_leagues(
+def test_the_home_machine_sends_the_message_once(
     home: Callable[..., list[tuple[str, bool]]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fantasy import daily
 
-    asked: list[list[str]] = []
-    monkeypatch.setattr(daily, "send", lambda leagues: asked.append(list(leagues)) or "")
+    asked: list[str] = []
+    monkeypatch.setattr(daily, "send", lambda: asked.append("sent") or "")
     home({"fpl": 0.5})
-    assert asked == [["ucl"], ["fpl", "nfl", "nba"]]  # the second as GitHub asks for it: sent once
-    monkeypatch.setenv("FANTASY_LEAGUES", "fpl,nfl,nba")
-    home({})
-    assert asked[2:] == [["fpl", "nfl", "nba"]]
+    assert asked == ["sent"]  # it covers every league, whoever syncs it
 
 
 def test_not_knowing_the_ages_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,6 +222,11 @@ def test_two_syncs_of_a_league_never_overlap(sync_login: str, monkeypatch: pytes
                 assert held is True  # another league isn't held up
         with db.sync_lock("fpl", wait=1) as held:
             assert held is True  # let go afterwards
+        with monkeypatch.context() as m:
+            m.setattr("fantasy.core.db.LOCK_LASTS", "1s")
+            with db.sync_lock("fpl"):  # a run that was cut off: nobody closes this connection
+                with db.sync_lock("fpl", wait=5) as held:
+                    assert held is True
         cli._sync_draft("fpl", args)
         assert synced == ["fpl"]  # old, and nobody else at it
         age(0)  # the other sync finished while this one waited
@@ -291,7 +293,7 @@ def test_the_board_uses_what_the_model_stored_on_the_home_machine(
 
     def build(*_: Any, learned: dict[int, dict[str, float]], **__: Any) -> list[DraftRow]:
         given.update(learned)
-        return [DraftRow("fpl", "7", "P", primary_pos="MID", proj_points=5.0, raw={"own_next": 4.0})]
+        return [DraftRow("fpl", "7", "P", primary_pos="MID", proj_points=5.0, raw={"own_next": 4.0, "p_start": 0.9})]
 
     events = {"current": 1, "next": 2, "data": [{"id": 1, "finished": True}, {"id": 2, "finished": False}]}
     monkeypatch.setattr(board, "bootstrap", lambda: {"events": events})
@@ -362,14 +364,14 @@ def test_the_login_can_send_the_daily_message(sync_login: str, monkeypatch: pyte
     monkeypatch.setenv("DATABASE_URL", sync_login)
     monkeypatch.setenv("NTFY_TOPIC", "a-topic")
     monkeypatch.setattr(notify, "notify", lambda *_, **__: True)
-    synced, noon = ["fpl", "nfl", "nba"], datetime(2027, 1, 5, 18, tzinfo=UTC)
+    noon = datetime(2027, 1, 5, 18, tzinfo=UTC)
     database.engine.cache_clear()
     database.session_factory.cache_clear()
     try:
-        assert daily.send(synced, noon) == "daily message: nothing to do"  # it may read each league
+        assert daily.send(noon) == "daily message: nothing to do"  # it may read each league
         monkeypatch.setitem(daily.LEAGUES, "fpl", lambda *_: [daily.Line("Something")])
-        assert daily.send(synced, noon) == "daily message: sent, 1 thing to do"
-        assert daily.send(synced, noon) == "daily message: nothing new to do"  # and remember it
+        assert daily.send(noon) == "daily message: sent, 1 thing to do"
+        assert daily.send(noon) == "daily message: nothing new to do"  # and remember it
     finally:
         database.engine().dispose()
 

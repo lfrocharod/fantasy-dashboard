@@ -210,6 +210,13 @@ vercel.json the two Vercel services and their routing
 docs/       operations, ADRs, the model report, data sources
 ```
 
+## How this is built
+
+I build this with Claude Code. I choose what to build, the architecture (see
+[docs/adr](docs/adr)) and what counts as correct. Nothing reaches `main`
+without a pull request that passes linting, type checks, the tests and a Docker
+smoke test.
+
 ## License
 
 [MIT](LICENSE) covers the code. It doesn't cover the game data: the feed

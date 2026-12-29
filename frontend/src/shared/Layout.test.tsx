@@ -17,9 +17,10 @@ vi.mock("@/api/client", async () => {
       server.asked.push(pathname);
       if (pathname === "/api/session") return Response.json({ authenticated: true, demo: server.demo });
       return Response.json([
-        { league: "FPL", updatedAt: hoursAgo(2), stale: false },
-        { league: "UCL", updatedAt: hoursAgo(2), stale: false, note: "Recent form is from 1 November." },
-        { league: "NFL", updatedAt: hoursAgo(30), stale: true },
+        { league: "FPL", updatedAt: hoursAgo(2), stale: false, season: "active", byHand: false },
+        { league: "UCL", updatedAt: hoursAgo(2), stale: false, season: "active", byHand: false, note: "Recent form is from 1 November." },
+        { league: "NFL", updatedAt: hoursAgo(30), stale: true, season: "active", byHand: false },
+        { league: "NBA", updatedAt: hoursAgo(300), stale: false, season: "paused", byHand: false, result: "You won your last matchup 1500.0–1400.0." },
       ]);
     },
   });
@@ -32,11 +33,11 @@ afterEach(() => {
   server.asked = [];
 });
 
-const open = (base: string) =>
+const open = (base: string, note?: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <LeagueTabs base={base} tabs={[["", "Overview"]]} />
+        <LeagueTabs base={base} tabs={[["", "Overview"]]} note={note} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -44,6 +45,11 @@ const open = (base: string) =>
 test("a league's pages say when its data landed", async () => {
   open("/fpl");
   expect((await screen.findByText(/Data updated/)).textContent).toBe("Data updated 2h ago");
+});
+
+test("a page can add a note of its own", async () => {
+  open("/ucl", "squads read just now");
+  expect((await screen.findByText(/Data updated/)).textContent).toMatch(/2h ago · squads read just now · Recent form/);
 });
 
 test("old data comes with a warning", async () => {
@@ -64,4 +70,13 @@ test("the demo's frozen data has no age", async () => {
   await waitFor(() => expect(server.asked).toEqual(expect.arrayContaining(["/api/session", "/api/freshness"])));
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.queryByText(/Data updated/)).toBeNull();
+});
+
+test("a finished season says how it ended", async () => {
+  open("/nba");
+  expect((await screen.findByText(/You won your last matchup/)).textContent).toMatch(/^Season over\. You won/);
+  cleanup();
+  open("/fpl");
+  await screen.findByText(/Data updated/);
+  expect(screen.queryByText("Season over.")).toBeNull();
 });

@@ -52,6 +52,11 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        # The login cookie already stays home when another site posts here (SameSite).
+        # Browsers also say where a request comes from, so refuse those outright.
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get(
+                "sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            return JSONResponse({"detail": "not from another site"}, status_code=403)
         response: Response = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)

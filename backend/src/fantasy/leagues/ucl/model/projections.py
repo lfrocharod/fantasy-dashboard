@@ -136,7 +136,7 @@ def compose_start(
     Returns (p_start, disagreement, why). Sources, in rough order of trust:
       * uefa_minutes     — his share of the club's Champions League minutes this
                            season, each match counting as one
-      * sofascore_form   — starts / minutes in the last few matches (all comps)
+      * recent_form      — starts / minutes in the last few league matches
       * understat_mins   — domestic-league minutes share
       * a flat 0.70 prior anchors players we know nothing about.
     `fit` scales the result down for an injury or a doubt (see `fitness`).
@@ -161,16 +161,15 @@ def compose_start(
         # confidence scales with SAMPLE SIZE — a 2-game sample is weak evidence,
         # a 5-game one is strong. (Kane on 2 domestic games shouldn't outweigh
         # a season of being Bayern's nailed starter.)
-        sigs.append(Signal("sofascore_form", rate, confidence=min(0.9, 0.22 + 0.14 * rm)))
+        sigs.append(Signal("recent_form", rate, confidence=min(0.9, 0.22 + 0.14 * rm)))
     mp = getattr(player, "minutes_prior", 0.0) or 0.0
     if has_form:
         if rm >= 3 and form.recent_starts == rm:
-            nailed = 0.965 - 0.06 * (1 if getattr(form, "matches_14d", 0) >= 3 else 0)
             # a perfect record on a cheap player who never featured in this
             # competition last season is often reserve/academy form matched to
             # a similar name — trust it much less.
             conf = 0.45 if (mp == 0 and player.price and player.price < 5.5) else 0.9
-            sigs.append(Signal("settled_xi", nailed, confidence=conf))
+            sigs.append(Signal("settled_xi", 0.965, confidence=conf))
         elif rm >= 3 and start_rate <= 0.34:
             sigs.append(Signal("settled_xi", 0.22, confidence=0.75))
     if mp > 0 and not player.club_matches:

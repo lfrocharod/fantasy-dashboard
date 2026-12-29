@@ -4,7 +4,7 @@ Every sync of all leagues ends here. From 8:00 Mexico City time, the first one
 that finds something to do today or tomorrow morning sends it, and then the
 phone stays quiet, whichever machine syncs next. One thing a morning message
 can't know is a starter ruled out in the afternoon, so that is told when it
-happens.
+happens (leagues/nba/late.py looks more often on game evenings).
 
 A message is read long after it was sent, so it gives clock times. Without a
 phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
@@ -13,15 +13,16 @@ phone channel (core/notify.py), or with DAILY_MESSAGE=0, nothing happens.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from fantasy import season
 from fantasy.config import Docs
 from fantasy.core import models as M
 from fantasy.core import notify
@@ -71,6 +72,7 @@ def _ucl(session: Session, now: datetime) -> list[Line]:
 def _fpl(session: Session, now: datetime) -> list[Line]:
     from fantasy.leagues.fpl import analysis as A
     from fantasy.leagues.fpl import views
+    from fantasy.leagues.fpl.lineup import best_lineup
 
     b = views.load_board(session)
     squad, times = b.my_squad, get_document(session, Docs.FPL_WAIVERS)
@@ -78,17 +80,49 @@ def _fpl(session: Session, now: datetime) -> list[Line]:
         return []
     closes, locks = (datetime.fromisoformat(times[k]) for k in ("waivers_at", "deadline"))
     lines = []
-    if now < closes < now + AHEAD:
+    claiming = now < closes  # after that, whoever is free can be added until the lineup locks
+    if now < (until := closes if claiming else locks) < now + AHEAD:
         mine = {p.ext_id for p in squad}
-        claims = A.waiver_plan(squad, [p for p in b.players if p.available and p.ext_id not in mine])
-        if claims:
-            first, *more = [f"{c.in_.name} for {c.out.name}" for c in claims[:3]]
+        swaps = A.waiver_plan(squad, [p for p in b.players if p.available and p.ext_id not in mine])
+        if swaps := [c for c in swaps if claiming or not c.backup][:3]:
+            first, *more = [f"{c.in_.name} for {c.out.name}" for c in swaps]
             lines.append(Line(
-                f"FPL waivers close at {clock(closes, now)}: claim {first} "
-                f"(+{round1(claims[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
+                (f"FPL waivers close at {clock(until, now)}: claim" if claiming else
+                 f"FPL free agents until {clock(until, now)}: add")
+                + f" {first} (+{round1(swaps[0].gain):g} next gameweek)" + "".join(f", then {c}" for c in more)))
     if now < locks < now + AHEAD:
-        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(A.best_xi(squad).bench)}"))
+        lines.append(Line(f"FPL lineup locks at {clock(locks, now)}: bench {_names(best_lineup(squad).bench)}, "
+                          "in that order"))
     return lines
+
+
+def _nfl(session: Session, now: datetime) -> list[Line]:
+    from fantasy.leagues.nfl import views
+    from fantasy.leagues.nfl.players import OUT_STATUS
+
+    lg = views.load(session)
+    roster = lg.my_roster
+    if not roster or lg.season_over:
+        return []
+    raw = {i: r for i, r in session.execute(
+        select(M.DraftPlayer.ext_id, M.DraftPlayer.raw["game"]["kickoff"].astext).where(M.DraftPlayer.sport == "nfl"))}
+    kickoff = {p.ext_id: datetime.fromisoformat(raw[p.ext_id]) for p in roster if raw.get(p.ext_id)}
+    open_ = {p.ext_id for p in roster if kickoff.get(p.ext_id, now) > now}  # not locked by their game yet
+
+    page = [s.player for s in views.recommended(lg).starters if s.player]
+    best = {p.ext_id for p in page}
+    start = [p for p in page if p.slot in ("BE", "IR", "") and p.ext_id in open_]
+    bench = [p for p in roster if p.slot not in ("BE", "IR", "") and p.ext_id not in best
+             and (p.ext_id in open_ or p.ext_id not in kickoff)]  # a bye has no game to lock it
+    if not start:
+        return []
+    # the first game that takes one of the moves away
+    first = min(kickoff[p.ext_id] for p in (*start, *bench) if p.ext_id in kickoff)
+    if not now < first < now + AHEAD:
+        return []
+    return [Line(f"NFL: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")
+                 + f", before {clock(first, now)}",
+                 late=tuple(p.name for p in bench if p.injury in OUT_STATUS))]
 
 
 def _nba(session: Session, now: datetime) -> list[Line]:
@@ -103,15 +137,17 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     lines = []
     if healthy := [p for p in roster if p.slot == "IR" and p.injury not in OUT_STATUS]:
         lines.append(Line(f"NBA: take {_names(healthy)} off IR, or ESPN blocks your other moves"))
+    tonight = lg.date(today) == now.astimezone(views.ET).date()
+    locked = lg.locked(roster, now)
+    ruled_out = tuple(p.name for p in roster if tonight and p.slot not in ("BE", "IR", "") and p.ext_id not in locked
+                      and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
     if picks := [p for p in views._pickups(lg, views._moves(lg))[0] if p.day == today]:
-        lines.append(Line("NBA pickup today: " + ", then ".join(
-            f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks)))
+        lines.append(Line(
+            "NBA pickup today" + (f", with {', '.join(ruled_out)} out" if ruled_out else "") + ": " + ", then ".join(
+                f"{p.add.name} for {p.drop.name} (+{js_round(p.gain)} this matchup)" for p in picks), late=ruled_out))
     start, bench = views._today_moves(lg, roster, now)
-    if start and lg.date(today) == now.astimezone(views.ET).date():
+    if start and tonight:
         tips = [t for p in (*start, *bench) if (t := lg.tips.get(p.pro_team_id, {}).get(today))]
-        locked = lg.locked(roster, now)
-        ruled_out = tuple(p.name for p in roster if p.slot not in ("BE", "IR", "") and p.ext_id not in locked
-                          and p.injury in OUT_STATUS and A.plays(p, today, lg.games))
         lines.append(Line(
             f"NBA tonight: start {_names(start)}" + (f" over {_names(bench)}" if bench else "")
             + (f", before {clock(datetime.fromtimestamp(min(tips) / 1000, UTC), now)}" if tips else ""),
@@ -119,12 +155,12 @@ def _nba(session: Session, now: datetime) -> list[Line]:
     return lines
 
 
-# the NFL joins in August, with its other changes
-LEAGUES: dict[str, Callable[[Session, datetime], list[Line]]] = {"ucl": _ucl, "fpl": _fpl, "nba": _nba}
+LEAGUES: dict[str, Callable[[Session, datetime], list[Line]]] = {"ucl": _ucl, "fpl": _fpl, "nfl": _nfl, "nba": _nba}
+KEY = "daily"  # in `documents`: the day of the last message, and who it said was out
 
 
-def send(leagues: Sequence[str], now: datetime | None = None) -> str:
-    """Send the message if one is due. Never raises. Returns what happened, for
+def send(now: datetime | None = None) -> str:
+    """Send the message if one is due, for every league whose season is on. Never raises. Returns what happened, for
     a log that may be public: no names."""
     if os.environ.get("DAILY_MESSAGE") == "0" or not notify.configured():
         return "daily message: off"
@@ -137,15 +173,16 @@ def send(leagues: Sequence[str], now: datetime | None = None) -> str:
 
         with session_factory()() as session, session.begin():
             session.execute(text("set local statement_timeout = '20s'"))
-            wanted = [lg for lg in LEAGUES if lg in leagues]
-            key, day = "daily." + "-".join(wanted), local.date().isoformat()
+            session.execute(text("set local idle_in_transaction_session_timeout = '60s'"))  # a run that was cut off
+            key, day = KEY, local.date().isoformat()
             # two machines at the same moment: the second waits, then sees it was sent
             session.execute(text("select pg_advisory_xact_lock(hashtext('fantasy-daily'), hashtext(:key))"), {"key": key})
             last = get_document(session, key) or {}
             again = last.get("day") == day
             told = set(last.get("late", [])) if again else set()
             lines, broken = [], ""
-            for lg in wanted:
+            phases = season.phases(session, at)
+            for lg in (lg for lg in LEAGUES if phases[lg] == "active"):
                 try:
                     with session.begin_nested():
                         lines += LEAGUES[lg](session, at)

@@ -1,0 +1,90 @@
+"""Collecting FPL team news: only from before a deadline, and within the free plan."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+
+from fantasy.leagues.fpl import news as N
+
+GW1, GW2, GW3 = (datetime(2026, 12, d, 11, tzinfo=UTC) for d in (12, 19, 26))
+DATA = {
+    "events": {"data": [{"id": i, "deadline_time": at.isoformat().replace("+00:00", "Z")}
+                        for i, at in enumerate((GW1, GW2, GW3), start=1)]},
+    "teams": [{"short_name": "MUN", "name": "Man Utd"}, {"short_name": "ARS", "name": "Arsenal"}],
+}
+
+
+class Store(dict[str, Any]):
+    def get_document(self, key: str) -> Any:
+        return self.get(key)
+
+    def put_document(self, key: str, payload: Any) -> None:
+        self[key] = payload
+
+
+def article(url: str, at: str) -> dict[str, Any]:
+    return {"url": url, "title": "T", "content": "x" * 5000, "published_date": at}
+
+
+def go(db: Store, now: datetime, found: list[dict[str, Any]] | None = None) -> tuple[str, list[dict[str, Any]]]:
+    asked: list[dict[str, Any]] = []
+    said = N.collect(db, DATA, lambda body: asked.append(body) or list(found or []), now, lambda _s: None)
+    return said, asked
+
+
+def test_only_what_was_surely_out_before_the_deadline() -> None:
+    out = N._articles([
+        article("early", "Fri, 18 Dec 2026 15:00:00 GMT"), article("late", "2026-12-19T11:00:00Z"),
+        article("that-day", "2026-12-19"), article("day-before", "2026-12-18"),
+        article("old", "2026-12-10T10:00:00Z"), article("undated", ""), article("odd", "last week"),
+    ], GW2)
+    assert [a["url"] for a in out] == ["early", "day-before"]
+    assert len(out[0]["text"]) == N.KEEP_CHARS
+
+
+def test_played_gameweeks_are_looked_up_once_newest_first() -> None:
+    db, now = Store(), GW2 + timedelta(days=2)
+    said, asked = go(db, now, [article("a", "2026-12-18T10:00:00Z")])
+    assert said == "gameweek 2: 2 articles, 2 searches this month"
+    assert asked[0]["query"].startswith("Manchester United team news")
+    assert (asked[0]["start_date"], asked[0]["end_date"]) == ("2026-12-15", "2026-12-20")
+    assert go(db, now)[0].startswith("gameweek 1") and go(db, now) == ("nothing due", [])
+
+
+def test_the_next_gameweek_is_looked_up_twice_and_keeps_both() -> None:
+    db = Store({N.key(gw): {"season": "2026", "clubs": {}} for gw in (1, 2)})
+    assert go(db, GW3 - timedelta(hours=40))[0] == "nothing due"
+    go(db, GW3 - timedelta(hours=30), [article("a", "2026-12-24T10:00:00Z")])
+    assert go(db, GW3 - timedelta(hours=20))[0] == "nothing due"
+    go(db, GW3 - timedelta(hours=8), [article("b", "2026-12-25T20:00:00Z")])
+    assert [a["url"] for a in db[N.key(3)]["clubs"]["ARS"]] == ["a", "b"]
+    assert go(db, GW3 - timedelta(hours=1))[0] == "nothing due"
+
+
+def test_it_stops_before_the_free_searches_run_out() -> None:
+    db = Store({N.USED: {"2026-12": N.MONTH - 1}})
+    assert go(db, GW2 + timedelta(days=2)) == ("this month's searches are used up", [])
+    assert go(db, datetime(2027, 1, 2, tzinfo=UTC))[1]  # a new month
+
+
+def test_a_failure_counts_its_searches_and_is_tried_again() -> None:
+    db, now = Store(), GW2 + timedelta(days=2)
+
+    def broken(_body: dict[str, Any]) -> list[dict[str, Any]]:
+        raise RuntimeError("no")
+
+    assert N.collect(db, DATA, broken, now, lambda _s: None).startswith("stopped after 0 clubs")
+    assert db[N.USED] == {"2026-12": 1} and N.key(2) not in db
+
+
+def test_last_seasons_news_is_not_this_seasons() -> None:
+    db = Store({N.key(gw): {"season": "2025", "clubs": {"ARS": []}} for gw in (1, 2)})
+    assert go(db, GW2 + timedelta(days=2))[0].startswith("gameweek 2")
+
+
+def test_without_a_key_nothing_happens(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    assert N.run() == "team news: off"

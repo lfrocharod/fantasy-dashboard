@@ -112,9 +112,6 @@ def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
         team_ok=fm.team_ok if fm else None,
         start_prob=fm.start_prob if fm else None,
         hot_score=fm.hot_score if fm else None,
-        avg_rating=fm.avg_rating if fm else None,
-        matches14d=fm.matches_14d if fm else None,
-        comps=fm.comps if fm else None,
         recent_goals=fm.recent_goals if fm else None,
         recent_assists=fm.recent_assists if fm else None,
         recent_starts=fm.recent_starts if fm else None,
@@ -240,8 +237,8 @@ def fixtures(session: Session, matchday: int) -> list[S.FixtureRow]:
     return [
         S.FixtureRow(
             match_id=f.uefa_match_id, matchday=f.matchday, kickoff=_iso(f.kickoff),
-            status=f.status, home_team=h.name, away_team=a.name, home_xg=f.home_xg_est,
-            away_xg=f.away_xg_est, home_goals=f.home_goals, away_goals=f.away_goals,
+            status=f.status, home_team=h.name, away_team=a.name,
+            home_goals=f.home_goals, away_goals=f.away_goals,
         )
         for f, h, a in session.execute(q).tuples()
     ]

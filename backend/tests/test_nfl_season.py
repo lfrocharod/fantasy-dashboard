@@ -2,13 +2,10 @@ from types import SimpleNamespace
 
 from fantasy.leagues.draft.types import DraftRow
 from fantasy.leagues.nfl import analysis as A
+from fantasy.leagues.nfl import draft_board
 from fantasy.leagues.nfl.players import NflPlayer
 from fantasy.leagues.nfl.season import (
-    _fp_index,
-    _fp_key,
     _matchup_rating,
-    _pos_rank,
-    _rank_points,
     _vor,
     _weekly_projs,
     parse_league,
@@ -70,23 +67,6 @@ def test_weekly_projections_are_this_seasons():
         {"seasonId": 2026, "statSourceId": 1, "statSplitTypeId": 0, "scoringPeriodId": 0, "appliedTotal": 241.7},
     ]
     assert _weekly_projs({"stats": stats}, 2026) == {6: 21.4}
-
-
-def test_fantasypros_names_match_espns():
-    rows = [
-        {"player_name": "Patrick Mahomes II", "player_position_id": "QB", "player_team_id": "KC"},
-        {"player_name": "Washington Commanders", "player_position_id": "DST", "player_team_id": "WAS"},
-    ]
-    idx = _fp_index(rows)
-    assert _fp_key("Patrick Mahomes", "QB", "KC") in idx
-    assert _fp_key("Commanders D/ST", "DST", "WSH") in idx
-
-
-def test_expert_ranks_are_priced_within_the_position():
-    by_pos = {"QB": [25.1, 22.6, 21.4, 19.9]}
-    assert _pos_rank({"pos_rank": "QB2"}) == 2 and _pos_rank({"pos_rank": ""}) is None
-    assert _rank_points(by_pos, "QB", 2) == 22.6
-    assert _rank_points(by_pos, "QB", 9) is None and _rank_points(by_pos, "RB", 1) is None
 
 
 def _qb(week_projs: dict[str, float] | None) -> NflPlayer:
@@ -155,3 +135,22 @@ def test_the_win_chance_mid_week_counts_points_already_scored():
     # nothing left to play: the score decides it
     theirs[1].game_state = "post"
     assert A.live_win_prob(100, 80, mine, theirs) == 100
+
+
+def test_the_draft_board_needs_only_espn(monkeypatch):
+    def player(i, points, rank, team):
+        return {"player": {"id": i, "fullName": f"P{i}", "defaultPositionId": 2, "eligibleSlots": [2],
+                           "proTeamId": team, "draftRanksByRankType": {"PPR": {"rank": rank}},
+                           "stats": [{"seasonId": 2026, "statSourceId": 1, "statSplitTypeId": 0,
+                                      "appliedTotal": points}]}}
+
+    monkeypatch.setattr(draft_board.espn_nfl, "fetch_players",
+                        lambda _year: [player(1, 200, 9, 12), player(2, 200, 3, 28), player(3, 250, 5, 12)])
+    schedule = {1: {"KC": ("WSH", True), "WSH": ("KC", False)}, 2: {"KC": ("LV", True)}, 3: {"WSH": ("LV", True)}}
+    monkeypatch.setattr(draft_board, "_pro_schedule", lambda *_: schedule)
+    rows = draft_board.build(2026, {"RB": 1}, 2)
+    assert [(r.ext_id, r.provider_rank) for r in rows] == [("3", 5), ("2", 3), ("1", 9)]  # ties by ESPN's rank
+    assert rows[1].bye_week == 2  # Washington, WAS in the player list and WSH in the schedule
+
+    monkeypatch.setattr(draft_board, "_pro_schedule", lambda *_: 1 / 0)
+    assert len(draft_board.build(2026, {"RB": 1}, 2)) == 3  # a board without byes still ranks

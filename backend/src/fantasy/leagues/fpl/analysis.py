@@ -215,13 +215,6 @@ def claimable(p: FplPlayer, h: str) -> bool:
 # ---- waivers -----------------------------------------------------------------------
 
 
-@dataclass(slots=True)
-class Upgrade:
-    out: FplPlayer
-    in_: FplPlayer
-    gain: float
-
-
 def _star_stays(p: FplPlayer, newcomer: FplPlayer) -> bool:
     """A top-20 draft pick whose projection looks weak is often a thin sample: a
     new signing, someone back from injury. He only makes room while he's fit, and
@@ -229,38 +222,8 @@ def _star_stays(p: FplPlayer, newcomer: FplPlayer) -> bool:
     return 0 < p.provider_rank <= 20 and (p.unavailable or p.ppg >= newcomer.ppg)
 
 
-def weak_spots(
-    lineup: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], h: str = "medium"
-) -> list[Upgrade]:
-    """Starters worth replacing for the window: genuinely below replacement
-    level, or a real rotation/injury risk. A nailed premium is never a weak spot
-    just because someone projects a hair higher."""
-    fit_free = [p for p in free_agents if claimable(p, h)]
-
-    def val(p: FplPlayer) -> float:
-        return value_for(p, h)
-
-    repl: dict[str, float] = {}
-    for pos in POSITIONS:
-        ranked = sorted((p for p in fit_free if p.pos == pos), key=lambda p: -val(p))
-        # ~3rd-best startable free agent = replacement level
-        repl[pos] = val(ranked[2]) if len(ranked) > 2 else val(ranked[-1]) if ranked else 0.0
-    bar = 1.5 if h == "short" else 6 if h == "medium" else 18
-    out: list[Upgrade] = []
-    for s in lineup:
-        cands = sorted((p for p in fit_free if p.pos == s.pos), key=lambda p: -val(p))
-        if not cands or _star_stays(s, cands[0]):
-            continue
-        best = cands[0]
-        gain = val(best) - val(s)
-        below_repl = val(s) < repl.get(s.pos, 0.0) - 1
-        risky = 0 < s.p_start < 0.6
-        if (below_repl or risky) and gain > bar:
-            out.append(Upgrade(out=s, in_=best, gain=gain))
-    return sorted(out, key=lambda u: -u.gain)[:6]
-
-
 PICKUP_BAR = 1  # points a claim has to add next gameweek
+LONG_BAR = 6  # or over all the gameweeks shown, to be worth a mention for later
 PICKUP_POOL = 8  # free agents tried per position
 LATER, LATER_MAX = 0.1, 0.5  # what a point after next gameweek counts for, and all of them together
 
@@ -281,26 +244,29 @@ class Claim:
         return round(self.gain + _clamp(LATER * (self.gain_all - self.gain), -LATER_MAX, LATER_MAX), 6)
 
 
-def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Claim]:
-    """Every swap that adds enough to the points your best XI projects next
-    gameweek: someone at the same position (a draft squad is always 2-5-5-3),
-    who isn't worth more than the newcomer over the rest of the season, nor a
-    star who should stay. Best first."""
+def _swaps(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], h: str) -> list[Claim]:
+    """What the likeliest free agents would add to your best XI, each for someone
+    at the same position (a draft squad is always 2-5-5-3) who isn't worth more
+    than the newcomer over the rest of the season, nor a star who should stay."""
     now, now_all = xi_value(squad, "short"), xi_value(squad, "medium")
     found: list[Claim] = []
     for pos in POSITIONS:
-        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, "short")),
-                       key=lambda p: -p.gw_xpts(0))[:PICKUP_POOL]
+        cands = sorted((p for p in free_agents if p.pos == pos and claimable(p, h)),
+                       key=lambda p: -(p.gw_xpts(0) if h == "short" else p.horizon))[:PICKUP_POOL]
         drops = sorted((p for p in squad if p.pos == pos), key=lambda p: value_for(p, "season"))
         for c in cands:
             for d in drops:
                 if value_for(d, "season") > value_for(c, "season") or _star_stays(d, c):
                     continue
                 after = [p for p in squad if p is not d] + [c]
-                gain = xi_value(after, "short") - now
-                if gain > PICKUP_BAR:
-                    found.append(Claim(out=d, in_=c, gain=gain, gain_all=xi_value(after, "medium") - now_all))
-    return sorted(found, key=lambda c: -c.worth)
+                found.append(Claim(out=d, in_=c, gain=xi_value(after, "short") - now,
+                                   gain_all=xi_value(after, "medium") - now_all))
+    return found
+
+
+def _pickups(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> list[Claim]:
+    """Every swap that adds enough next gameweek, best first."""
+    return sorted((c for c in _swaps(squad, free_agents, "short") if c.gain > PICKUP_BAR), key=lambda c: -c.worth)
 
 
 def best_pickup(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer]) -> Claim | None:
@@ -326,6 +292,26 @@ def waiver_plan(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], li
         if c.out is first.out and c.in_ is not first.in_:
             rest.setdefault(c.in_.ext_id, replace(c, backup=True))
     return [first, *sorted(rest.values(), key=lambda c: -c.worth)][:limit]
+
+
+def for_later(squad: Sequence[FplPlayer], free_agents: Sequence[FplPlayer], plan: Sequence[Claim]) -> Claim | None:
+    """The swap that adds the most over all the gameweeks shown, when the plan,
+    which goes by the next one, leaves that player out."""
+    planned = {c.in_.ext_id for c in plan}
+    good = [c for c in _swaps(squad, free_agents, "medium") if c.gain_all > LONG_BAR and c.in_.ext_id not in planned]
+    return max(good, key=lambda c: c.gain_all, default=None)
+
+
+def with_pickups(squad: Sequence[FplPlayer], claims: Sequence[Claim]) -> list[FplPlayer]:
+    """Your squad after these swaps, without the ones that no longer add anything
+    once the others are in."""
+    after = list(squad)
+    for c in claims:
+        swapped = [p for p in after if p is not c.out] + [c.in_]
+        if (not c.backup and len(swapped) == len(after)
+                and xi_value(swapped, "short") - xi_value(after, "short") > PICKUP_BAR):
+            after = swapped
+    return after
 
 
 LONG_TERM_NEWS = re.compile(
@@ -706,7 +692,7 @@ def predict_claims(
     managers: Sequence[Manager], players: Sequence[FplPlayer], my_entry_id: str | None
 ) -> list[ClaimPrediction]:
     owned = {p.ext_id for m in managers for p in m.players}
-    free = [p for p in players if p.ext_id not in owned and p.status == "a" and not p.unavailable]
+    free = [p for p in players if p.available and p.ext_id not in owned and p.status == "a" and not p.unavailable]
     mine = "null" if my_entry_id is None else str(my_entry_id)
     out: list[ClaimPrediction] = []
     for mg in managers:
