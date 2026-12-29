@@ -1,11 +1,25 @@
+import { useState } from "react";
 import { $api, type Api } from "@/api/client";
+import { DraftSetup } from "@/features/draft/DraftSetup";
 import { fmt } from "@/shared/format";
 import { Checklist, EmptyState, Legend, PosBadge, QueryView, Range, SubHeading } from "@/shared/ui";
 import { InjTag, MatchupChip } from "./common";
 
 export default function NflOverviewPage() {
   const q = $api.useQuery("get", "/api/nfl/overview");
-  return <QueryView query={q}>{(o) => <Overview o={o} />}</QueryView>;
+  const [setup, setSetup] = useState(false);
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">{q.data?.hasRoster ? `Week ${q.data.week} overview` : "NFL"}</h1>
+        <button type="button" className="btn" onClick={() => setSetup((v) => !v)}>
+          {setup ? "Close" : "Setup"}
+        </button>
+      </div>
+      {setup && <DraftSetup sport="nfl" />}
+      <QueryView query={q}>{(o) => <Overview o={o} />}</QueryView>
+    </div>
+  );
 }
 
 function Overview({ o }: { o: Api["NflOverview"] }) {
@@ -13,16 +27,14 @@ function Overview({ o }: { o: Api["NflOverview"] }) {
     return (
       <EmptyState
         title="No roster yet"
-        hint="Set your ESPN league ID (and cookies for a private league) in the Draft board's Setup — the next scheduled sync pulls your roster."
+        hint="Set your ESPN league ID (and cookies for a private league) in Setup — the next scheduled sync pulls your roster."
       />
     );
   }
   const margin = o.oppProj != null ? o.myProj - o.oppProj : 0;
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold">Week {o.week} overview</h1>
-        <span className="text-sm text-[var(--muted)]">
+      <p className="text-sm text-[var(--muted)]">
           {o.live && (
             <>
               <b style={{ color: o.live.mine >= o.live.opp ? "var(--good)" : "var(--bad)" }}>
@@ -39,8 +51,7 @@ function Overview({ o }: { o: Api["NflOverview"] }) {
               <span style={{ color: margin >= 0 ? "var(--good)" : "var(--bad)" }}>{o.winPct}% win</span>
             </>
           )}
-        </span>
-      </div>
+      </p>
 
       {o.checklist.length > 0 && (
         <section className="space-y-2">

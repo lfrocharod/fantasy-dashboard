@@ -4,13 +4,6 @@ import { $api, fetchClient, type Api } from "@/api/client";
 import { dateTime } from "@/shared/format";
 import { QueryView } from "@/shared/ui";
 
-const REASON_LABEL: Record<string, string> = {
-  no_name_match: "name not found in the stats source",
-  no_stat_row: "matched a player, but no season row",
-  low_minutes: "too few minutes to trust a rate",
-  below_min_price: "skipped (cheap fringe player)",
-};
-
 export default function SettingsPage() {
   const q = $api.useQuery("get", "/api/settings/ucl");
   return (
@@ -18,8 +11,7 @@ export default function SettingsPage() {
       <h1 className="text-xl font-semibold">Settings</h1>
       <QueryView query={q}>{(cfg) => <UclSettings cfg={cfg} />}</QueryView>
       <p className="text-sm text-[var(--muted)]">
-        FPL Draft and ESPN NFL are set up from their own pages (the <b>Setup</b> button on the FPL overview and
-        the NFL draft board).
+        FPL Draft, NFL and NBA are set up from their own pages: the <b>Setup</b> button on each overview.
       </p>
     </div>
   );
@@ -101,15 +93,20 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
             placeholder="name1=value1; name2=value2; …"
           />
         </Field>
-        <Field label="Model parameters (JSON)" hint="advanced — overrides projection weights">
-          <textarea
-            className="input w-full font-mono text-xs"
-            rows={4}
-            value={modelParams}
-            onChange={(e) => setModelParams(e.target.value)}
-            placeholder='{"home_adv": 1.12, "horizon": 2}'
-          />
-        </Field>
+        <details>
+          <summary className="cursor-pointer select-none text-sm font-medium">Advanced</summary>
+          <div className="mt-3">
+            <Field label="Model parameters (JSON)" hint="overrides the projection model's settings, to track down a fault">
+              <textarea
+                className="input w-full font-mono text-xs"
+                rows={4}
+                value={modelParams}
+                onChange={(e) => setModelParams(e.target.value)}
+                placeholder='{"home_adv": 1.12, "horizon": 2}'
+              />
+            </Field>
+          </div>
+        </details>
         <div className="flex items-center gap-3">
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? "Saving…" : "Save"}
@@ -117,59 +114,7 @@ function UclSettings({ cfg }: { cfg: Api["UclSettings"] }) {
           {msg && <span className="text-sm text-[var(--muted)]">{msg}</span>}
         </div>
       </form>
-
-      {cfg.xgCoverage && <XgCoverage cov={cfg.xgCoverage} />}
     </>
-  );
-}
-
-function XgCoverage({ cov }: { cov: Api["XgCoverage"] }) {
-  const pct = cov.total ? Math.round((cov.matched / cov.total) * 100) : 0;
-  const misses = cov.notableMissing.length ? cov.notableMissing : cov.topMissing;
-  return (
-    <div className="card space-y-3 p-4 text-sm">
-      <div className="flex items-baseline justify-between">
-        <div className="font-medium">xG data coverage</div>
-        <div className="text-xs text-[var(--muted)]">
-          {cov.source} · {dateTime(cov.generatedAt)}
-        </div>
-      </div>
-      <div className="text-[var(--muted)]">
-        <b style={{ color: pct >= 92 ? "var(--good)" : pct >= 80 ? "var(--warn)" : "var(--bad)" }}>
-          {cov.matched}/{cov.total}
-        </b>{" "}
-        players ({pct}%) got an underlying-stat row.{" "}
-        {Object.entries(cov.byReason)
-          .map(([r, n]) => `${n} ${REASON_LABEL[r] ?? r}`)
-          .join(" · ")}
-      </div>
-      {misses.length > 0 && (
-        <div className="table-wrap">
-          <table className="dtable">
-            <thead>
-              <tr>
-                <th>Player</th>
-                <th>Team</th>
-                <th className="num">Price</th>
-                <th>Why</th>
-                <th className="num hide-sm">uefa id</th>
-              </tr>
-            </thead>
-            <tbody>
-              {misses.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.name}</td>
-                  <td>{m.team}</td>
-                  <td className="num">{m.price.toFixed(1)}</td>
-                  <td className="text-xs text-[var(--muted)]">{REASON_LABEL[m.reason] ?? m.reason}</td>
-                  <td className="num hide-sm font-mono text-xs">{m.id}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }
 

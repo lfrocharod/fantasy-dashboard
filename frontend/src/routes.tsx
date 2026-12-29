@@ -31,6 +31,7 @@ const fpl: RouteObject = {
   children: guarded([
     { index: true, lazy: lazy(() => import("@/features/fpl/OverviewPage")) },
     { path: "players", lazy: lazy(() => import("@/features/fpl/PlayersPage")) },
+    { path: "starts", lazy: lazy(() => import("@/features/fpl/StartsPage")) },
     { path: "teams", lazy: lazy(() => import("@/features/fpl/TeamsPage")) },
     { path: "fixtures", lazy: lazy(() => import("@/features/fpl/FixturesPage")) },
     { path: "optimizer", lazy: lazy(() => import("@/features/fpl/OptimizerPage")) },

@@ -36,14 +36,19 @@ def teams(session: DB) -> S.FplTeamsResponse:
     return V.teams_page(session)
 
 
+@router.get("/starts", response_model=S.FplStartsResponse)
+def starts(session: DB) -> S.FplStartsResponse:
+    return V.starts_page(session)
+
+
 @router.get("/fixtures", response_model=S.FplFixturesResponse)
 def fixtures(session: DB) -> S.FplFixturesResponse:
     return V.fixtures_page(session)
 
 
 @router.get("/optimizer", response_model=S.FplOptimizerResponse)
-def optimizer(session: DB, horizon: S.Horizon = "medium") -> S.FplOptimizerResponse:
-    return V.optimizer_page(session, horizon)
+def optimizer(session: DB) -> S.FplOptimizerResponse:
+    return V.optimizer_page(session)
 
 
 @router.get("/rivals", response_model=S.FplRivalsResponse)

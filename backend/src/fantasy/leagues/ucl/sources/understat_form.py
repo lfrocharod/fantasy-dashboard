@@ -1,7 +1,6 @@
 """Recent form from Understat's per-match logs (the big-five leagues only).
 
-The default form source (RECENT_FORM_SOURCE=understat). Understat's match
-logs carry `xg` (penalties included) where its season table splits out
+Understat's match logs carry `xg` (penalties included) where its season table splits out
 non-penalty xG; the match value stands in for it. Also powers the offline
 `--samples` path via aggregate_match_rows().
 """
@@ -9,11 +8,9 @@ non-penalty xG; the match value stands in for it. Also powers the offline
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 
-from fantasy.leagues.ucl.sources.recent_form import (  # canonical dataclass + name norm
-    FormRow,
-    normalise,
-)
+from fantasy.core.text import normalise
 
 _ROLE = {
     "GK": "GK",
@@ -24,6 +21,26 @@ _ROLE = {
     "FWL": "FWD", "FW": "FWD", "FWR": "FWD", "F": "FWD", "FR": "FWD", "FL": "FWD",
 }
 _BENCH = {"sub", "substitute", "s", ""}
+
+
+@dataclass
+class FormRow:
+    name: str
+    norm_name: str
+    team: str
+    norm_team: str
+    role: str = ""
+    season_minutes: float = 0.0
+    season_npxg90: float = 0.0
+    season_xa90: float = 0.0
+    recent_matches: int = 0
+    recent_starts: int = 0
+    recent_minutes: float = 0.0
+    recent_goals: float = 0.0
+    recent_assists: float = 0.0
+    recent_npxg: float = 0.0
+    recent_xa: float = 0.0
+    recent_shots: float = 0.0
 
 
 def _num(v, d: float = 0.0) -> float:
