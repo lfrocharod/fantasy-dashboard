@@ -900,13 +900,6 @@
             "title": "Avgfdr",
             "type": "number"
           },
-          "bench": {
-            "items": {
-              "$ref": "#/components/schemas/FplPlayer"
-            },
-            "title": "Bench",
-            "type": "array"
-          },
           "doubts": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -928,6 +921,13 @@
             "title": "Keyplayers",
             "type": "array"
           },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Others",
+            "type": "array"
+          },
           "probableXi": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -945,6 +945,13 @@
             "title": "Setpieces",
             "type": "object"
           },
+          "shapes": {
+            "items": {
+              "$ref": "#/components/schemas/Shape"
+            },
+            "title": "Shapes",
+            "type": "array"
+          },
           "team": {
             "title": "Team",
             "type": "string"
@@ -954,8 +961,9 @@
           "team",
           "fixtures",
           "avgFdr",
+          "shapes",
           "probableXi",
-          "bench",
+          "others",
           "setPieces",
           "doubts",
           "keyPlayers"
@@ -2148,6 +2156,22 @@
             "title": "Setpiece",
             "type": "string"
           },
+          "startWas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startwas"
+          },
+          "startWhy": {
+            "default": "",
+            "title": "Startwhy",
+            "type": "string"
+          },
           "starts": {
             "title": "Starts",
             "type": "integer"
@@ -2238,6 +2262,8 @@
           "gws",
           "returnNote",
           "returnAssumed",
+          "startWhy",
+          "startWas",
           "ml",
           "oppTag"
         ],
@@ -2479,6 +2505,63 @@
         "title": "FplStandingsResponse",
         "type": "object"
       },
+      "FplStartsResponse": {
+        "properties": {
+          "compared": {
+            "title": "Compared",
+            "type": "boolean"
+          },
+          "fallers": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Fallers",
+            "type": "array"
+          },
+          "free": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Free",
+            "type": "array"
+          },
+          "gw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gw"
+          },
+          "risers": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Risers",
+            "type": "array"
+          },
+          "squad": {
+            "items": {
+              "$ref": "#/components/schemas/FplPlayer"
+            },
+            "title": "Squad",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gw",
+          "compared",
+          "squad",
+          "risers",
+          "fallers",
+          "free"
+        ],
+        "title": "FplStartsResponse",
+        "type": "object"
+      },
       "FplTeamsResponse": {
         "properties": {
           "clubs": {
@@ -2487,9 +2570,17 @@
             },
             "title": "Clubs",
             "type": "array"
+          },
+          "myIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Myids",
+            "type": "array"
           }
         },
         "required": [
+          "myIds",
           "clubs"
         ],
         "title": "FplTeamsResponse",
@@ -8475,6 +8566,24 @@
         "title": "SessionInfo",
         "type": "object"
       },
+      "Shape": {
+        "properties": {
+          "chance": {
+            "title": "Chance",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "chance"
+        ],
+        "title": "Shape",
+        "type": "object"
+      },
       "SlotRow": {
         "properties": {
           "player": {
@@ -10964,6 +11073,55 @@
           }
         },
         "summary": "Standings",
+        "tags": [
+          "fpl"
+        ]
+      }
+    },
+    "/api/fpl/starts": {
+      "get": {
+        "operationId": "fpl_starts",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FplStartsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starts",
         "tags": [
           "fpl"
         ]

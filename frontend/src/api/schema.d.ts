@@ -179,6 +179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fpl/starts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starts */
+        get: operations["fpl_starts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fpl/teams": {
         parameters: {
             query?: never;
@@ -1121,20 +1138,22 @@ export interface components {
         ClubDossier: {
             /** Avgfdr */
             avgFdr: number;
-            /** Bench */
-            bench: components["schemas"]["FplPlayer"][];
             /** Doubts */
             doubts: components["schemas"]["FplPlayer"][];
             /** Fixtures */
             fixtures: components["schemas"]["ClubCell"][];
             /** Keyplayers */
             keyPlayers: components["schemas"]["FplPlayer"][];
+            /** Others */
+            others: components["schemas"]["FplPlayer"][];
             /** Probablexi */
             probableXi: components["schemas"]["FplPlayer"][];
             /** Setpieces */
             setPieces: {
                 [key: string]: components["schemas"]["FplPlayer"][];
             };
+            /** Shapes */
+            shapes: components["schemas"]["Shape"][];
             /** Team */
             team: string;
         };
@@ -1530,6 +1549,13 @@ export interface components {
             rosPpg: number;
             /** Setpiece */
             setPiece: string;
+            /** Startwas */
+            startWas: number | null;
+            /**
+             * Startwhy
+             * @default
+             */
+            startWhy: string;
             /** Starts */
             starts: number;
             /** Status */
@@ -1624,10 +1650,27 @@ export interface components {
             /** Simulated */
             simulated: boolean;
         };
+        /** FplStartsResponse */
+        FplStartsResponse: {
+            /** Compared */
+            compared: boolean;
+            /** Fallers */
+            fallers: components["schemas"]["FplPlayer"][];
+            /** Free */
+            free: components["schemas"]["FplPlayer"][];
+            /** Gw */
+            gw: number | null;
+            /** Risers */
+            risers: components["schemas"]["FplPlayer"][];
+            /** Squad */
+            squad: components["schemas"]["FplPlayer"][];
+        };
         /** FplTeamsResponse */
         FplTeamsResponse: {
             /** Clubs */
             clubs: components["schemas"]["ClubDossier"][];
+            /** Myids */
+            myIds: string[];
         };
         /** FplTradeEvaluation */
         FplTradeEvaluation: {
@@ -3702,6 +3745,13 @@ export interface components {
             /** Demo */
             demo: boolean;
         };
+        /** Shape */
+        Shape: {
+            /** Chance */
+            chance: number;
+            /** Name */
+            name: string;
+        };
         /** SlotRow */
         SlotRow: {
             player: components["schemas"]["NflPlayer"] | null;
@@ -4617,6 +4667,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplStandingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fpl_starts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FplStartsResponse"];
                 };
             };
             /** @description Validation Error */

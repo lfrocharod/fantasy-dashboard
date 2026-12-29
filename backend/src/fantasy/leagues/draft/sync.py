@@ -363,6 +363,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
     if sport == "fpl":
         from fantasy.leagues.draft.types import FPL_ROSTER
+        from fantasy.leagues.fpl import starts
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
@@ -381,6 +382,12 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
              + (f" · {len(overrides)} role overrides" if overrides else ""))
         rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
                      learned=db.predictions("fpl", "ml", next_gw))
+        kept = starts.remember(db.get_document(Docs.FPL_STARTS), next_gw,
+                               {r.ext_id: r.raw["p_start"] for r in rows})
+        db.put_document(Docs.FPL_STARTS, kept)
+        if (was := starts.before(kept, next_gw)) is not None:
+            for r in rows:
+                r.raw["start_was"] = was.get(r.ext_id, 0.0)
         if league_id and not any(r.owner for r in rows):
             _keep_owners(db, rows)
         db.replace_draft_players(sport, rows)

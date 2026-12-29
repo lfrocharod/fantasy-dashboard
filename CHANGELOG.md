@@ -6,6 +6,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the main reason behind every start chance, and a page with the ones
+  that matter: your squad, free agents likely to start, and who moved since the
+  last gameweek.
+- **FPL:** Team watch draws each club's likely lineup on a pitch, with how
+  likely its shape is and who else might start. A doubtful player can be in it.
 - **FPL:** a waiver plan: your claims in the order to enter them, who to drop
   for each, your place in the waiver order and when claims close.
 - **FPL:** opening an FPL page or Home asks FPL who owns whom, so a player you
