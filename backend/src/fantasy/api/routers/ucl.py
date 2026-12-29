@@ -34,6 +34,11 @@ def teams(session: DB) -> S.UclTeamsResponse:
     return V.teams_page(session)
 
 
+@router.get("/starts", response_model=S.UclStartsResponse)
+def starts(session: DB) -> S.UclStartsResponse:
+    return V.starts_page(session)
+
+
 @router.get("/fixtures", response_model=S.UclFixturesResponse)
 def fixtures(session: DB) -> S.UclFixturesResponse:
     return V.fixtures_page(session)

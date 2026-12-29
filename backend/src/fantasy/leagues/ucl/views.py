@@ -22,7 +22,7 @@ from fantasy.core.store import get_document
 from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
 from fantasy.football.jsmath import round1
-from fantasy.leagues.ucl import rules
+from fantasy.leagues.ucl import rules, start_reasons
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
@@ -71,7 +71,7 @@ def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
     else:
         start_pct = pr.p_start if pr else (fm.start_prob if fm else None)
     role = fm.role if fm else None
-    return cls(
+    row = cls(
         player_id=p.uefa_player_id,
         name=p.name,
         position=p.position,
@@ -119,6 +119,8 @@ def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
         ),
         **extra,
     )
+    row.start_why = start_reasons.why(row, comps)
+    return row
 
 
 def _player_select(
@@ -298,6 +300,24 @@ def _tier(atk: float, dfn: float) -> str:
     if s >= 0.8:
         return "weak"
     return "minnow"
+
+
+LIKELY = 0.65  # below this, one of the most picked players gets a warning
+MOST_PICKED = 60
+
+
+def starts_page(session: Session) -> S.UclStartsResponse:
+    """Your squad's start chances, and the most picked players who may well not start."""
+    md = current_matchday(session)
+    squad = my_squad(session, md)
+    mine = {p.player_id for p in squad}
+    popular = sorted(all_players(session, md), key=lambda p: (-p.selected_pct, p.name))[:MOST_PICKED]
+    return S.UclStartsResponse(
+        matchday=md,
+        squad=sorted(squad, key=lambda p: (not p.is_starter, p.bench_order, -(p.start_pct or 0.0), p.name)),
+        doubts=[p for p in popular if p.player_id not in mine and p.team_ok is not False
+                and p.start_pct is not None and p.start_pct < LIKELY],
+    )
 
 
 def teams_page(session: Session) -> S.UclTeamsResponse:

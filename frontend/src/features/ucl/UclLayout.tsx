@@ -5,6 +5,7 @@ const TABS: [string, string][] = [
   ["", "Overview"],
   ["players", "Players & FA"],
   ["teams", "Team watch"],
+  ["starts", "Start chances"],
   ["fixtures", "Fixture ticker"],
   ["optimizer", "Optimizer"],
 ];

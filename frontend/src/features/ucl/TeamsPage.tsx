@@ -103,6 +103,7 @@ function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
                             {p.setPiece.replace("PK2", "PK²")}
                           </span>
                         )}
+                        <div className="whitespace-normal text-xs font-normal text-[var(--muted)]">{p.startWhy}</div>
                       </td>
                       <td className="num">
                         {startPct(p)}

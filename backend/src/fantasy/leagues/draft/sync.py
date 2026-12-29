@@ -363,7 +363,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
     if sport == "fpl":
         from fantasy.leagues.draft.types import FPL_ROSTER
-        from fantasy.leagues.fpl import starts
+        from fantasy.leagues.fpl import start_record, starts
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
@@ -385,6 +385,10 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         kept = starts.remember(db.get_document(Docs.FPL_STARTS), next_gw,
                                {r.ext_id: r.raw["p_start"] for r in rows})
         db.put_document(Docs.FPL_STARTS, kept)
+        over = {int(e["id"]) for e in data.get("events", {}).get("data") or [] if e.get("finished")}
+        db.put_document(Docs.FPL_START_RECORD, start_record.update(
+            db.get_document(Docs.FPL_START_RECORD), kept, over,
+            (start_record.Outcome(r.ext_id, r.name, r.team, r.primary_pos == "GKP", r.raw.get("started", ())) for r in rows)))
         if (was := starts.before(kept, next_gw)) is not None:
             for r in rows:
                 r.raw["start_was"] = was.get(r.ext_id, 0.0)
