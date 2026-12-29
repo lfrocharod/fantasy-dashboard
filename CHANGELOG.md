@@ -29,6 +29,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. It comes from whichever machine
   syncs first after 8:00. An NBA starter ruled out later in the day is told once.
+- A finished season rests: updates, phone messages and warnings stop a week after
+  a league's final, and its pages say how it ended. Once a week the app looks
+  whether the next season is open, tells your phone, and Settings starts it with
+  last season's numbers kept apart.
 - A note next to "Data updated" when one source behind a league has gone quiet:
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.

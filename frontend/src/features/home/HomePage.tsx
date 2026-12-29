@@ -21,6 +21,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
   const demo = session.data?.demo ?? false;
   const anyActive = sum.ucl.active || sum.fpl.active || sum.nfl.active || sum.nba.active;
   const { ucl, fpl, nfl, nba } = sum;
+  const over = new Map(sum.freshness.filter((f) => f.season !== "active").map((f) => [f.league, f.byHand ? "paused" : "season over"]));
   return (
     <>
       {sum.alerts.length > 0 && (
@@ -56,6 +57,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           to="/ucl"
           title="Champions League"
           active={ucl.active}
+          over={over.get("UCL")}
           rows={
             ucl.live?.state === "finished"
               ? [
@@ -87,6 +89,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           to="/fpl"
           title="FPL Draft"
           active={fpl.active}
+          over={over.get("FPL")}
           rows={[
             ["Gameweek", fpl.gw ? String(fpl.gw) : "–"],
             ...(fpl.live
@@ -105,6 +108,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           to="/nfl"
           title="NFL"
           active={nfl.active}
+          over={over.get("NFL")}
           rows={[
             ["Week", nfl.active && nfl.seasonOver ? "season over" : nfl.week ? String(nfl.week) : "–"],
             nfl.live
@@ -122,6 +126,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
           to="/nba"
           title="NBA"
           active={nba.active}
+          over={over.get("NBA")}
           rows={[
             ["Matchup", nba.period ? `${nba.period} · ${nba.daysLeft} days left` : "–"],
             nba.live
@@ -138,7 +143,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         <div className="flex flex-wrap gap-3 text-xs text-[var(--muted)]">
           {sum.freshness.map((f) => (
             <span key={f.league} style={f.stale ? { color: "var(--warn)" } : undefined}>
-              {f.league} data {relTime(f.updatedAt)}
+              {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
               {f.stale ? " ⚠" : ""}
             </span>
           ))}
@@ -174,12 +179,14 @@ function LeagueCard({
   to,
   title,
   active,
+  over,
   rows,
   foot,
 }: {
   to: string;
   title: string;
   active: boolean;
+  over: string | undefined;
   rows: [string, string][];
   foot?: string;
 }) {
@@ -187,7 +194,7 @@ function LeagueCard({
     <Link to={to} className="card block p-4 transition-colors hover:border-[var(--accent)]">
       <div className="mb-2 flex items-center justify-between">
         <span className="font-semibold">{title}</span>
-        {active ? <Pill tone="good">connected</Pill> : <Pill tone="muted">not set up</Pill>}
+        {over ? <Pill tone="muted">{over}</Pill> : active ? <Pill tone="good">connected</Pill> : <Pill tone="muted">not set up</Pill>}
       </div>
       <dl className="space-y-1 text-sm">
         {rows.map(([k, v]) => (

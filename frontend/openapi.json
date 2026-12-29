@@ -2785,6 +2785,11 @@
       "Freshness": {
         "description": "When each league's data last landed \u2014 the home runner going quiet shows\nup here before it costs a deadline.",
         "properties": {
+          "byHand": {
+            "default": false,
+            "title": "Byhand",
+            "type": "boolean"
+          },
           "league": {
             "enum": [
               "UCL",
@@ -2806,6 +2811,28 @@
             ],
             "title": "Note"
           },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "season": {
+            "default": "active",
+            "enum": [
+              "active",
+              "wrapup",
+              "paused",
+              "next"
+            ],
+            "title": "Season",
+            "type": "string"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -2826,7 +2853,10 @@
           "league",
           "updatedAt",
           "stale",
-          "note"
+          "note",
+          "season",
+          "byHand",
+          "result"
         ],
         "title": "Freshness",
         "type": "object"
@@ -8548,6 +8578,45 @@
         "title": "RosterRow",
         "type": "object"
       },
+      "SeasonStart": {
+        "properties": {
+          "action": {
+            "default": "start",
+            "enum": [
+              "start",
+              "pause",
+              "resume"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "entryId": {
+            "default": "",
+            "title": "Entryid",
+            "type": "string"
+          },
+          "leagueId": {
+            "default": "",
+            "title": "Leagueid",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "ucl",
+              "fpl",
+              "nfl",
+              "nba"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sport"
+        ],
+        "title": "SeasonStart",
+        "type": "object"
+      },
       "SessionInfo": {
         "properties": {
           "authenticated": {
@@ -12552,6 +12621,66 @@
           }
         },
         "summary": "Save Draft",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/season": {
+      "post": {
+        "description": "Pause a league, go on with its season, or begin the next one. Last season's\nrows are kept apart, not deleted.",
+        "operationId": "settings_start_season",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Season",
         "tags": [
           "settings"
         ]

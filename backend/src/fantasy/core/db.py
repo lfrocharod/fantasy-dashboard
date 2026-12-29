@@ -22,6 +22,7 @@ from fantasy.leagues.ucl.types import (
     Team,
 )
 
+LOCK_LASTS = "6min"  # of a sync that was cut off
 
 class DB:
     def __init__(self, url: str):
@@ -68,6 +69,9 @@ class DB:
             held = True
             try:
                 c.execute("select set_config('lock_timeout', %s, true)", (f"{wait}s",))
+                # A host that freezes the process keeps the connection open. The database
+                # then ends it itself, a little after the longest run Vercel allows.
+                c.execute("select set_config('idle_in_transaction_session_timeout', %s, true)", (LOCK_LASTS,))
                 c.execute("select pg_advisory_xact_lock(hashtext('fantasy-sync'), hashtext(%s))", (sport,))
             except psycopg.errors.LockNotAvailable:
                 held = False

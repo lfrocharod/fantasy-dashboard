@@ -66,11 +66,21 @@ def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool
     """For a sync that only runs when the data is older than `min_age` hours: is
     another one still at it, or did it just finish?"""
     min_age = getattr(args, "min_age", None)
-    if min_age is None or (held and db.board_ages().get(sport, 0.0) > min_age):
+    if min_age is None:
+        return False
+    age = db.board_ages().get(sport)
+    if held and (_just_started(db, sport) if age is None else age > min_age):
         return False
     args.skipped = True
     _log(f"   {sport.upper()} is being synced elsewhere — nothing to do")
     return True
+
+
+def _just_started(db: DB, sport: str) -> bool:
+    """No data, as a league nobody uses has none, but because its new season was started in Settings."""
+    from fantasy import season
+
+    return bool(((db.get_document(season.KEY) or {}).get(sport) or {}).get("started"))
 
 
 def _overdue(leagues: list[str], late: list[str]) -> int:
@@ -136,6 +146,20 @@ def _predict_fpl() -> int:
     return 0
 
 
+def _season_wants(sport: str, phase: str) -> bool:
+    """A finished season is left alone, but for one update a day in its last week."""
+    from fantasy import season
+
+    if phase == "active":
+        return True
+    if phase == "wrapup" and (hours := season.age(sport)) is not None and hours < season.DAILY:
+        _log(f"── {sport.upper()}: the season is over, and today's update is done")
+        return False
+    if phase != "wrapup":
+        _log(f"── {sport.upper()}: the season is over")
+    return phase == "wrapup"
+
+
 def _run_isolated(label: str, fn: Callable[[], int]) -> bool:
     _log(f"── {label} " + "─" * max(4, 60 - len(label)))
     started = time.monotonic()
@@ -169,11 +193,14 @@ def _sync_one(lg: str, args: argparse.Namespace) -> bool:
 def cmd_sync(args: argparse.Namespace) -> int:
     if args.league == "all":
         wanted = [x.strip() for x in os.environ.get("FANTASY_LEAGUES", ",".join(LEAGUES)).split(",")]
-        jobs = {lg: args for lg in LEAGUES if lg in wanted}
+        from fantasy import season
+
+        phases = season.current()
+        jobs = {lg: args for lg in LEAGUES if lg in wanted and _season_wants(lg, phases[lg])}
         failed = [lg for lg in jobs if not sync_league(lg, args)]
         # Leagues synced elsewhere (GitHub), when that hasn't happened for a while.
         # Only the home machine, which has the Champions League, fills in.
-        others = [lg for lg in LEAGUES if lg not in wanted and "ucl" in wanted]
+        others = [lg for lg in LEAGUES if lg not in wanted and "ucl" in wanted and phases[lg] == "active"]
         late: list[str] = []
         checked = not others or _run_isolated("Other leagues' age", lambda: _overdue(others, late))
         jobs |= dict.fromkeys(late, argparse.Namespace(**{**vars(args), "min_age": BACKUP_AFTER}))
@@ -184,7 +211,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             failed = [lg for lg in failed if not sync_league(lg, jobs[lg])]
         if not checked:
             failed.append("the other leagues' age")
-        if "fpl" not in wanted:  # its board is synced elsewhere; the trained model is here
+        if "fpl" not in wanted and phases["fpl"] == "active":  # its board is synced elsewhere; the trained model is here
             _run_isolated("FPL model", _predict_fpl)
         from fantasy import daily
 
