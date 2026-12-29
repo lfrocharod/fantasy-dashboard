@@ -23,7 +23,7 @@ it("names the swaps between match days, with what they cost", () => {
     }} />,
   );
   expect(screen.getByText(/Worth changing before/)).toHaveTextContent("+2.8 in all");
-  expect(screen.getByText("Early").parentElement).toHaveTextContent("Early (MID, 1 pts) off, Later (MID, 5.0 expected) on +4.0");
+  expect(screen.getByText("Early").parentElement).toHaveTextContent("Early (MID, 1 pt) off, Later (MID, 5.0 expected) on +4.0");
   expect(screen.getByText(/nothing can be undone/)).toHaveTextContent("worth about 1.2 to you");
 });
 

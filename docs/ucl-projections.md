@@ -62,7 +62,8 @@ Tested on matchdays 2 to 6 with real points: 2,000 made-up squads that cost at m
 
 Every row but the last was better on all five matchdays. When it advised a change it
 expected 3.2 points from it and got 4.0; two in three paid off and one in five cost
-points. Any lead for the early players from 2 points up did as well.
+points. Any lead for the early players from 2 points up did as well. The projections
+were fitted on these same matchdays, so expect a little less.
 
 ## Is it better?
 

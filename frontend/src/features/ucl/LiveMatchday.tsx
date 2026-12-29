@@ -52,7 +52,7 @@ function Changes({ live }: { live: Live }) {
       {live.manualSubs.map((s) => (
         <div key={s.outName}>
           <Pill tone="warn">SWAP</Pill> <b>{s.outName}</b> ({s.outPos},{" "}
-          {s.outActual != null ? `${fmt(s.outActual, 0)} pts` : `${fmt(s.outXpts, 1)} expected`}) off,{" "}
+          {s.outActual != null ? `${fmt(s.outActual, 0)} pt${s.outActual === 1 ? "" : "s"}` : `${fmt(s.outXpts, 1)} expected`}) off,{" "}
           <b>{s.inName}</b> ({s.inPos}, {fmt(s.inXpts, 1)} expected) on{" "}
           <span className="text-[var(--good)]">+{fmt(s.gain, 1)}</span>
           {s.reason && <span className="text-[var(--muted)]"> · {s.reason}</span>}

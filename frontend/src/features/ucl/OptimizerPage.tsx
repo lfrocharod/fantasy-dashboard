@@ -108,9 +108,9 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
           <p className="text-sm text-[var(--muted)]">
             Players of the earlier days start where it's close. <b>{data.waiting.join(", ")}</b>{" "}
             {data.waiting.length > 1 ? "wait" : "waits"} on the bench until the last day, and can still come on for
-            whoever does badly. That's {fmt((data.highestXpts ?? data.optimisedXpts) - data.optimisedXpts)} fewer on paper
-            than your highest projections, but on matchdays 2 to 6 it brought about a point a matchday more, as long as
-            you make the swaps. The Overview says which, once the day's matches are over.
+            whoever does badly. On paper that's {fmt((data.highestXpts ?? data.optimisedXpts) - data.optimisedXpts)}{" "}
+            points fewer, but tested on matchdays 2 to 6 it brought about one more a matchday, as long as you make the
+            swaps. The Overview says which, once the day's matches are over.
           </p>
         )}
         <div className="card table-wrap">
