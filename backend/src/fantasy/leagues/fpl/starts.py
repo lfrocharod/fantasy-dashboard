@@ -17,7 +17,6 @@ from fantasy.leagues.fpl.availability import OUT
 
 LOOKBACK = 5  # gameweeks a reason looks at
 MIN_TURNS = 2  # starts each of two players needs before they "take turns"
-OPENING = 0.1  # extra start chance worth naming the team-mate it comes from
 
 
 @dataclass(slots=True)
@@ -68,7 +67,7 @@ def why(el: Mapping[str, Any], me: Mate, mates: Sequence[Mate], *, missed: int =
         opened_by: Sequence[Mate] = (), override: bool = False) -> str:
     """The main reason for his start chance in the next match, in one line.
     `missed`: gameweeks he has just sat out injured or banned. `opened_by`:
-    team-mates ahead of him who are out."""
+    team-mates in his position who started the last match and are out now."""
     news = str(el.get("news") or "").strip().rstrip(".")
     status = el.get("status", "a")
     if override:

@@ -41,6 +41,11 @@ def starts(session: DB) -> S.FplStartsResponse:
     return V.starts_page(session)
 
 
+@router.get("/starts/record", response_model=S.FplStartRecord)
+def starts_record(session: DB) -> S.FplStartRecord:
+    return V.start_record(session)
+
+
 @router.get("/fixtures", response_model=S.FplFixturesResponse)
 def fixtures(session: DB) -> S.FplFixturesResponse:
     return V.fixtures_page(session)

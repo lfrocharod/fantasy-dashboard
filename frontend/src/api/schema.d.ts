@@ -196,6 +196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fpl/starts/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starts Record */
+        get: operations["fpl_starts_record"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fpl/teams": {
         parameters: {
             query?: never;
@@ -1738,6 +1755,13 @@ export interface components {
             schedule: components["schemas"]["H2hFixture"][];
             /** Simulated */
             simulated: boolean;
+        };
+        /** FplStartRecord */
+        FplStartRecord: {
+            /** Bands */
+            bands: components["schemas"]["StartBand"][];
+            /** Weeks */
+            weeks: components["schemas"]["StartWeek"][];
         };
         /** FplStartsResponse */
         FplStartsResponse: {
@@ -3897,6 +3921,28 @@ export interface components {
             /** Changed */
             changed: boolean;
         };
+        /** StartBand */
+        StartBand: {
+            /** Lo */
+            lo: number;
+            /** Players */
+            players: number;
+            /** Said */
+            said: number;
+            /** Started */
+            started: number;
+        };
+        /** StartMiss */
+        StartMiss: {
+            /** Club */
+            club: string;
+            /** Name */
+            name: string;
+            /** Said */
+            said: number;
+            /** Started */
+            started: boolean;
+        };
         /** StartSitRow */
         StartSitRow: {
             /**
@@ -3905,6 +3951,19 @@ export interface components {
              */
             call: "START" | "SIT" | "FLEX?";
             player: components["schemas"]["NflPlayer"];
+        };
+        /** StartWeek */
+        StartWeek: {
+            /** Gw */
+            gw: number;
+            /** Misses */
+            misses: components["schemas"]["StartMiss"][];
+            /** Places */
+            places: number;
+            /** Right */
+            right: number;
+            /** Same */
+            same: number;
         };
         /** StreamGroup */
         StreamGroup: {
@@ -4833,6 +4892,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FplStartsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fpl_starts_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FplStartRecord"];
                 };
             };
             /** @description Validation Error */

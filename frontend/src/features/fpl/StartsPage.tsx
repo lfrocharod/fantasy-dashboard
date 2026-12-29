@@ -2,6 +2,7 @@ import { $api, type Api } from "@/api/client";
 import { EmptyState, QueryView, Section } from "@/shared/ui";
 import type { Player } from "./common";
 import { BandKey, Reason } from "./ClubLineup";
+import { StartRecord } from "./StartRecord";
 
 export default function FplStartsPage() {
   const q = $api.useQuery("get", "/api/fpl/starts");
@@ -48,6 +49,7 @@ function Starts({ d }: { d: Api["FplStartsResponse"] }) {
       <Section title="Down since last gameweek">
         <List players={d.fallers} mine={mine} none={d.compared ? "Nobody by 10 points or more." : later} />
       </Section>
+      <StartRecord />
     </>
   );
 }

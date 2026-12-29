@@ -60,6 +60,10 @@ def train() -> Path:
 def run(args: argparse.Namespace) -> int:
     if args.ml_cmd == "backtest":
         backtest(args.block, Path(args.out) if args.out else DEFAULT_REPORT, args.report_only)
+    elif args.ml_cmd == "starts":
+        from fantasy.ml import starts
+
+        starts.run(Path(args.data))
     else:
         train()
     return 0
