@@ -55,6 +55,8 @@ class Player:
     # 0 matches it's last season's minutes, against a near-ever-present there.
     minutes_prior: float = 0.0
     club_matches: int = 0
+    # English clubs: his chance to start the next league match if he's fit
+    league_start: float | None = None
     season: Season = field(default_factory=Season)
     # set-piece duty best-guess: "", "PK", "PK,CK", "FK", "CK" …
     set_piece: str = ""
