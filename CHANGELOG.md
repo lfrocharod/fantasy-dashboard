@@ -9,6 +9,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **NBA:** the page on past advice has your NBA nights: what the app's lineup made and
   what yours did. A night's points are what ESPN's season totals grew by, so no update
   asks for more than before. Nights with the same lineup on both sides aren't listed.
+- Home says when a league isn't updated every hour, such as "UCL data 11h ago, updates
+  daily until January 18", and what a paused one waits for.
 - **FPL:** Team watch places each club's lineup where the players really play: full-backs
   and wingers on their side, holding midfielders behind attacking ones, with the
   formation that makes (4-2-3-1, say). FPL itself only says defender or midfielder.

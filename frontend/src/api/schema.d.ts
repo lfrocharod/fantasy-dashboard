@@ -2006,6 +2006,8 @@ export interface components {
             league: "UCL" | "FPL" | "NFL" | "NBA";
             /** Note */
             note: string | null;
+            /** Pace */
+            pace: string | null;
             /** Result */
             result: string | null;
             /**
