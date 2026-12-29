@@ -439,6 +439,10 @@ def build_parser() -> argparse.ArgumentParser:
     ms = msub.add_parser("starts", help="fit and test the FPL start chances (docs/ml/fpl-starts.md)")
     ms.add_argument("data", help="a copy of github.com/olbauday/FPL-Core-Insights")
     ms.set_defaults(func=cmd_ml)
+    mn = msub.add_parser("news", help="fit and test what team news adds to them (docs/ml/fpl-news.md)")
+    mn.add_argument("data", help="a copy of github.com/olbauday/FPL-Core-Insights")
+    mn.add_argument("news", nargs="?", help="a JSON file of the kept articles; without it, the database's")
+    mn.set_defaults(func=cmd_ml)
     mt = msub.add_parser("train", help="fit on all history and save the model")
     mt.set_defaults(func=cmd_ml)
 

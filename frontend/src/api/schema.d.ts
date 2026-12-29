@@ -1429,6 +1429,8 @@ export interface components {
             formation: string;
             /** Keyplayers */
             keyPlayers: components["schemas"]["FplPlayer"][];
+            /** News */
+            news: components["schemas"]["NewsLink"][];
             /** Others */
             others: components["schemas"]["FplPlayer"][];
             /** Pitch */
@@ -3065,6 +3067,20 @@ export interface components {
             period: number;
             /** Winpct */
             winPct: number | null;
+        };
+        /** NewsLink */
+        NewsLink: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Site */
+            site: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
         };
         /** NflClubDossier */
         NflClubDossier: {

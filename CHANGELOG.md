@@ -8,6 +8,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ### Added
 - Home says when a league isn't updated every hour, such as "UCL data 11h ago, updates
   daily until January 18", and what a paused one waits for.
+- **FPL:** start chances also go by the team news from before the deadline: how many
+  predicted lineups a player is in, and whether he's said to be rested or to start.
+  The reason next to the chance says so, and Team watch links to the articles. A
+  small gain, tested on gameweeks the model hadn't seen (docs/ml/fpl-news.md).
 - **FPL:** Team watch places each club's lineup where the players really play: full-backs
   and wingers on their side, holding midfielders behind attacking ones, with the
   formation that makes (4-2-3-1, say). FPL itself only says defender or midfielder.

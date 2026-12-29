@@ -220,6 +220,13 @@ class PitchSpot(Schema):
     x: float  # -1 (left) to 1 (right)
 
 
+class NewsLink(Schema):
+    title: str
+    url: str
+    site: str
+    at: datetime
+
+
 class ClubDossier(Schema):
     team: str
     fixtures: list[ClubCell]
@@ -232,6 +239,7 @@ class ClubDossier(Schema):
     set_pieces: dict[str, list[FplPlayer]]
     doubts: list[FplPlayer]
     key_players: list[FplPlayer]
+    news: list[NewsLink]  # about the coming gameweek, newest first
 
 
 class FplFixturesResponse(Schema):

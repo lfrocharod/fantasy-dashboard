@@ -363,7 +363,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
 
     if sport == "fpl":
         from fantasy.leagues.draft.types import FPL_ROSTER
-        from fantasy.leagues.fpl import start_record, starts
+        from fantasy.leagues.fpl import news, start_record, starts
         from fantasy.leagues.fpl.board import bootstrap, build
 
         data = bootstrap()
@@ -381,7 +381,7 @@ def build_board(db: DB, sport: str, cfg: dict, env: Env | None = None) -> None:
         _log(f"building fpl board · GW{next_gw} · {teams} teams · {'league linked' if league_id else 'no league set'}"
              + (f" · {len(overrides)} role overrides" if overrides else ""))
         rows = build(next_gw, roster, teams, league_id, role_overrides=overrides,
-                     learned=db.predictions("fpl", "ml", next_gw))
+                     learned=db.predictions("fpl", "ml", next_gw), news=news.kept(db, data, next_gw))
         kept = starts.remember(db.get_document(Docs.FPL_STARTS), next_gw,
                                {r.ext_id: r.raw["p_start"] for r in rows})
         db.put_document(Docs.FPL_STARTS, kept)

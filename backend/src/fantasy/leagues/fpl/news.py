@@ -2,8 +2,8 @@
 
 FPL flags only about a third of the regular starters who then don't start. This
 keeps what was written about each club before a deadline: the played gameweeks
-once, to train and test on, and the next one twice, when its deadline comes near.
-Nothing reads it yet.
+once, to train and test on, and the next one a few times, as its deadline comes near.
+`news_read` and `news_model` turn it into better start chances.
 
 Free: Tavily gives 1,000 searches a month without a card, and one search per club
 costs one. `MONTH` stops well before that. Without TAVILY_API_KEY nothing happens.
@@ -17,18 +17,23 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
 from fantasy.core.joblog import reason
+from fantasy.leagues.fpl.news_read import usable
 
 SEARCH = "https://api.tavily.com/search"
 MONTH = 800  # searches; the free plan has 1,000
 LOOK_BACK = timedelta(days=4)  # news older than this has reached FPL's own flags
 # How long before a deadline to look. The syncs rest at night, so the last look
 # for a Saturday 5:00 deadline, Mexico City time, is the evening before.
-LOOKS = (timedelta(hours=36), timedelta(hours=9))
+# News from the last morning was worth half as much again as news from 9 hours before
+# (docs/ml/fpl-news.md), so a midday deadline gets a third look.
+LOOKS = (timedelta(hours=36), timedelta(hours=9), timedelta(hours=2, minutes=30))
 RESULTS = 10
+OLD = timedelta(days=10)  # too old to link to
 KEEP_CHARS = 1500  # of the extract of one article
 OFF = "team news: off"  # what `run` says without a key
 USED = "fpl.news.used"  # {month: searches}, in `documents`
@@ -49,6 +54,10 @@ Search = Callable[[dict[str, Any]], list[dict[str, Any]]]
 
 def key(gw: int) -> str:
     return f"fpl.news.{gw}"
+
+
+def season_of(events: list[dict[str, Any]]) -> str:
+    return min((str(e["deadline_time"])[:4] for e in events if e.get("deadline_time")), default="")
 
 
 def tavily(api_key: str) -> Search:  # pragma: no cover - network
@@ -97,6 +106,24 @@ def _request(club: str, deadline: datetime) -> dict[str, Any]:
     }
 
 
+def kept(db: Documents, data: Mapping[str, Any], gw: int) -> Mapping[str, Any] | None:
+    """The articles kept for a gameweek of this season."""
+    doc = db.get_document(key(gw))
+    return doc if doc and doc.get("season") == season_of((data.get("events") or {}).get("data") or []) else None
+
+
+def links(articles: list[dict[str, str]], gw: int, now: datetime, n: int = 5) -> list[dict[str, str]]:
+    """The newest articles worth opening, one per title: title, url, site and time."""
+    out: dict[str, dict[str, str]] = {}
+    for a in sorted(articles, key=lambda a: a["at"], reverse=True):
+        title, site = a["title"].strip(), urlsplit(a["url"]).netloc.removeprefix("www.")
+        if now - datetime.fromisoformat(a["at"]) > OLD:  # last season's, say
+            break
+        if title and a["url"].startswith("https://") and usable(a, gw):
+            out.setdefault(title.lower()[:60], {"title": title, "url": a["url"], "site": site, "at": a["at"]})
+    return list(out.values())[:n]
+
+
 def due(events: list[dict[str, Any]], kept: Callable[[int], Mapping[str, Any] | None],
         now: datetime) -> tuple[int, datetime] | None:
     """The gameweek to look up now: the next one if its deadline is near, or
@@ -116,14 +143,10 @@ def collect(db: Documents, data: Mapping[str, Any], search: Search, now: datetim
             pause: Callable[[float], None] = time.sleep) -> str:
     """Look up one gameweek, if one is due. Returns what happened, without names."""
     events = (data.get("events") or {}).get("data") or []
-    season = min((str(e["deadline_time"])[:4] for e in events if e.get("deadline_time")), default="")
-
-    def kept(gw: int) -> Mapping[str, Any] | None:
-        doc = db.get_document(key(gw))
-        return doc if doc and doc.get("season") == season else None
+    season = season_of(events)
 
     clubs = {str(t["short_name"]): str(t["name"]) for t in data.get("teams") or []}
-    todo = due(events, kept, now)
+    todo = due(events, lambda gw: kept(db, data, gw), now)
     if not todo or not clubs:
         return "nothing due"
     gw, deadline = todo
@@ -132,7 +155,7 @@ def collect(db: Documents, data: Mapping[str, Any], search: Search, now: datetim
     if used + len(clubs) > MONTH:
         return "this month's searches are used up"
 
-    before = (kept(gw) or {}).get("clubs") or {}
+    before = (kept(db, data, gw) or {}).get("clubs") or {}
     found: dict[str, list[dict[str, str]]] = {}
     failed = ""
     for short, name in clubs.items():

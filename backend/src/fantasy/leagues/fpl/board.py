@@ -25,16 +25,19 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
+from typing import Any
 
 import httpx
 
 from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
+from fantasy.leagues.fpl import news_model as NM
 from fantasy.leagues.fpl import start_model as SM
 from fantasy.leagues.fpl import starts as ST
 from fantasy.leagues.fpl.league import whose
+from fantasy.leagues.fpl.news_read import Said
 from fantasy.leagues.fpl.pitch import positions
 
 _DRAFT = "https://draft.premierleague.com/api"
@@ -193,6 +196,27 @@ def _avail(el: dict, assume_fit: bool) -> float:
     if chance is not None:
         return _DOUBT_START.get(int(_num(chance)), _num(chance) / 100.0)
     return 0.55 if status == "d" else 1.0
+
+
+def _heard(news: Mapping[str, Any] | None, gw: int, data: dict, fixtures: list[dict]) -> dict[int, Said]:
+    """What the kept articles say about each player. Never raises: the board can do without."""
+    at = next((e.get("deadline_time") for e in data.get("events", {}).get("data") or [] if int(e["id"]) == gw), None)
+    if not news or not at:
+        return {}
+    try:
+        return NM.listen(news, gw, datetime.fromisoformat(at), data["teams"], data["elements"], fixtures)
+    except Exception as e:  # noqa: BLE001
+        print(f"[draft] fpl news skipped: {reason(e)}", flush=True)
+        return {}
+
+
+def _after_news(ps: float, pa: float, there: float, said: Said | None) -> tuple[float, float]:
+    """(chance he starts, chance he plays) if he's fit, moved by the news. The news model
+    knows the chance with the doubt about his fitness in it, `there`."""
+    if not said or there <= 0:
+        return ps, pa
+    ps = min(NM.MOST, NM.chance(ps * there, said) / there)
+    return round(ps, 3), round(min(0.99, ps + 0.13 * (1 - ps)), 3)
 
 
 def _started_last(log: Mapping[int, tuple[bool, int]]) -> bool:
@@ -649,20 +673,23 @@ def _mix(own: float, season: float, learned: float | None, games: int) -> float:
 def build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | None,
           horizon: int = HORIZON, role_overrides: dict | None = None,
           learned: Mapping[int, Mapping[str, float]] | None = None,
+          news: Mapping[str, Any] | None = None,
           ) -> list[DraftRow]:  # pragma: no cover - network
     """Build the whole board. The season's results temporarily re-tune club
     strengths (`_BLENDED_STRENGTH`); that is cleared afterwards so a build has
     no lasting side effects on anything else in the process. `learned`: the
-    learned model's points, {gameweek: {player: points}}."""
+    learned model's points, {gameweek: {player: points}}. `news`: the
+    articles kept for `next_gw`."""
     try:
-        return _build(next_gw, roster, teams, league_id, horizon, role_overrides, learned or {})
+        return _build(next_gw, roster, teams, league_id, horizon, role_overrides, learned or {}, news)
     finally:
         _BLENDED_STRENGTH.clear()
 
 
 def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | None,
            horizon: int, role_overrides: dict | None,
-           learned: Mapping[int, Mapping[str, float]]) -> list[DraftRow]:  # pragma: no cover - network
+           learned: Mapping[int, Mapping[str, float]],
+           news: Mapping[str, Any] | None = None) -> list[DraftRow]:  # pragma: no cover - network
     role_overrides = role_overrides or {}
     with _client() as c:
         data = bootstrap(c)
@@ -746,6 +773,8 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         for key, els in depth.items()
     }
 
+    heard = _heard(news, next_gw, data, fx.get(next_gw, []))
+
     rows: list[DraftRow] = []
     for el in data["elements"]:
         pos = FPL_POS.get(el["element_type"], "MID")
@@ -761,6 +790,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         siblings = depth.get((el["team"], el["element_type"]), [])
         ovr = _override_for(el)
         chance = chances[el["id"]]
+        said = heard.get(el["id"]) if ovr is None else None
 
         # each remaining match, and how kind it is to him next to the average one
         run = [(gw, f["h"] == el["team"], club.get(f["a"] if f["h"] == el["team"] else f["h"], ""))
@@ -784,13 +814,17 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             if i == 0:
                 bump, opened = bump_i, opened_i
             ps, pa = _p_start(el, seen, r_mins, bump_i, ovr, True, r_started, opened_i)
+            if i == 0 and gw == next_gw:
+                ps, pa = _after_news(ps, pa, chance[i], said)
             own_x, cs, c = _blend_gw(el, pos, sc, own_code, oc, ish, ps, pa, ppg, frm, games)
             if gw == next_gw:
                 own_next += chance[i] * own_x
             fit_x = round(_mix(own_x, season * kind[i], says[i], games), 2)
             by_gw.setdefault(gw, []).append((chance[i], fit_x, cs, _moved(c, own_x, fit_x), oc, ish))
         fit_ps, _ = _p_start(el, seen, r_mins, bump, ovr, True, r_started, opened)
-        p_start = round(fit_ps * (chance[0] if chance else _avail(el, False)), 3)
+        there = chance[0] if chance else _avail(el, False)
+        now_ps, _ = _after_news(fit_ps, 0.0, there, said)
+        p_start = round(now_ps * there, 3)
         p_any = min(0.99, p_start + 0.13 * (1 - p_start)) if p_start > 0 else 0.0
 
         gws, fit_gws = [], []
@@ -865,6 +899,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             missed=len(out_gws), override=ovr is not None,
             opened_by=[m for m in group if m.out and m.ext_id != str(el["id"])
                        and _started_last(log.get(int(m.ext_id), {}))],
+            lineups=(said.named, said.left_out) if said else (0, 0),
         )
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),

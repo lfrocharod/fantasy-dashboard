@@ -64,10 +64,12 @@ def _record(run: Sequence[bool]) -> str:
 
 
 def why(el: Mapping[str, Any], me: Mate, mates: Sequence[Mate], *, missed: int = 0,
-        opened_by: Sequence[Mate] = (), override: bool = False) -> str:
+        opened_by: Sequence[Mate] = (), override: bool = False,
+        lineups: tuple[int, int] = (0, 0)) -> str:
     """The main reason for his start chance in the next match, in one line.
     `missed`: gameweeks he has just sat out injured or banned. `opened_by`:
-    team-mates in his position who started the last match and are out now."""
+    team-mates in his position who started the last match and are out now.
+    `lineups`: predicted lineups with him in, and without."""
     news = str(el.get("news") or "").strip().rstrip(".")
     status = el.get("status", "a")
     if override:
@@ -87,6 +89,9 @@ def why(el: Mapping[str, Any], me: Mate, mates: Sequence[Mate], *, missed: int =
     if opened_by and not (run and all(run)):
         verb = "is" if len(opened_by) == 1 else "are"
         parts.append(f"{' and '.join(m.name for m in opened_by[:2])} {verb} out")
+    if n := sum(lineups):
+        parts.append(f"in {lineups[0] or 'none'} of {n} predicted lineups" if n > 1 else
+                     f"{'in' if lineups[0] else 'not in'} the one predicted lineup found")
     text = " · ".join(parts)
     return text[0].upper() + text[1:]
 

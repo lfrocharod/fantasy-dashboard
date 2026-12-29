@@ -54,14 +54,28 @@ def test_played_gameweeks_are_looked_up_once_newest_first() -> None:
     assert go(db, now)[0].startswith("gameweek 1") and go(db, now) == ("nothing due", [])
 
 
-def test_the_next_gameweek_is_looked_up_twice_and_keeps_both() -> None:
+def test_the_next_gameweek_is_looked_up_again_and_keeps_everything() -> None:
     db = Store({N.key(gw): {"season": "2026", "clubs": {}} for gw in (1, 2)})
     assert go(db, GW3 - timedelta(hours=40))[0] == "nothing due"
     go(db, GW3 - timedelta(hours=30), [article("a", "2026-12-24T10:00:00Z")])
     assert go(db, GW3 - timedelta(hours=20))[0] == "nothing due"
     go(db, GW3 - timedelta(hours=8), [article("b", "2026-12-25T20:00:00Z")])
     assert [a["url"] for a in db[N.key(3)]["clubs"]["ARS"]] == ["a", "b"]
+    go(db, GW3 - timedelta(hours=2), [article("c", "2026-12-26T07:00:00Z")])
+    assert len(db[N.key(3)]["clubs"]["ARS"]) == 3
     assert go(db, GW3 - timedelta(hours=1))[0] == "nothing due"
+
+
+def test_links_are_new_safe_and_one_per_title() -> None:
+    def kept(url: str, title: str, days: float) -> dict[str, str]:
+        return {"url": url, "title": title, "text": "", "at": (GW3 - timedelta(days=days)).isoformat()}
+
+    found = N.links([
+        kept("https://www.a.example/1", "Saka is back", 2), kept("https://b.example/1", "Saka is back", 1),
+        kept("http://c.example", "Not secure", 1), kept("https://d.example", "Last season", 300),
+        kept("https://e.example", "Gameweek 2 preview", 1), kept("https://f.example", "Older", 3),
+    ], 3, GW3)
+    assert [(a["site"], a["title"]) for a in found] == [("b.example", "Saka is back"), ("f.example", "Older")]
 
 
 def test_it_stops_before_the_free_searches_run_out() -> None:
