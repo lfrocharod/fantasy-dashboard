@@ -138,6 +138,11 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - A page that crashes no longer takes the menu with it.
 
 ### Changed
+- **FPL:** every way of scoring now counts in the app's own projection, with each
+  player's own record: a keeper's saves and penalties, yellow and red cards, own
+  goals and missed penalties were missing or the same for everyone. Bonus points,
+  goals conceded and defensive contributions follow what really happens more
+  closely ([how it works](docs/fpl-projections.md)).
 - **FPL:** no login. The overview recommends an XI for the next gameweek, and
   shows the one you really fielded once it's public. It no longer compares the
   recommendation with an earlier gameweek's lineup.

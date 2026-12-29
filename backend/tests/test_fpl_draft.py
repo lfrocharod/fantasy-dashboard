@@ -6,10 +6,12 @@ from fantasy.leagues.fpl.board import (
     _anchor,
     _anchor_fix_mult,
     _depth_bump,
+    _every,
     _gw_projection,
     _p_start,
     _pos_fdr,
     _rank_pstart,
+    _reaches,
     set_piece_takers,
 )
 from fantasy.leagues.fpl.league import parse_choices, parse_standings
@@ -115,11 +117,41 @@ def test_set_piece_takers_come_from_the_main_game() -> None:
 
 
 def test_penalties_are_counted_once() -> None:
-    """A settled taker's expected goals include his penalties; only someone
-    with few minutes, projected from the position's default, gets a top-up."""
+    """A settled taker's expected goals include his penalties, so what the duty adds
+    fades as he plays."""
     settled, new = {"minutes": 1400, "expected_goals": 7.0}, {"minutes": 60, "expected_goals": 0.0}
-    assert _proj(_el(**settled, duties="P"), "FWD")[0] == _proj(_el(**settled), "FWD")[0]
-    assert _proj(_el(**new, duties="P,C"), "FWD")[0] > _proj(_el(**new), "FWD")[0]
+
+    def more(el: dict) -> float:
+        return _proj(_el(**el, duties="P,C"), "FWD")[2]["goals"] - _proj(_el(**el), "FWD")[2]["goals"]
+
+    assert 0 < more(settled) < 0.5 * more(new)
+
+
+def test_every_way_of_scoring_counts_with_his_own_record() -> None:
+    """Each thing FPL gives points for moves the number of the player who does it."""
+    base = {"minutes": 1400, "starts": 16}
+
+    def part(pos: str, key: str, **own: object) -> float:
+        return _proj(_el(**{**base, **own}), pos)[2][key]
+
+    assert part("DEF", "goals", expected_goals=3.0) > part("DEF", "goals", expected_goals=0.5) > 0
+    assert part("MID", "assists", expected_assists=5.0) > part("MID", "assists", expected_assists=1.0) > 0
+    assert part("DEF", "defcon", defensive_contribution=160) > part("DEF", "defcon", defensive_contribution=60) > 0
+    assert part("MID", "bonus", bps=450) > part("MID", "bonus", bps=200) > 0
+    assert part("GKP", "saves", saves=80) > part("GKP", "saves", saves=30) > 0
+    assert part("MID", "discipline", yellow_cards=8) < part("MID", "discipline", yellow_cards=0) < 0
+    assert part("FWD", "discipline", duties="P") < part("FWD", "discipline", duties="")  # he can miss one
+
+
+def test_a_point_per_two_or_three_counts_full_ones_only() -> None:
+    assert _every(1.42, 2) == pytest.approx(0.475, abs=0.005)  # one goal conceded costs nothing
+    assert _every(3.0, 3) == pytest.approx(0.67, abs=0.01)
+    assert _every(0.0, 2) == 0
+
+
+def test_averaging_the_limit_is_a_coin_flip() -> None:
+    assert 0.4 < _reaches(10.0, 10) < 0.6
+    assert _reaches(5.0, 10) < 0.1 < _reaches(8.0, 10) < 0.35
 
 
 def test_parse_standings_maps_names():
