@@ -7546,6 +7546,29 @@
         "title": "Path",
         "type": "object"
       },
+      "PhoneAnswer": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 100,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "answer"
+        ],
+        "title": "PhoneAnswer",
+        "type": "object"
+      },
       "PickAdded": {
         "properties": {
           "ok": {
@@ -9339,6 +9362,43 @@
         "title": "TeamDossier",
         "type": "object"
       },
+      "TestQuestion": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "sent": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent"
+          }
+        },
+        "required": [
+          "sent",
+          "answer"
+        ],
+        "title": "TestQuestion",
+        "type": "object"
+      },
       "TickerCell": {
         "properties": {
           "attDifficulty": {
@@ -9558,6 +9618,37 @@
           "frees"
         ],
         "title": "Transfer",
+        "type": "object"
+      },
+      "UclAnswer": {
+        "properties": {
+          "in": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 15,
+            "title": "In",
+            "type": "array"
+          },
+          "lineup": {
+            "title": "Lineup",
+            "type": "boolean"
+          },
+          "out": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 15,
+            "title": "Out",
+            "type": "array"
+          }
+        },
+        "required": [
+          "out",
+          "in",
+          "lineup"
+        ],
+        "title": "UclAnswer",
         "type": "object"
       },
       "UclCorrection": {
@@ -10054,6 +10145,33 @@
           "players"
         ],
         "title": "UclPlayersResponse",
+        "type": "object"
+      },
+      "UclQuestion": {
+        "description": "Did you make the suggested transfers?",
+        "properties": {
+          "captain": {
+            "title": "Captain",
+            "type": "string"
+          },
+          "matchday": {
+            "title": "Matchday",
+            "type": "integer"
+          },
+          "swaps": {
+            "items": {
+              "$ref": "#/components/schemas/UclSwap"
+            },
+            "title": "Swaps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matchday",
+          "swaps",
+          "captain"
+        ],
+        "title": "UclQuestion",
         "type": "object"
       },
       "UclSettings": {
@@ -10582,6 +10700,34 @@
         "title": "UclStartsResponse",
         "type": "object"
       },
+      "UclSwap": {
+        "properties": {
+          "in": {
+            "title": "In",
+            "type": "integer"
+          },
+          "inName": {
+            "title": "Inname",
+            "type": "string"
+          },
+          "out": {
+            "title": "Out",
+            "type": "integer"
+          },
+          "outName": {
+            "title": "Outname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "out",
+          "outName",
+          "in",
+          "inName"
+        ],
+        "title": "UclSwap",
+        "type": "object"
+      },
       "UclTeam": {
         "properties": {
           "bank": {
@@ -10999,6 +11145,47 @@
         "summary": "Page",
         "tags": [
           "advice"
+        ]
+      }
+    },
+    "/api/answer": {
+      "post": {
+        "operationId": "phone_answer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer",
+        "tags": [
+          "phone"
         ]
       }
     },
@@ -13187,6 +13374,103 @@
         ]
       }
     },
+    "/api/settings/test-question": {
+      "get": {
+        "operationId": "settings_test_question",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestQuestion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Question",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "description": "A phone message with the same buttons as the one after a deadline.",
+        "operationId": "settings_send_test_question",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Test Question",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/settings/ucl": {
       "get": {
         "operationId": "settings_get_ucl",
@@ -13882,6 +14166,120 @@
           }
         },
         "summary": "Market",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/team/question": {
+      "get": {
+        "operationId": "ucl_asked",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UclQuestion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Ucl Asked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asked",
+        "tags": [
+          "ucl"
+        ]
+      },
+      "post": {
+        "operationId": "ucl_answer",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UclAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclTeam"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer",
         "tags": [
           "ucl"
         ]

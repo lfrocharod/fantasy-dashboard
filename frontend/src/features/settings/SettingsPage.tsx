@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { QueryView } from "@/shared/ui";
+import { TestQuestion } from "./TestQuestion";
 
 export default function SettingsPage() {
   const q = $api.useQuery("get", "/api/settings/ucl");
@@ -10,6 +11,7 @@ export default function SettingsPage() {
     <div className="max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold">Settings</h1>
       <NewSeasons />
+      <TestQuestion />
       <QueryView query={q}>{(cfg) => <UclSettings cfg={cfg} />}</QueryView>
       <p className="text-sm text-[var(--muted)]">
         FPL Draft, NFL and NBA are set up from their own pages: the <b>Setup</b> button on each overview.
