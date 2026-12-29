@@ -10,7 +10,7 @@ from fantasy.leagues.ucl.model.projections import (
     project_player,
 )
 from fantasy.leagues.ucl.model.team_strength import goals_a_match
-from fantasy.leagues.ucl.types import Fixture, Player, PlayerStat, Team
+from fantasy.leagues.ucl.types import Fixture, Player, PlayerStat, Season, Team
 
 PARAMS = ModelParams()
 
@@ -110,9 +110,34 @@ def test_the_price_says_what_an_attacker_scores():
         return project_player(replace(_player(pos), **kw), None, STRONG, WEAK, True, 5, PARAMS, start_chance=0.9).xpts
 
     assert points("FWD", price=11.0) > points("FWD", price=7.0) + 2
-    assert points("DEF", price=6.5) == points("DEF", price=4.5)  # a defender's doesn't
+    assert points("DEF", price=6.5) > points("DEF", price=4.5)
     # a hot or a cold start to the season is chance: it adds nothing to the price
     assert points("MID", uefa_form=12.0) == points("MID", uefa_form=0.0)
+
+
+def _parts(pos, stat=None, **season):
+    p = replace(_player(pos), season=Season(**season))
+    return project_player(p, stat, STRONG, WEAK, True, 5, PARAMS, start_chance=0.9).components
+
+
+def test_a_players_own_attacking_numbers_count_at_every_position():
+    for pos in ("DEF", "MID", "FWD"):
+        usual, quiet, sharp = (_parts(pos, s) for s in (None, _stat(npxg90=0.0, xag90=0.02), _stat(npxg90=0.7, xag90=0.4)))
+        for part in ("goals", "assists", "award"):
+            assert quiet[part] < usual[part] < sharp[part], (pos, part)
+        # his Champions League goals count too, though far less than a league season
+        scorer = _parts(pos, minutes=540, goals=4, assists=2)
+        assert usual["goals"] < scorer["goals"] < sharp["goals"]
+        assert _parts(pos, _stat(npxg90=0.7, minutes=90))["goals"] == usual["goals"]  # one league match says nothing
+
+
+def test_own_recoveries_and_saves_take_over_as_the_matches_add_up():
+    for pos in ("DEF", "MID", "FWD"):
+        usual, one, six = (_parts(pos, minutes=90 * n, recoveries=9 * n)["recoveries"] for n in (0, 1, 6))
+        assert usual < one < six, pos
+    usual, one, six = (_parts("GK", minutes=90 * n, saves=8 * n)["saves"] for n in (0, 1, 6))
+    assert usual < one < six
+    assert _parts("DEF", minutes=540, saves=8)["saves"] == 0.0
 
 
 def test_floor_and_ceiling_hold_seven_in_ten_scores():

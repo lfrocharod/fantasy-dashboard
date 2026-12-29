@@ -27,7 +27,7 @@ club says "doubt", that gap **is** the signal a point estimate would hide.
 
 | League | Source | Feeds | Access |
 |---|---|---|---|
-| **UCL** | UEFA UCL Fantasy feed | prices, ownership, availability (`pStatus`/`qStatus`), **minutes played** (→ `minutes_prior`), season points | public JSON |
+| **UCL** | UEFA UCL Fantasy feed | prices, ownership, availability (`pStatus`/`qStatus`), **minutes played** (→ `minutes_prior`), season points, and each player's season totals (goals, assists, ball recoveries, saves …) → [what a projection counts](ucl-projections.md) | public JSON |
 | UCL | UEFA match centre (`match.uefa.com`) | **confirmed XIs and benches** ~1h before each kickoff, under the same match and player ids as UEFA Fantasy | public JSON |
 | UCL | Understat (via `soccerdata`) | **recent form**: last-N domestic match logs (starts / minutes / goals / xG / xA) and season xG / xA / minutes, big-five leagues | scrape, best-effort |
 | UCL | Club-strength priors | attack / defence ratings → fixture difficulty, clean-sheet model | static table, self-tunes on results |

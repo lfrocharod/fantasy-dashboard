@@ -1,4 +1,5 @@
 from fantasy.leagues.ucl import fetch
+from fantasy.leagues.ucl.types import Season
 
 PLAYERS = {
     "data": {"value": {"playerList": [
@@ -42,6 +43,20 @@ def test_parse_players():
     inj = next(p for p in players if p.uefa_player_id == 9)
     assert inj.status_code == 2  # isActive 0 -> out
     assert teams[52919].name == "Man City"
+
+
+def test_a_players_season_and_the_penalty_takers():
+    def row(pid, skill, **totals):
+        return {"id": str(pid), "latinName": f"P{pid}", "skill": skill, "tId": "10", "value": 5.0, "isActive": 1, **totals}
+
+    feed = {"data": {"value": {"playerList": [
+        row(1, 2, minsPlyd=498, gS=1, assist=2, gOB=1, pE=1, bR=23), row(2, 1, minsPlyd=540, saves=21, pS=1),
+        row(3, 4, minsPlyd=400, gS=5, pM=1), row(4, 4, minsPlyd=400, gS=6), row(5, 3)]}}}
+    back, keeper, taker, scorer, new = fetch.parse_players(feed)[0]
+    assert back.season == Season(minutes=498, goals=1, assists=2, from_outside=1, penalties_won=1, recoveries=23)
+    assert (keeper.season.saves, new.season) == (21, Season())
+    # who missed one takes them; a keeper who saved one doesn't
+    assert [p.set_piece for p in (back, keeper, taker, scorer, new)] == ["", "", "PK", "", ""]
 
 
 def test_minutes_prior_from_uefa_minutes():

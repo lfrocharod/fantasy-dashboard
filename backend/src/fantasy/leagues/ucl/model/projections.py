@@ -68,20 +68,40 @@ def _percentile(chances: Chances, share: float) -> float:
 
 # What a start brings, by position, from all 2,322 starts of matchdays 1 to 6 in
 # 2026/27 (UEFA's match statistics): how long it lasts, how often it reaches 60
-# minutes, and the points from ball recoveries and cards.
+# minutes, and what cards, own goals and penalties missed or given away cost.
+# After six matches nobody's own record of those says anything yet.
 START_MINUTES: dict[Position, float] = {"GK": 89.0, "DEF": 85.0, "MID": 79.0, "FWD": 76.0}
 PLAYS_60: dict[Position, float] = {"GK": 0.99, "DEF": 0.95, "MID": 0.92, "FWD": 0.91}
-RECOVERIES: dict[Position, float] = {"GK": 0.0, "DEF": 1.29, "MID": 0.70, "FWD": 0.10}
-CARDS: dict[Position, float] = {"GK": 0.03, "DEF": 0.18, "MID": 0.17, "FWD": 0.11}
+MISTAKES: dict[Position, float] = {"GK": 0.05, "DEF": 0.23, "MID": 0.20, "FWD": 0.14}
 SUB_MINUTES = 20.0
 
-# Points from goals, assists and the match award in a start against an average
-# side: a base, and this much for each €1m above €4m (a little less than goals
-# alone say, because pricier midfielders win fewer balls). The price holds a
-# player's form already: over matchdays 2 to 6 neither his own points per match
-# so far nor his xG added anything to it. A defender's price says nothing.
-ATTACK_FROM_PRICE: dict[Position, tuple[float, float]] = {
-    "GK": (0.05, 0.0), "DEF": (0.75, 0.0), "MID": (0.75, 0.5), "FWD": (0.4, 0.7),
+# A player's own numbers count, mixed with what's usual for his position and
+# price. `*_WORTH` is how many matches the usual counts for: the less a number is
+# down to chance, the sooner his own takes over. All of it is measured on
+# matchdays 1 to 6 of 2026/27, each predicted from the ones before it.
+
+# Balls recovered in 90 minutes. Midfielders differ most: some 1, others over 7.
+RECOVERIES: dict[Position, float] = {"GK": 0.0, "DEF": 5.2, "MID": 3.5, "FWD": 1.3}
+RECOVERIES_WORTH: dict[Position, float] = {"GK": 1.0, "DEF": 5.6, "MID": 1.6, "FWD": 5.0}
+# A keeper's saves, next to what the fixture says. Penalties are too rare to tell
+# keepers apart: 4 saved in 216 matches.
+SAVES_WORTH = 12.0
+PENALTIES_SAVED = 0.018
+
+# Attacking threat: the points his goals and assists should bring in 90 minutes,
+# from his chances in the league (xG without penalties, and xA). The usual is a
+# base, and this much for each €1m above €4m.
+USUAL_THREAT: dict[Position, tuple[float, float]] = {
+    "GK": (0.0, 0.0), "DEF": (0.68, 0.21), "MID": (0.86, 0.50), "FWD": (1.80, 0.38),
+}
+THREAT_WORTH = 12.0
+# Goals and assists in six Champions League matches are mostly luck: counting one
+# of them like a league match made the projections worse.
+UCL_MATCH_WORTH = 0.3
+# What a start then brings against an average side in goals, assists and the match
+# award: a base, this much for each €1m above €4m, and for each point of threat.
+ATTACK: dict[Position, tuple[float, float, float]] = {
+    "GK": (0.015, 0.0, 0.0), "DEF": (-0.22, 0.0, 1.22), "MID": (-0.47, 0.14, 1.10), "FWD": (-1.43, 0.24, 1.04),
 }
 # how those points split into goals and assists (the rest is the match award)
 ATTACK_SPLIT: dict[Position, tuple[float, float]] = {
@@ -241,6 +261,25 @@ def fit_lineup(chances: list[float], places: int) -> list[float]:
     return [round(p, 3) for p in fitted]
 
 
+def threat(player: Player, stat: PlayerStat | None) -> float:
+    """Points his goals and assists should bring in 90 minutes (see USUAL_THREAT)."""
+    goal, assist, season = scoring.GOAL_POINTS[player.position], scoring.ASSIST_POINTS, player.season
+    base, per_million = USUAL_THREAT[player.position]
+    points, matches = THREAT_WORTH * max(0.0, base + per_million * (player.price - 4.0)), THREAT_WORTH
+    if stat and stat.minutes >= MIN_XG_MINUTES:
+        points += stat.minutes / 90.0 * (goal * stat.npxg90 + assist * stat.xag90)
+        matches += stat.minutes / 90.0
+    points += UCL_MATCH_WORTH * (goal * season.goals + assist * season.assists
+                                 + scoring.GOAL_FROM_OUTSIDE * season.from_outside
+                                 + scoring.PENALTY_WON * season.penalties_won)
+    return points / (matches + UCL_MATCH_WORTH * season.minutes / 90.0)
+
+
+def _mixed(usual: float, worth: float, own_total: float, minutes: float) -> float:
+    """What to expect in 90 minutes, the usual counting for `worth` matches."""
+    return (usual * worth + own_total) / (worth + minutes / 90.0)
+
+
 def _opponent_factor(opp: Team, is_home: bool, params: ModelParams) -> float:
     """How much this fixture inflates/deflates attacking output: leaky opponent
     and home advantage push it up."""
@@ -287,13 +326,16 @@ def project_player(
     conceded = _team_conceded_xg(team, opponent, is_home, params)
     against = _counts(conceded, TEAM_GOALS_SHAPE)
     opp_factor = _opponent_factor(opponent, is_home, params)
-    base, per_million = ATTACK_FROM_PRICE[pos]
-    attack = max(0.0, base + per_million * (player.price - 4.0)) * params.league_avg_goals / MEASURED_GOALS
+    base, per_million, per_threat = ATTACK[pos]
+    attack = max(0.0, base + per_million * (player.price - 4.0) + per_threat * threat(player, stat))
+    attack *= params.league_avg_goals / MEASURED_GOALS
     attack *= 1.0 + OPPONENT_WEIGHT * (opp_factor - 1.0)
     from_goals, from_assists = ATTACK_SPLIT[pos]
     clean, goal, assist = scoring.CLEAN_SHEET_POINTS[pos], scoring.GOAL_POINTS[pos], scoring.ASSIST_POINTS
     per_pair = scoring.GOALS_CONCEDED_PENALTY if pos in ("GK", "DEF") else 0
     award = attack * (1.0 - from_goals - from_assists) / scoring.MOTM_POINTS
+    season, full = player.season, START_MINUTES[pos] / 90.0
+    recovered = full * _mixed(RECOVERIES[pos], RECOVERIES_WORTH[pos], season.recoveries, season.minutes)
 
     def in_play(share: float) -> dict[str, Chances]:
         """What a player collects as he goes, for this share of a full start."""
@@ -301,13 +343,17 @@ def project_player(
             "goals": _points(_counts(share * attack * from_goals / goal, PLAYER_GOALS_SHAPE), lambda n: goal * n),
             "assists": _points(_counts(share * attack * from_assists / assist, PLAYER_GOALS_SHAPE), lambda n: assist * n),
             "award": {0: 1.0 - share * award, scoring.MOTM_POINTS: share * award},
-            "recoveries": _points(_counts(share * RECOVERIES[pos]), lambda n: n),
-            "cards": {0: 1.0 - share * CARDS[pos], scoring.YELLOW_CARD: share * CARDS[pos]},
+            "recoveries": _points(_counts(share * recovered), lambda n: n // scoring.RECOVERIES_PER_POINT),
+            "cards": {0: 1.0 - share * MISTAKES[pos], scoring.YELLOW_CARD: share * MISTAKES[pos]},
         }
 
     whole = in_play(1.0)
     defence = _points(against, lambda n: clean if n == 0 else n // scoring.GOALS_CONCEDED_PER_PENALTY * per_pair)
-    saves = _points(_counts(SAVES_PER_GOAL * conceded if pos == "GK" else 0.0), lambda n: n // scoring.SAVES_PER_POINT)
+    saves: Chances = {0: 1.0}
+    if pos == "GK":
+        saved = _mixed(SAVES_PER_GOAL * conceded, SAVES_WORTH, season.saves, season.minutes)
+        saves = _together([_points(_counts(saved), lambda n: n // scoring.SAVES_PER_POINT),
+                           {0: 1.0 - PENALTIES_SAVED, scoring.PENALTY_SAVE_POINTS: PENALTIES_SAVED}])
     parts = {name: starts * _mean(chances) for name, chances in whole.items()} | {
         "appearance": p_any * scoring.PTS_PLAYED_UP_TO_60
         + p60 * (scoring.PTS_PLAYED_60_PLUS - scoring.PTS_PLAYED_UP_TO_60),

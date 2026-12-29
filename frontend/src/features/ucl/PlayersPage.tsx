@@ -1,7 +1,8 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { fmt } from "@/shared/format";
 import { Legend, PosBadge, QueryView, Range, StatusDot } from "@/shared/ui";
+import { PartsRow, PointsButton } from "./PointsParts";
 
 type Row = Api["PlayerRow"];
 type SortKey = "xpts" | "value" | "differential" | "hotScore" | "xgi90" | "npxg90" | "xa90" | "shots90" | "price" | "selectedPct";
@@ -73,6 +74,7 @@ export default function PlayersPage() {
 }
 
 function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort: SortKey; freeOnly: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
   const owned = useMemo(() => new Set(data.ownedIds), [data.ownedIds]);
   const rows = useMemo(() => {
     const list = freeOnly ? data.players.filter((p) => !owned.has(p.playerId)) : data.players;
@@ -108,54 +110,59 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={p.playerId} style={p.teamOk === false ? { opacity: 0.4 } : undefined}>
-                <td>
-                  <PosBadge position={p.position} />
-                  {p.leverageRole && (
-                    <span className="ml-1 text-[11px] font-semibold text-[var(--warn)]" title={p.roleNote ?? ""}>
-                      →{p.leverageRole}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  {p.name} <StatusDot code={p.statusCode} detail={p.statusDetail} />
-                  {p.teamOk === false && <span className="ml-1 text-[10px] text-[var(--bad)]" title={p.roleNote ?? ""}>transferred?</span>}
-                  {(p.hotScore ?? 0) >= 0.9 && <span className="ml-1" title={`hot form: ${fmt(p.hotScore, 2)} G+A per 90`}>🔥</span>}
-                  {p.setPiece && (
-                    <span className="ml-1 rounded border border-[var(--border)] px-1 text-[10px] font-semibold text-[var(--accent)]" title="set-piece duty">
-                      {p.setPiece.replace("PK2", "PK²")}
-                    </span>
-                  )}
-                  {p.priceMomentum >= 0.25 && <span className="ml-1 text-[var(--good)]" title="price likely rising">📈</span>}
-                  {p.priceMomentum <= -0.25 && <span className="ml-1 text-[var(--bad)]" title="price likely falling">📉</span>}
-                  {(p.selectedPct ?? 100) < 8 && (p.xpts ?? 0) >= 4.5 && !owned.has(p.playerId) && (
-                    <span className="ml-1 rounded bg-[var(--good)] px-1 text-[10px] font-semibold text-white" title="low ownership, high projection">
-                      DIFF
-                    </span>
-                  )}
-                </td>
-                <td className="hide-sm">{p.teamName}</td>
-                <td className="num">{fmt(p.price)}</td>
-                <td className="num hide-sm">{fmt(p.selectedPct, 0)}</td>
-                <td className="num hide-sm">{p.recentGoalInvolvements != null ? `${fmt(p.recentGoalInvolvements, 0)} / ${p.recentMatches}` : "–"}</td>
-                <td className="num hide-sm" title={p.xgi90 != null ? `npxG/90 ${fmt(p.npxg90, 2)} + xA/90 ${fmt(p.xa90, 2)} · ${p.xgMatches} matches, ${fmt(p.xgMinutes, 0)} min` : "not enough league minutes yet"}>
-                  {fmt(p.xgi90, 2)}
-                </td>
-                <td className="num hide-sm">{fmt(p.shots90, 1)}</td>
-                <td className="num">
-                  {p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–"}
-                  {p.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
-                  {p.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
-                  {p.startDisagreement >= 0.4 && <span className="ml-1 text-[var(--warn)]" title="start-probability sources disagree — rotation / fitness risk">⚠</span>}
-                </td>
-                <td className="num font-semibold">{fmt(p.xpts)}</td>
-                <td className="num hide-sm">
-                  <Range lo={p.xptsLow ?? 0} hi={p.xptsHigh ?? 0} mean={p.xpts} digits={1} />
-                </td>
-                <td className="num hide-sm">{fmt(p.xptsCaptain)}</td>
-                <td className="num">{fmt(p.value, 2)}</td>
-                <td>{owned.has(p.playerId) ? <span className="text-[var(--muted)]">owned</span> : ""}</td>
-              </tr>
+              <Fragment key={p.playerId}>
+                <tr style={p.teamOk === false ? { opacity: 0.4 } : undefined}>
+                  <td>
+                    <PosBadge position={p.position} />
+                    {p.leverageRole && (
+                      <span className="ml-1 text-[11px] font-semibold text-[var(--warn)]" title={p.roleNote ?? ""}>
+                        →{p.leverageRole}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {p.name} <StatusDot code={p.statusCode} detail={p.statusDetail} />
+                    {p.teamOk === false && <span className="ml-1 text-[10px] text-[var(--bad)]" title={p.roleNote ?? ""}>transferred?</span>}
+                    {(p.hotScore ?? 0) >= 0.9 && <span className="ml-1" title={`hot form: ${fmt(p.hotScore, 2)} G+A per 90`}>🔥</span>}
+                    {p.setPiece && (
+                      <span className="ml-1 rounded border border-[var(--border)] px-1 text-[10px] font-semibold text-[var(--accent)]" title="set-piece duty">
+                        {p.setPiece.replace("PK2", "PK²")}
+                      </span>
+                    )}
+                    {p.priceMomentum >= 0.25 && <span className="ml-1 text-[var(--good)]" title="price likely rising">📈</span>}
+                    {p.priceMomentum <= -0.25 && <span className="ml-1 text-[var(--bad)]" title="price likely falling">📉</span>}
+                    {(p.selectedPct ?? 100) < 8 && (p.xpts ?? 0) >= 4.5 && !owned.has(p.playerId) && (
+                      <span className="ml-1 rounded bg-[var(--good)] px-1 text-[10px] font-semibold text-white" title="low ownership, high projection">
+                        DIFF
+                      </span>
+                    )}
+                  </td>
+                  <td className="hide-sm">{p.teamName}</td>
+                  <td className="num">{fmt(p.price)}</td>
+                  <td className="num hide-sm">{fmt(p.selectedPct, 0)}</td>
+                  <td className="num hide-sm">{p.recentGoalInvolvements != null ? `${fmt(p.recentGoalInvolvements, 0)} / ${p.recentMatches}` : "–"}</td>
+                  <td className="num hide-sm" title={p.xgi90 != null ? `npxG/90 ${fmt(p.npxg90, 2)} + xA/90 ${fmt(p.xa90, 2)} · ${p.xgMatches} matches, ${fmt(p.xgMinutes, 0)} min` : "not enough league minutes yet"}>
+                    {fmt(p.xgi90, 2)}
+                  </td>
+                  <td className="num hide-sm">{fmt(p.shots90, 1)}</td>
+                  <td className="num">
+                    {p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–"}
+                    {p.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
+                    {p.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
+                    {p.startDisagreement >= 0.4 && <span className="ml-1 text-[var(--warn)]" title="start-probability sources disagree — rotation / fitness risk">⚠</span>}
+                  </td>
+                  <td className="num font-semibold">
+                    <PointsButton p={p} open={open === p.playerId} onToggle={setOpen} />
+                  </td>
+                  <td className="num hide-sm">
+                    <Range lo={p.xptsLow ?? 0} hi={p.xptsHigh ?? 0} mean={p.xpts} digits={1} />
+                  </td>
+                  <td className="num hide-sm">{fmt(p.xptsCaptain)}</td>
+                  <td className="num">{fmt(p.value, 2)}</td>
+                  <td>{owned.has(p.playerId) ? <span className="text-[var(--muted)]">owned</span> : ""}</td>
+                </tr>
+                {open === p.playerId && <PartsRow p={p} columns={14} />}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -166,6 +173,7 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
           ["xGI90 / Sh90", "expected goal involvements and shots per 90 this domestic-league season — shown once the sample clears ~200 minutes"],
           ["Start%", "chance of starting — the same composed number the projection uses"],
           ["⚠", "the start-probability sources disagree — a rotation or fitness question"],
+          ["xPts", "expected points this matchday — tap them to see what they're made of"],
           ["Range", "~15th–85th percentile outcome (blank · mean · haul)"],
           ["Value", "xPts per €m"],
           ["DIFF", "low ownership + high projection — a rank-gaining differential"],

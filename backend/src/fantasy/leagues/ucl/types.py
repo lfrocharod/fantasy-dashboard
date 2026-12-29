@@ -6,7 +6,7 @@ from the package, so the projection maths stays unit-testable in isolation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -22,6 +22,19 @@ class Team:
     # Multiplicative ratings centred on 1.0 (1.2 = 20% stronger than average).
     attack_rating: float = 1.0
     defence_rating: float = 1.0
+
+
+@dataclass(slots=True)
+class Season:
+    """What a player has done in this season's Champions League, from UEFA's list."""
+
+    minutes: float = 0.0
+    goals: float = 0.0
+    assists: float = 0.0
+    from_outside: float = 0.0  # goals from outside the box
+    penalties_won: float = 0.0
+    recoveries: float = 0.0
+    saves: float = 0.0
 
 
 @dataclass(slots=True)
@@ -42,6 +55,7 @@ class Player:
     # 0 matches it's last season's minutes, against a near-ever-present there.
     minutes_prior: float = 0.0
     club_matches: int = 0
+    season: Season = field(default_factory=Season)
     # set-piece duty best-guess: "", "PK", "PK,CK", "FK", "CK" …
     set_piece: str = ""
     # --- live matchday state -------------------------------------------------

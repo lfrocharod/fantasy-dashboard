@@ -31,8 +31,12 @@ SAVES_PER_POINT = 3
 SAVE_POINTS = 1
 PENALTY_SAVE_POINTS = 5
 
-# Ball recoveries: 1 point for every 3 (the projection uses the points per start
-# they really bring, by position)
+# Ball recoveries: 1 point for every 3
+RECOVERIES_PER_POINT = 3
+
+GOAL_FROM_OUTSIDE = 1  # on top of the goal
+PENALTY_WON = 2
+PENALTY_CONCEDED = -1
 
 # Discipline / mistakes
 YELLOW_CARD = -1

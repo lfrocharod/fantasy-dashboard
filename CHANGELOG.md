@@ -39,6 +39,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   before a deadline and during matches. "Sync now" covers it too.
 - **UCL:** your squad is kept in the app. Confirm it once on the Optimizer page, then
   tell it each transfer, chip and line-up change; the advice follows at once.
+- **UCL:** tap a player's expected points to see what they're made of: playing,
+  goals, assists, balls recovered, clean sheet, cards and the rest.
 - **UCL:** when all matches of the next matchday start together, the Optimizer
   compares using every free transfer now with saving one until the teams are out.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
@@ -79,6 +81,14 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   someone who had started all six matches counted as 60%; injured and suspended
   players kept half their chance; and some regulars were taken for a namesake
   at another club.
+- **UCL:** every way of scoring counts, with each player's own numbers: his chances
+  in the league, and his goals, assists, ball recoveries and saves in this season's
+  Champions League, mixed with what's usual at his position and price. Before,
+  every defender got the same for attacking, and every player his position's
+  average for recoveries. On matchdays 2 to 6 the 25 best players it named scored
+  5.2 points on average, not 4.9.
+- **UCL:** a keeper who has saved a penalty is no longer marked as his club's
+  penalty taker.
 - **UCL:** the pages agree on the captain. "Keep" names the captain you have,
   where it could show someone else, and Home, the overview and the checklist
   follow the same call. The tip to bench late-day players leaves your captain

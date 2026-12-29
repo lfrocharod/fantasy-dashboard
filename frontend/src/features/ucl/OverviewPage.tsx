@@ -1,10 +1,12 @@
 import { Link } from "react-router";
+import { Fragment, useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { FDR_TEXT } from "@/shared/fdr";
 import { dateTime, fmt, lastName, money, timeUntil } from "@/shared/format";
 import { Checklist, EmptyState, Legend, PosBadge, QueryView, Section, StatCard, StatusDot } from "@/shared/ui";
 import { CaptaincyCard } from "./CaptaincyCard";
 import { LiveMatchday } from "./LiveMatchday";
+import { PartsRow, PointsButton } from "./PointsParts";
 
 export default function OverviewPage() {
   const q = $api.useQuery("get", "/api/ucl/overview", {}, {
@@ -65,7 +67,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
         <Legend
           items={[
             ["Opp colour", "position-aware fixture difficulty (green easy … red hard): forwards weigh the opponent's defence, keepers their attack, defenders mostly clean-sheet risk plus some set-piece upside. (H) home, (A) away"],
-            ["xPts", "expected points this matchday"],
+            ["xPts", "expected points this matchday — tap them to see what they're made of"],
             ["xMin", "expected minutes"],
             ["P(start)", "chance of starting — 100%/0% once the official lineup is out"],
             ["Form", "UEFA points per game this season"],
@@ -115,6 +117,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
 }
 
 function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <table className="dtable">
       <thead>
@@ -137,33 +140,38 @@ function SquadTable({ rows }: { rows: Api["SquadTableRow"][] }) {
           const opp = r.opponent;
           const pct = r.startPct != null ? Math.round(r.startPct * 100) : null;
           return (
-            <tr key={r.playerId}>
-              <td>
-                <PosBadge position={r.position} />
-              </td>
-              <td>
-                {r.name} <StatusDot code={r.statusCode} detail={r.statusDetail} />
-              </td>
-              <td className="hide-sm">{r.teamName}</td>
-              <td
-                className="font-medium"
-                style={{ color: opp ? FDR_TEXT[opp.fdr.pos] : "var(--muted)" }}
-                title={opp ? `${r.position} difficulty ${opp.fdr.pos}/5 — goals/assists ${opp.fdr.att}/5, clean sheet ${opp.fdr.def}/5` : "no fixture"}
-              >
-                {opp ? `${opp.name} (${opp.home ? "H" : "A"})` : "–"}
-              </td>
-              <td className="num hide-sm">{fmt(r.price)}</td>
-              <td className="num hide-sm">{fmt(r.uefaForm)}</td>
-              <td className="num hide-sm text-[var(--muted)]">{fmt(r.xgi90, 2)}</td>
-              <td className="num">
-                {pct != null ? `${pct}%` : "–"}
-                {r.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
-                {r.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
-              </td>
-              <td className="num hide-sm">{fmt(r.expMinutes, 0)}</td>
-              <td className="num font-semibold">{fmt(r.xpts)}</td>
-              <td>{r.recommendedCaptain ? "🅲" : r.isCaptain ? "(c)" : ""}</td>
-            </tr>
+            <Fragment key={r.playerId}>
+              <tr>
+                <td>
+                  <PosBadge position={r.position} />
+                </td>
+                <td>
+                  {r.name} <StatusDot code={r.statusCode} detail={r.statusDetail} />
+                </td>
+                <td className="hide-sm">{r.teamName}</td>
+                <td
+                  className="font-medium"
+                  style={{ color: opp ? FDR_TEXT[opp.fdr.pos] : "var(--muted)" }}
+                  title={opp ? `${r.position} difficulty ${opp.fdr.pos}/5 — goals/assists ${opp.fdr.att}/5, clean sheet ${opp.fdr.def}/5` : "no fixture"}
+                >
+                  {opp ? `${opp.name} (${opp.home ? "H" : "A"})` : "–"}
+                </td>
+                <td className="num hide-sm">{fmt(r.price)}</td>
+                <td className="num hide-sm">{fmt(r.uefaForm)}</td>
+                <td className="num hide-sm text-[var(--muted)]">{fmt(r.xgi90, 2)}</td>
+                <td className="num">
+                  {pct != null ? `${pct}%` : "–"}
+                  {r.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
+                  {r.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
+                </td>
+                <td className="num hide-sm">{fmt(r.expMinutes, 0)}</td>
+                <td className="num font-semibold">
+                  <PointsButton p={r} open={open === r.playerId} onToggle={setOpen} />
+                </td>
+                <td>{r.recommendedCaptain ? "🅲" : r.isCaptain ? "(c)" : ""}</td>
+              </tr>
+              {open === r.playerId && <PartsRow p={r} columns={11} />}
+            </Fragment>
           );
         })}
       </tbody>
