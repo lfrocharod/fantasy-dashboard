@@ -71,6 +71,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- A page left open while a new version went live could miss buttons. It now looks
+  for one when it opens and when you come back to it, and reloads by itself, or
+  asks you to tap if you were in the middle of something.
 - **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
   player's usual chance to start; over two seasons such regulars started about
   half the time, so it now counts as 55%, 50% as 28% and 25% as 10%.
