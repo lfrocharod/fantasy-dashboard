@@ -26,6 +26,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   that lineup too, with and without the pickups it suggests.
 - **FPL:** Home says when waivers close and when the lineup locks, during the
   last day before each, and its waiver tips open the waiver plan.
+- **UCL:** when all matches of the next matchday start together, the Optimizer
+  compares using every free transfer now with saving one until the teams are out.
 - **NBA:** a pickup plan for the whole matchup: who to add, whom to drop, on
   which day, and what it does to your points and your win chance. One spot can
   serve several players in turn.
@@ -48,6 +50,7 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   since which day its numbers stand still.
 - An icon and a short name for a phone's home screen.
 
+
 ### Fixed
 - **FPL:** start chances of doubtful players. FPL's 75% was taken as 75% of a
   player's usual chance to start; over two seasons such regulars started about
@@ -67,6 +70,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   follow the same call. The tip to bench late-day players leaves your captain
   out and waits until two days before the deadline. Projected totals are for a
   legal eleven.
+- **UCL:** transfers are chosen together, so a cheaper player can make room for
+  a better one somewhere else.
 - **UCL:** chip advice covers only the chips you still have. The Wildcard is
   valued for the matchdays its squad would really last, within your real
   budget, against the team your free transfers get you anyway. It no longer

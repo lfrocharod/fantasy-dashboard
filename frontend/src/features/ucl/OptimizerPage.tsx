@@ -3,6 +3,7 @@ import { $api, fetchClient, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { dateTime, fmt, signed } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section, StatCard } from "@/shared/ui";
+import { SaveOne } from "./SaveOne";
 
 type Output = Api["OptimizerOutput"];
 type SquadPick = Api["SquadPick"];
@@ -199,6 +200,9 @@ function Optimizer({ data }: { data: Output }) {
                     </td>
                     <td>
                       {t.in.name} <span className="text-[var(--muted)]">({t.in.team})</span>
+                      {t.horizonGain <= 0 && t.frees > 0 && (
+                        <span className="block text-xs text-[var(--muted)]">frees €{fmt(t.frees)}m for the others</span>
+                      )}
                     </td>
                     <td className="num">{fmt(t.horizonGain)}</td>
                     <td className="num">{t.hitCost ? `-${t.hitCost}` : "0"}</td>
@@ -212,6 +216,8 @@ function Optimizer({ data }: { data: Output }) {
           </div>
         )}
       </Section>
+
+      {data.saveOne && <SaveOne s={data.saveOne} md={data.matchday} />}
 
       <AnalysisSections data={data} />
 

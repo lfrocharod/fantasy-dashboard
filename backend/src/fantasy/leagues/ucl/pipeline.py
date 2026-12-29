@@ -1272,6 +1272,9 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change
     out["freeTransfers"] = free_transfers
     out["freeTransfersSure"] = sure
+    out["saveOne"] = _save_one(db, squad, pool, [
+        op for p in players if (op := mk(p.uefa_player_id, False, matchday + 1)) and op.xpts > 0
+    ], proj_by_md.get(matchday + 1, []), matchday, bank, free_transfers)
     if ideal and ("wildcard" not in played or matchday in rules.UNLIMITED):
         owned = {p.player_id for p in squad}
         ideal["changesFromCurrent"] = 15 - sum(1 for p in ideal["squad"] if p["playerId"] in owned)
@@ -1288,6 +1291,32 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
 
     attach_analyses(out, [pk.player_id for pk in picks], free_transfers, played)
     return out
+
+
+def _save_one(db, squad, pool, everyone, following, matchday: int, bank: float, free: int) -> dict | None:
+    """Using every free transfer now against saving one, for a matchday before
+    one whose matches all start together. None when there's nothing to compare."""
+    from fantasy.leagues.ucl.model import saving
+
+    fixtures, soon = db.load_fixtures(), matchday + 1
+    first = min((f.kickoff for f in fixtures if f.matchday == matchday and f.kickoff), default=None)
+    kickoffs = [f.kickoff for f in fixtures if f.matchday == soon and f.kickoff]
+    saves = rules.free_transfers(soon, unused=1) > rules.free_transfers(soon)
+    if not (free and saves and following and first and first > datetime.now(UTC)
+            and len(kickoffs) > 1 and len(set(kickoffs)) == 1):
+        return None
+    plans = saving.compare(
+        squad, pool, everyone, {pr.player_id: saving.Next(pr.xpts, pr.p_start) for pr in following},
+        matchday=matchday, bank=bank, free=free)
+    shown = [p for p in plans if len(p.in_) == free][:1] + [p for p in plans if len(p.in_) < free][:3]
+
+    def rows(ps):
+        return [{"playerId": p.player_id, "name": p.name, "team": p.team, "position": p.position, "price": p.price}
+                for p in ps]
+
+    return {"matchday": soon, "kickoff": kickoffs[0].isoformat(), "free": free, "plans": [
+        {"out": rows(p.out), "in": rows(p.in_), "left": p.left, "now": round(p.now, 2), "later": round(p.later, 2)}
+        for p in shown]}
 
 
 def _told_transfers(db) -> tuple[int, int, list[int]] | None:

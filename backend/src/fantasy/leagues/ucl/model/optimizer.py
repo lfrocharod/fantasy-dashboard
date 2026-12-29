@@ -1,4 +1,4 @@
-"""Formation-constrained best XI + a greedy transfer planner.
+"""Formation-constrained best XI, transfers and squads from scratch.
 
 Inputs are plain dicts/dataclasses of already-projected players, so this is
 unit-testable without a DB. See tests/test_optimizer.py.
@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 import pulp
 
 from fantasy.leagues.ucl import rules
+from fantasy.leagues.ucl.model.swaps import Market, Swaps
+from fantasy.leagues.ucl.model.xi import best_xi as eleven
 from fantasy.leagues.ucl.rules import (
     SQUAD_QUOTA,
     SQUAD_SIZE,
@@ -31,6 +33,13 @@ _Score = Callable[["OptPlayer"], float]
 
 def _XPTS(p: OptPlayer) -> float:  # noqa: N802 - used as a default score fn
     return p.xpts
+
+
+def _HX(p: OptPlayer) -> float:  # noqa: N802
+    return p.hx
+
+
+CLEAR_WIN = 0.6  # points each transfer has to add
 
 
 @dataclass(slots=True)
@@ -69,7 +78,9 @@ def best_xi(
 ) -> tuple[list[OptPlayer], list[OptPlayer], str, float]:
     """Pick the 11 starters maximising summed `score` within UEFA formation
     limits. Returns (starters, bench, formation, xi_score). `max_per_club` is
-    for picking from everyone: a squad already keeps to it."""
+    for picking from everyone: a squad already keeps to it, and needs no solver."""
+    if max_per_club is None:
+        return eleven(squad, score)
     prob = pulp.LpProblem("best_xi", pulp.LpMaximize)
     x = {p.player_id: pulp.LpVariable(f"s_{p.player_id}", cat="Binary") for p in squad}
 
@@ -79,9 +90,8 @@ def best_xi(
         in_pos = [x[p.player_id] for p in squad if p.position == pos]
         prob += pulp.lpSum(in_pos) >= XI_MIN[pos]
         prob += pulp.lpSum(in_pos) <= XI_MAX[pos]
-    if max_per_club is not None:
-        for club in {p.club_id for p in squad}:
-            prob += pulp.lpSum(x[p.player_id] for p in squad if p.club_id == club) <= max_per_club
+    for club in {p.club_id for p in squad}:
+        prob += pulp.lpSum(x[p.player_id] for p in squad if p.club_id == club) <= max_per_club
 
     prob.solve(pulp.PULP_CBC_CMD(msg=False))
 
@@ -104,13 +114,6 @@ def captain_pick(starters: list[OptPlayer]) -> tuple[int | None, int | None]:
     cap = ranked[0].player_id if ranked else None
     vice = ranked[1].player_id if len(ranked) > 1 else None
     return cap, vice
-
-
-def _club_counts(squad: list[OptPlayer]) -> dict[int, int]:
-    c: dict[int, int] = {}
-    for p in squad:
-        c[p.club_id] = c.get(p.club_id, 0) + 1
-    return c
 
 
 def _score_squad(squad: list[OptPlayer], score: _Score = _XPTS) -> float:
@@ -172,70 +175,56 @@ def plan_transfers(
     max_moves: int = 2,
     hit_cost: int = rules.TRANSFER_COST,
 ) -> list[dict]:
-    """Greedy: repeatedly apply the single transfer with the best net gain over
-    the planning horizon, stopping when nothing beats its hit.
+    """The transfers that add the most over the planning horizon, up to
+    `max_moves`. They're chosen together, so one can pay for another.
 
     Value is the change in the best-XI-plus-captain total scored on `.hx` — the
     horizon-decayed sum of each player's per-matchday xPts. So a transfer that
     only helps the next fixture (and has a rough run after) is judged on its real
     multi-matchday worth, not `single_md_gain * horizon`.
     """
-    def hx(p: OptPlayer) -> float:
-        return p.hx
-
-    per_club = rules.max_per_club(matchday)
-    owned_ids = {p.player_id for p in squad}
-    by_pos: dict[Position, list[OptPlayer]] = {"GK": [], "DEF": [], "MID": [], "FWD": []}
-    for p in pool:
-        if p.player_id not in owned_ids:
-            by_pos[p.position].append(p)
-    for lst in by_pos.values():
-        lst.sort(key=lambda p: -p.hx)
-
-    current = list(squad)
-    current_bank = bank
-    moves: list[dict] = []
-    base_score = _score_squad(current, hx)
-
-    for move_idx in range(max_moves):
-        clubs = _club_counts(current)
-        best = None  # (net, out, cand, new_bank, horizon_gain, hit)
-        for out in current:
-            budget = current_bank + out.price
-            for cand in by_pos[out.position][:40]:
-                if cand.player_id in {p.player_id for p in current}:
-                    continue
-                if cand.price > budget + 1e-9:
-                    continue
-                # club limit after swap
-                if cand.club_id != out.club_id and clubs.get(cand.club_id, 0) >= per_club:
-                    continue
-                trial = [cand if p.player_id == out.player_id else p for p in current]
-                # already a horizon sum — no `* horizon`
-                horizon_gain = _score_squad(trial, hx) - base_score
-                hit = 0 if move_idx < free_transfers else hit_cost
-                net = horizon_gain - hit
-                if best is None or net > best[0]:
-                    best = (net, out, cand, budget - cand.price, horizon_gain, hit)
-
-        # require a clear win — a hit's worth of margin even for a free move, so
-        # we don't burn a transfer chasing a rounding-error upgrade
-        if best is None or best[0] <= 0.6:
+    market = Market([*squad, *pool], _HX, per_club=rules.max_per_club(matchday))
+    start = market.best(squad, 0, bank=bank)
+    if start is None:
+        return []
+    best, gain = start, 0.0
+    for n in range(1, max_moves + 1):
+        found = market.best(squad, n, bank=bank)
+        if found is None:
             break
-        net, out, cand, new_bank, horizon_gain, hit = best
-        current = [cand if p.player_id == out.player_id else p for p in current]
-        current_bank = new_bank
-        base_score = _score_squad(current, hx)
-        moves.append(
-            {
-                "out": _as_row(out),
-                "in": _as_row(cand),
-                "horizonGain": round(horizon_gain, 2),
-                "hitCost": hit,
-                "netGain": round(net, 2),
-            }
-        )
+        # each one more has to be a clear win, so we don't burn a transfer (or
+        # pay for one) chasing a rounding-error upgrade
+        net = found.value - start.value - hit_cost * max(0, n - free_transfers)
+        if net - gain > CLEAR_WIN * (n - len(best.in_)):
+            best, gain = found, net
+    moves = []
+    for i, (out, new, added) in enumerate(_in_order(squad, best, bank)):
+        hit = 0 if i < free_transfers else hit_cost
+        moves.append({
+            "out": _as_row(out), "in": _as_row(new), "horizonGain": round(added, 2), "hitCost": hit,
+            "netGain": round(added - hit, 2), "frees": round(out.price - new.price, 1),
+        })
     return moves
+
+
+def _in_order(squad: list[OptPlayer], swaps: Swaps, bank: float) -> list[tuple[OptPlayer, OptPlayer, float]]:
+    """(out, in, what it adds) one after the other: the ones you can pay for
+    first, and of those the one that adds the most."""
+    current, out, new = list(squad), list(swaps.out), list(swaps.in_)
+    value, steps = _score_squad(current, _HX), []
+    while out:
+        tries = []
+        for o in out:
+            for n in new:
+                if n.position == o.position:
+                    after = [n if p is o else p for p in current]
+                    tries.append((n.price <= o.price + bank + 1e-9, _score_squad(after, _HX), o, n, after))
+        _, worth, o, n, current = max(tries, key=lambda t: t[:2])
+        steps.append((o, n, worth - value))
+        value, bank = worth, bank + o.price - n.price
+        out.remove(o)
+        new.remove(n)
+    return steps
 
 
 def optimise(

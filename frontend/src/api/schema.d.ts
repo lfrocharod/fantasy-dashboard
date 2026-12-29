@@ -3464,6 +3464,7 @@ export interface components {
              * @default false
              */
             preSeason: boolean;
+            saveOne: components["schemas"]["SaveOne"] | null;
             /**
              * Squad
              * @default []
@@ -3791,6 +3792,42 @@ export interface components {
             player: components["schemas"]["NflPlayer"];
             /** Starting */
             starting: boolean;
+        };
+        /**
+         * SaveOne
+         * @description Every free transfer now, or one saved for a matchday that starts all at once.
+         */
+        SaveOne: {
+            /** Free */
+            free: number;
+            /** Kickoff */
+            kickoff: string;
+            /** Matchday */
+            matchday: number;
+            /** Plans */
+            plans: components["schemas"]["SavingPlan"][];
+        };
+        /**
+         * SavingPlan
+         * @description Transfers to make now, and what both matchdays then bring.
+         */
+        SavingPlan: {
+            /**
+             * In
+             * @default []
+             */
+            in: components["schemas"]["OptPlayer"][];
+            /** Later */
+            later: number;
+            /** Left */
+            left: number;
+            /** Now */
+            now: number;
+            /**
+             * Out
+             * @default []
+             */
+            out: components["schemas"]["OptPlayer"][];
         };
         /** SeasonStart */
         SeasonStart: {
@@ -4140,6 +4177,11 @@ export interface components {
         };
         /** Transfer */
         Transfer: {
+            /**
+             * Frees
+             * @default 0
+             */
+            frees: number;
             /**
              * Hitcost
              * @default 0
