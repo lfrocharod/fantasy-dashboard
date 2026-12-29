@@ -326,8 +326,9 @@ def nba_check() -> str:
 
 
 def ucl_check() -> str:
-    """Between the hourly syncs: from 90 minutes before a deadline, for the team
-    sheets, and during matches, for the live points. Otherwise nothing."""
+    """Between the hourly syncs: from 90 minutes before a deadline and 80 before a
+    match day's first kickoff, for the team sheets, and during matches, for the live
+    points. Otherwise nothing."""
     global _counted
     if not switched_on():
         return "off"
