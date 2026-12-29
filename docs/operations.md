@@ -82,7 +82,7 @@ downgrade does.
 ## What does need a human
 
 * **Expired logins.** The UEFA session cookie (Settings), the ESPN `espn_s2` /
-  `SWID` cookies (NFL → Draft board → Setup; basketball uses the same ones
+  `SWID` cookies (NFL → Setup; basketball uses the same ones
   unless it has its own) expire every few weeks. Settings shows the UEFA
   state; the home page flags a league that stops updating. Re-paste in the app —
   the next sync uses it. FPL needs no login.
@@ -130,7 +130,7 @@ later release).
    Add `NTFY_TOPIC=…` to that env file for phone alerts.
 4. **Leagues.** Sign in and connect each one: the UEFA login in Settings, the
    FPL Draft league and entry on the FPL overview, the ESPN league and cookies
-   in NFL → Draft board → Setup, and basketball in NBA → Setup (paste your
+   in NFL → Setup, and basketball in NBA → Setup (paste your
    ESPN team page URL; it reuses the NFL cookies). The next sync pulls them.
 
 ## Public demo

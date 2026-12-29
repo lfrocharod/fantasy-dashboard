@@ -32,6 +32,7 @@ import httpx
 from fantasy.core.joblog import reason
 from fantasy.leagues.draft.types import FPL_CLUB_STRENGTH, FPL_POS, FPL_ROSTER, DraftRow
 from fantasy.leagues.fpl import availability as AV
+from fantasy.leagues.fpl import starts as ST
 from fantasy.leagues.fpl.league import whose
 
 _DRAFT = "https://draft.premierleague.com/api"
@@ -102,11 +103,11 @@ def match_over(element: dict, fixtures: list[dict]) -> bool:
     )
 
 
-def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, dict[int, int]]:
-    """{element_id: {gw: minutes}} over the last up-to-`n` GWs. In a gameweek
-    still being played, the feed has 0 minutes for everyone whose match is to
-    come: those are left out, not counted as a game on the bench."""
-    out: dict[int, dict[int, int]] = {}
+def recent_games(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, dict[int, tuple[bool, int]]]:
+    """{element_id: {gw: (started, minutes)}} over the last up-to-`n` GWs. In a
+    gameweek still being played, the feed has 0 minutes for everyone whose match
+    is to come: those are left out, not counted as a game on the bench."""
+    out: dict[int, dict[int, tuple[bool, int]]] = {}
     for gw in range(max(1, upto_gw - n), upto_gw):
         try:
             r = client.get(f"{_DRAFT}/event/{gw}/live")
@@ -119,8 +120,10 @@ def recent_minutes(client: httpx.Client, upto_gw: int, n: int = 3) -> dict[int, 
         for eid, e in items:
             if fixtures and "explain" in (e or {}) and not match_over(e, fixtures):
                 continue
-            m = ((e or {}).get("stats") or {}).get("minutes", 0)
-            out.setdefault(int(eid), {})[gw] = int(m or 0)
+            stats = (e or {}).get("stats") or {}
+            m = int(stats.get("minutes") or 0)
+            started = bool(stats["starts"]) if stats.get("starts") is not None else m >= 60
+            out.setdefault(int(eid), {})[gw] = (started, m)
     return out
 
 
@@ -144,7 +147,15 @@ def _rank_pstart(rank) -> float:
     return 0.14
 
 
+# A doubt starts less often than FPL's percentage says, since that is his chance
+# of being there at all. Of regulars flagged 75, 50 and 25% in 2025-26 and the
+# first 17 gameweeks of 2026-27, 48, 24 and 9% started (260, 51 and 32 cases),
+# against 86% of the fit ones. These are shares of his usual start chance.
+_DOUBT_START = {75: 0.55, 50: 0.28, 25: 0.10}
+
+
 def _avail(el: dict, assume_fit: bool) -> float:
+    """What's left of his usual start chance for the next match."""
     if assume_fit:
         return 1.0
     status = el.get("status", "a")
@@ -152,7 +163,7 @@ def _avail(el: dict, assume_fit: bool) -> float:
         return 0.0
     chance = el.get("chance_of_playing_next_round")
     if chance is not None:
-        return _num(chance) / 100.0
+        return _DOUBT_START.get(int(_num(chance)), _num(chance) / 100.0)
     return 0.55 if status == "d" else 1.0
 
 
@@ -599,7 +610,9 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
         _blend_club_strength(_finished_fixtures(c),
                              {t["id"]: t["short_name"] for t in data["teams"]})
         cur_gw = data.get("events", {}).get("current") or (next_gw - 1)
-        rec = recent_minutes(c, cur_gw + 1)
+        log = recent_games(c, cur_gw + 1, ST.LOOKBACK)
+        # the chance itself goes by the last three; the reason looks further back
+        rec = {eid: {gw: m for gw, (_, m) in g.items() if gw > cur_gw - 3} for eid, g in log.items()}
         duties = set_piece_takers(data["elements"], _classic_elements(c))
         for el in data["elements"]:
             el["duties"] = duties.get(el["id"], "")
@@ -664,6 +677,14 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             today, missed=len(missed[el["id"]]),
         )
         for el in data["elements"]
+    }
+
+    mates = {
+        key: [ST.Mate(str(el["id"]), el.get("web_name") or "",
+                      {gw: s for gw, (s, _) in log.get(el["id"], {}).items() if gw not in missed[el["id"]]},
+                      out=_avail(el, False) <= 0)
+              for el in els]
+        for key, els in depth.items()
     }
 
     rows: list[DraftRow] = []
@@ -777,6 +798,15 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
             and _num(el.get("chance_of_playing_next_round")) < 75
         )
         gone = AV.absence(el, today)
+        group = mates[(el["team"], el["element_type"])]
+        ahead = {str(s["id"]) for s in siblings
+                 if _num(s.get("draft_rank"), 9999) < _num(el.get("draft_rank"), 9999)}
+        start_why = ST.why(
+            el, next(m for m in group if m.ext_id == str(el["id"])), group,
+            missed=len(out_gws), override=ovr is not None,
+            opened_by=[m for m in group if m.out and m.ext_id in ahead
+                       and any(m.started.values())] if bump >= ST.OPENING else [],
+        )
         rows.append(DraftRow(
             sport="fpl", ext_id=str(el["id"]),
             name=el.get("web_name") or f"{el.get('first_name','')} {el.get('second_name','')}".strip(),
@@ -800,6 +830,8 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                 "yellows": yc, "yc_to_ban": yc_to_ban, "yc90": yc90,
                 "susp_risk": yc_to_ban <= 1,
                 "p_start": round(p_start, 2), "depth_bump": round(bump, 2),
+                "start_why": start_why,
+                "started": [gw for gw, (s, _) in sorted(log.get(el["id"], {}).items()) if s],
                 # while he's out: how much of each window he should be there
                 # for, his start chance when fit, and when we expect him
                 "avail_near": round(share_near, 3), "avail_ros": round(share_ros, 3),

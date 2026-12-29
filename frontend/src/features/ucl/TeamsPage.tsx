@@ -1,9 +1,18 @@
 import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
 import { fmt } from "@/shared/format";
-import { EmptyState, Legend, PosBadge, QueryView, Section } from "@/shared/ui";
+import { EmptyState, Fold, Legend, PosBadge, QueryView } from "@/shared/ui";
 
 const startPct = (p: Api["PlayerRow"]) => (p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–");
+
+function FixtureChip({ c }: { c: Api["UclTeamsResponse"]["teams"][number]["fixtures"][number] }) {
+  return (
+    <span className="rounded px-2 py-1 text-xs" style={{ background: FDR_BG[c.difficulty] }}
+      title={`MD${c.matchday} · difficulty ${c.difficulty}/5`}>
+      MD{c.matchday} {c.home ? "v" : "@"} {c.oppCode || c.opp.slice(0, 3).toUpperCase()}
+    </span>
+  );
+}
 
 export default function TeamsPage() {
   const q = $api.useQuery("get", "/api/ucl/teams");
@@ -13,29 +22,30 @@ export default function TeamsPage() {
 function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
   if (d.teams.length === 0) return <EmptyState title="No team data yet" hint="Waiting for the first sync." />;
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       <p className="text-sm text-[var(--muted)]">
-        One card per club, easiest fixture run first: strength, the next five matchdays, a formation-legal probable
+        Tap a club to open its card. Easiest fixture run first: strength, the next five matchdays, a formation-legal probable
         XI with start chances, set-piece duty, injury and rotation doubts, and anyone our roster still lists here who
         has moved on.
       </p>
       {d.teams.map((t) => (
-        <Section
+        <Fold
           key={t.teamId}
           title={t.team}
           right={
-            <span className="text-xs text-[var(--muted)]">
-              {t.tier} · atk {fmt(t.attackRating, 2)} · def {fmt(t.defenceRating, 2)}
-            </span>
+            <>
+              <span className="text-xs text-[var(--muted)]">{t.tier}</span>
+              {t.fixtures[0] && <FixtureChip c={t.fixtures[0]} />}
+            </>
           }
         >
-          <div className="card space-y-3 p-3">
+          <>
+            <div className="text-xs text-[var(--muted)]">
+              attack {fmt(t.attackRating, 2)} · defence {fmt(t.defenceRating, 2)}
+            </div>
             <div className="flex flex-wrap gap-1">
               {t.fixtures.map((c) => (
-                <span key={c.matchday} className="rounded px-2 py-1 text-xs" style={{ background: FDR_BG[c.difficulty] }}
-                  title={`MD${c.matchday} · difficulty ${c.difficulty}/5`}>
-                  MD{c.matchday} {c.home ? "v" : "@"} {c.oppCode || c.opp.slice(0, 3).toUpperCase()}
-                </span>
+                <FixtureChip key={c.matchday} c={c} />
               ))}
               {t.fixtures.length === 0 && <span className="text-xs text-[var(--muted)]">no upcoming league-phase fixtures</span>}
             </div>
@@ -113,14 +123,14 @@ function Teams({ d }: { d: Api["UclTeamsResponse"] }) {
                 {t.bench.map((p) => `${p.name} (${p.position}, ${startPct(p)})`).join(", ")}
               </div>
             )}
-          </div>
-        </Section>
+          </>
+        </Fold>
       ))}
       <Legend
         items={[
           ["Fixture chip", "difficulty 1 (green) … 5 (red); v / @ = home / away"],
-          ["tier / atk / def", "club strength: atk >1 scores more than average, def >1 concedes more"],
-          ["PK / FK / CK", "penalty / free-kick / corner duty (best guess — set_piece_roles corrects it)"],
+          ["attack / defence", "club strength: attack above 1 scores more than average, defence above 1 concedes more"],
+          ["PK / FK / CK", "penalty / free-kick / corner duty (best guess)"],
           ["→FWD", "our position label vs the role they've actually been playing"],
           ["✓ / ⑂", "in the confirmed starting XI / confirmed benched"],
           ["Hot", "recent goal involvement per 90"],

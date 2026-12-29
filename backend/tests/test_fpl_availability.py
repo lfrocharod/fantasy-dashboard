@@ -155,7 +155,8 @@ def test_a_doubt_is_about_this_week():
     p = _board(FIT, _el(2, 2, status="d", news="Knock - 50% chance of playing",
                         chance_of_playing_next_round=50))["2"]
     share = [x / f for x, f in zip(_xpts(p), fit, strict=True)]
-    assert share[:3] == pytest.approx([0.5, 0.75, 0.875], abs=0.02) and share[-1] > 0.95
+    # half a chance to play is a good quarter of his usual chance to start
+    assert share[:3] == pytest.approx([0.28, 0.64, 0.82], abs=0.02) and share[-1] > 0.95
 
 
 def test_the_understudy_gains_only_while_the_starter_is_out():
