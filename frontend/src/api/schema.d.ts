@@ -1361,10 +1361,17 @@ export interface components {
             doubts: components["schemas"]["FplPlayer"][];
             /** Fixtures */
             fixtures: components["schemas"]["ClubCell"][];
+            /**
+             * Formation
+             * @default
+             */
+            formation: string;
             /** Keyplayers */
             keyPlayers: components["schemas"]["FplPlayer"][];
             /** Others */
             others: components["schemas"]["FplPlayer"][];
+            /** Pitch */
+            pitch: components["schemas"]["PitchSpot"][][];
             /** Probablexi */
             probableXi: components["schemas"]["FplPlayer"][];
             /** Setpieces */
@@ -3583,6 +3590,13 @@ export interface components {
             teamId?: number | null;
             /** Teamname */
             teamName?: string | null;
+        };
+        /** PitchSpot */
+        PitchSpot: {
+            /** Extid */
+            extId: string;
+            /** X */
+            x: number;
         };
         /** PlanRow */
         PlanRow: {
