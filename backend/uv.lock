@@ -642,6 +642,11 @@ ml = [
     { name = "pyarrow" },
     { name = "scikit-learn" },
 ]
+model = [
+    { name = "joblib" },
+    { name = "pandas" },
+    { name = "scikit-learn" },
+]
 sources = [
     { name = "pandas" },
     { name = "soccerdata" },
@@ -660,11 +665,12 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.13" },
     { name = "bcrypt", specifier = ">=4.2" },
     { name = "cryptography", specifier = ">=43" },
+    { name = "fantasy", extras = ["model"], marker = "extra == 'ml'" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "joblib", marker = "extra == 'ml'", specifier = ">=1.4" },
+    { name = "joblib", marker = "extra == 'model'", specifier = ">=1.4" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "pandas", marker = "extra == 'ml'", specifier = ">=2.2" },
+    { name = "pandas", marker = "extra == 'model'", specifier = ">=2.2" },
     { name = "pandas", marker = "extra == 'sources'", specifier = ">=2.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pulp", marker = "extra == 'jobs'", specifier = ">=3.3,<4" },
@@ -673,12 +679,12 @@ requires-dist = [
     { name = "pyjwt", specifier = ">=2.9" },
     { name = "python-dateutil", marker = "extra == 'jobs'", specifier = ">=2.9" },
     { name = "rapidfuzz", marker = "extra == 'jobs'", specifier = ">=3.9" },
-    { name = "scikit-learn", marker = "extra == 'ml'", specifier = ">=1.5" },
+    { name = "scikit-learn", marker = "extra == 'model'", specifier = ">=1.5" },
     { name = "soccerdata", marker = "extra == 'sources'", specifier = ">=1.8" },
     { name = "sqlalchemy", specifier = ">=2.0.30" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
-provides-extras = ["jobs", "ml", "sources"]
+provides-extras = ["jobs", "model", "ml", "sources"]
 
 [package.metadata.requires-dev]
 dev = [

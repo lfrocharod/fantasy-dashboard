@@ -50,19 +50,20 @@ def test_it_is_off_until_switched_on_in_production(
     assert TestClient(scheduled.app).post("/").json() == {"result": "off"} and synced == []
 
 
-def test_only_vercels_scheduler_can_reach_it() -> None:
-    (job,) = CONFIG["schedules"].values()
+@pytest.mark.parametrize(("name", "module"), [("fpl-nba", "sync_asgi"), ("fpl-model", "model_asgi")])
+def test_only_vercels_scheduler_can_reach_it(name: str, module: str) -> None:
+    job = CONFIG["schedules"][name]
     service = CONFIG["services"][job["service"]]
-    assert service["entrypoint"] == "sync_asgi:app"
+    assert service["entrypoint"] == f"{module}:app"
     # this trigger is what makes the function private; the build names it `fastapi`
-    assert service["functions"]["sync_asgi.py"]["experimentalTriggers"] == [{"type": "schedule/v1beta"}]
+    assert service["functions"][f"{module}.py"]["experimentalTriggers"] == [{"type": "schedule/v1beta"}]
     assert job["function"] == "fastapi"
     assert job["service"] not in {r["destination"]["service"] for r in CONFIG["rewrites"]}
     assert CONFIG["git"]["deploymentEnabled"] == {"**": False, "main": True}  # no previews that could run it
 
 
 def test_it_runs_hourly_in_the_day_and_within_vercels_limit() -> None:
-    (job,) = CONFIG["schedules"].values()
+    job = CONFIG["schedules"]["fpl-nba"]
     assert (job["schedule"], job["timezone"]) == ("5 5-22 * * *", "America/Mexico_City")
     assert CONFIG["services"]["sync"]["functions"]["sync_asgi.py"]["maxDuration"] == 300
 

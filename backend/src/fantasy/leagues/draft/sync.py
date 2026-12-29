@@ -428,13 +428,20 @@ def _fpl_model(db: DB, data: dict, next_gw: int) -> None:
     serve.run(db, data, next_gw, say=lambda m: _log(f"ml: {m}"))
 
 
-def predict_fpl(db: DB) -> None:
+def predict_fpl(db: DB, stored: bool = False) -> None:
     """Only the learned model's part of the FPL sync: the trained model is on
     the home machine even when the board is synced elsewhere. That board picks
     its numbers up on its next sync."""
     from fantasy.leagues.fpl.board import bootstrap
 
     data = bootstrap()
+    if stored:  # the model in the database, where no files are kept
+        from fantasy.ml import serve
+        from fantasy.ml.stored import load_or_train
+
+        model = load_or_train(db, serve.season_label(data.get("events") or {}), _log)
+        serve.predict(db, model, data, _next_gw(data), say=_log)
+        return
     _fpl_model(db, data, _next_gw(data))
 
 

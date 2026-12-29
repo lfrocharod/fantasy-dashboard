@@ -46,9 +46,25 @@ where documents.key = 'sync.times' order by 1, 2;
 nothing to do. It's the process's own count, which can differ from Vercel's. The
 last 60 days are kept.
 
+## The FPL model
+
+`fpl-model` runs once a day at about 21:35, early enough for a deadline at five the
+next morning; the 22:05 sync uses its numbers. It predicts the six gameweeks
+ahead with the learned model. pandas and scikit-learn are too big for the hourly
+sync, so it's a service of its own with its own package list (`model/`). Vercel
+installs what doesn't fit in the function when it starts.
+
+It trains only if the database has no model for this season, or if it was made with
+other package versions. The model is in `documents` as `fpl.model`, encrypted with
+`WEB_CRYPTO_KEY`: loading one can run code, so only what the app itself wrote is
+loaded. After changing a dependency in `backend/`, run `uv lock` in `model/` too.
+
+Measured on a laptop on one processor: 13 seconds of processor time a day and
+314 MB of memory. Training takes it to 47 seconds and 539 MB.
+
 ## Switching it off
 
-At once: disable `fpl-nba` (the NFL is in it too) on the same **Schedules** page. It stays disabled
+At once: disable `fpl-nba` (the NFL is in it too) and `fpl-model` on the same **Schedules** page. They stay disabled
 through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 
 ## Replacing the GitHub sync

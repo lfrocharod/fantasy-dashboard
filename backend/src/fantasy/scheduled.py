@@ -18,9 +18,13 @@ import os
 import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 import httpx
 from fastapi import FastAPI
+
+if TYPE_CHECKING:
+    from fantasy.core.db import DB
 
 LEAGUES = ("fpl", "nfl", "nba")
 SYNC_AFTER = 0.5  # hours: younger data is left alone. Two runs can start 45 minutes apart
@@ -104,7 +108,8 @@ def report(
     """Save what each league's sync took, and tell the phone which league keeps
     failing. Never raises.
 
-    `sync.times` is {day: {league: [syncs, seconds, processor seconds]}}, with the
+    `sync.times` is {day: {league: [syncs, seconds, processor seconds]}} ("model" is
+    the daily FPL model), with the
     whole run under "run": that one also has starting up and the runs that found
     nothing to do. A league that failed is told once a day, from 8:00, and only
     once its data is old: the next run often puts it right."""
@@ -118,13 +123,8 @@ def report(
         db = DB(Env.load().database_url)
         try:
             day = now.date().isoformat()
-            times = db.get_document(TIMES) or {}
-            today = times.setdefault(day, {})
             total = time.process_time()
-            for lg, (wall, cpu) in {**spent, "run": (took, total - _counted)}.items():
-                n, w, c = today.get(lg, (0, 0, 0))
-                today[lg] = [n + 1, round(w + wall, 1), round(c + cpu, 2)]
-            db.put_document(TIMES, {d: times[d] for d in sorted(times)[-KEEP_DAYS:]})
+            _count(db, day, {**spent, "run": (took, total - _counted)})
             _counted = total
 
             told = {lg: d for lg, d in (db.get_document(TOLD) or {}).items() if lg in failed}
@@ -144,6 +144,15 @@ def report(
         return f"times: not saved ({type(e).__name__})"
 
 
+def _count(db: DB, day: str, spent: Mapping[str, tuple[float, float]]) -> None:
+    times = db.get_document(TIMES) or {}
+    today = times.setdefault(day, {})
+    for name, (wall, cpu) in spent.items():
+        n, w, c = today.get(name, (0, 0, 0))
+        today[name] = [n + 1, round(w + wall, 1), round(c + cpu, 2)]
+    db.put_document(TIMES, {d: times[d] for d in sorted(times)[-KEEP_DAYS:]})
+
+
 _counted = 0.0  # processor time of this process already in `sync.times`
 
 
@@ -158,4 +167,47 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 def scheduled_run(path: str) -> dict[str, str]:
     result = run()
     print(f"[fantasy] scheduled sync: {result}", flush=True)
+    return {"result": result}
+
+
+# ---- the FPL model, once a day in a service of its own (model/ at the top of the repository) ------
+
+
+def model_run() -> str:
+    """Predict the FPL gameweeks ahead; the next sync mixes them into the board. It
+    trains first if the database has no model for this season (fantasy/ml/stored.py)."""
+    if not switched_on():
+        return "off"
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    os.environ.setdefault("FANTASY_CACHE_DIR", "/tmp/fantasy")  # the only place it can write
+
+    from fantasy import daily, season
+    from fantasy.config import Env
+    from fantasy.core.db import DB
+    from fantasy.leagues.draft import sync
+
+    if season.current()["fpl"] != "active":
+        return "season over"
+    began = time.monotonic()
+    db = DB(Env.load().database_url)
+    try:
+        sync.predict_fpl(db, stored=True)
+        _count(db, datetime.now(daily.ZONE).date().isoformat(),
+               {"model": (time.monotonic() - began, time.process_time())})
+    except Exception as e:
+        # the message could hold an address; the kind of error is enough to go by
+        raise SyncFailed(f"FPL model ({type(e).__name__})") from None
+    finally:
+        db.close()
+    return "predicted"
+
+
+model_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@model_app.api_route("/{path:path}", methods=["POST"])
+def scheduled_model(path: str) -> dict[str, str]:
+    result = model_run()
+    print(f"[fantasy] FPL model: {result}", flush=True)
     return {"result": result}

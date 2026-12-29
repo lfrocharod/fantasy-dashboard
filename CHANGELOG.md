@@ -29,6 +29,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - One phone message a day, only when there's something to do: FPL and Champions
   League deadlines, NBA pickups and lineups. It comes from whichever machine
   syncs first after 8:00. An NBA starter ruled out later in the day is told once.
+- The FPL model's predictions come from the website's host once a day, with the
+  model in the database, so they no longer need the home machine.
 - A finished season rests: updates, phone messages and warnings stop a week after
   a league's final, and its pages say how it ended. Once a week the app looks
   whether the next season is open, tells your phone, and Settings starts it with
