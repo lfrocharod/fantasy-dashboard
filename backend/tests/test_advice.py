@@ -94,19 +94,60 @@ def _decide(rnd: int = 20, start: str = "ab", mine: str = "ac", **proj: float) -
 
 @pytest.mark.db
 def test_advice_changes_until_the_round_begins_and_never_after(session: Session) -> None:
-    X.save(session, "fpl", 2026, _decide())
-    X.save(session, "fpl", 2026, _decide(start="bc", a=1, b=4, c=3))  # a later sync knows better
+    X.save(session, "nfl", 2026, _decide())
+    X.save(session, "nfl", 2026, _decide(start="bc", a=1, b=4, c=3))  # a later sync knows better
     session.commit()
-    row = session.get_one(M.AdviceLog, KEY)
+    row = session.get_one(M.AdviceLog, (2026, "nfl", 20, "lineup"))
     assert row.advice["start"] == ["b", "c"] and row.predicted_gain == 3
 
     # it has begun: only what you fielded can still be filled in
-    X.save(session, "fpl", 2026, X.Decision(20, None, X.Lineup(["a", "b"])))
-    X.save(session, "fpl", 2026, X.Decision(19, None, X.Lineup(["a", "b"])))  # never advised in time
+    X.save(session, "nfl", 2026, X.Decision(20, None, X.Lineup(["a", "b"])))
+    X.save(session, "nfl", 2026, X.Decision(19, None, X.Lineup(["a", "b"])))  # never advised in time
     session.commit()
     session.refresh(row)
     assert row.advice["start"] == ["b", "c"] and row.choice["start"] == ["a", "b"] and row.predicted_gain == 2
-    assert session.get(M.AdviceLog, (2026, "fpl", 19, "lineup")) is None
+    assert session.get(M.AdviceLog, (2026, "nfl", 19, "lineup")) is None
+
+
+@pytest.mark.db
+def test_an_fpl_lineup_counts_as_you_set_it(session: Session) -> None:
+    X.save(session, "fpl", 2026, X.Decision(20, X.Lineup(["a", "b"]), None, {"a": 5}, names={"a": "Ann"}))
+    X.save(session, "fpl", 2026, X.Decision(20, None, X.Lineup(["a", "c"], bench=["b"]), names={"c": "Cy"}))
+    X.save(session, "fpl", 2026, X.Decision(20, None, X.Lineup(["a", "b"], bench=["c"])))  # b came on for c
+    row = session.get_one(M.AdviceLog, KEY)
+    assert row.choice["start"] == ["a", "c"] and row.advice["names"] == {"a": "Ann", "c": "Cy"}
+
+
+@pytest.mark.db
+def test_moves_are_what_was_advised_before_your_first_one(session: Session) -> None:
+    def saw(squad: str, out: str | None = "b", in_: str = "x") -> M.AdviceLog:
+        X.save(session, "fpl", 2026, X.Moves(20, list(squad), None if out is None else list(out), list(in_),
+                                             {"b": 1, "c": 2, "x": 4, "y": 3}, {"x": "Xi", "y": "Yo"}))
+        return session.get_one(M.AdviceLog, (2026, "fpl", 20, "moves"))
+
+    row = saw("abc")
+    assert row.predicted_gain == 3 and row.advice["in"] == ["x"]
+    assert saw("abc", out="c", in_="y").predicted_gain == 1  # nothing done yet: the newest advice counts
+    # you bring in z for a: what's advised for that squad is about something else
+    assert saw("bcz", out="b", in_="x").advice["in"] == ["y"]
+    assert row.choice == {"out": ["a"], "in": ["z"]}
+    assert saw("bdz", out=None).choice == {"out": ["a", "c"], "in": ["d", "z"]}  # and one more before the deadline
+    X.save(session, "fpl", 2026, X.Moves(19, ["a"]))  # nothing was advised in time
+    assert session.get(M.AdviceLog, (2026, "fpl", 19, "moves")) is None
+
+    for pid, pts in {"a": 6, "c": 2, "d": 1, "y": 9, "z": 2}.items():
+        session.add(M.ModelPrediction(sport="fpl", round=20, ext_id=pid, model="fpl_ep", predicted=1, actual=pts))
+    session.flush()
+    assert X.settle(session, "fpl", 2026, NOW) == 1
+    assert row.actual_gain == (9 - 2) - (1 + 2 - 6 - 2) and row.advice["points"]["z"] == 2
+    assert saw("abc").advice["in"] == ["y"]  # it's done
+
+
+@pytest.mark.db
+def test_no_move_is_a_choice_too(session: Session) -> None:
+    X.save(session, "fpl", 2026, X.Moves(20, ["a", "b"], ["b"], ["x"], {"b": 1, "x": 3}))
+    X.save(session, "fpl", 2026, X.Moves(20, ["b", "a"]))  # the deadline has passed
+    assert session.get_one(M.AdviceLog, (2026, "fpl", 20, "moves")).choice == {"out": [], "in": []}
 
 
 @pytest.mark.db
@@ -150,9 +191,9 @@ def test_an_fpl_gameweek_from_the_advice_to_the_minutes_played(session: Session)
     league = session.get_one(M.League, "fpl")
     league.current_round = 20
     session.commit()
-    assert X.record("fpl", NOW) == "advice: 1 saved, 0 settled"
+    assert X.record("fpl", NOW) == "advice: 2 saved, 0 settled"  # the lineup, and to keep your squad
     row = session.get_one(M.AdviceLog, KEY)
-    assert session.scalar(text("select choice is null from advice_log"))  # yours comes after the deadline
+    assert session.scalars(text("select choice is null from advice_log")).all() == [True, True]  # after the deadline
     assert "MID4" in row.advice["start"] and row.advice["bench"][0] == "FWD2" and row.advice["plays"]["MID4"] == 0.5
 
     # the deadline has passed: you started FWD2 and had MID4 on the bench
@@ -176,6 +217,8 @@ def test_an_fpl_gameweek_from_the_advice_to_the_minutes_played(session: Session)
     X.record("fpl", NOW + timedelta(days=5))
     session.refresh(row)
     assert row.settled_at is not None and row.actual_gain == -2
+    moves = session.get_one(M.AdviceLog, (2026, "fpl", 20, "moves"))
+    assert moves.choice == {"out": [], "in": []} and moves.actual_gain == 0
 
 
 @pytest.mark.db
@@ -193,11 +236,13 @@ def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.Monke
     session.add_all([M.MySquad(matchday=7, player_id=i, is_starter=i > 4, is_captain=i == 15)
                      for i in range(1, 16)])
     who = [{"playerId": i, "xpts": i} for i in range(1, 16)]
-    doc = {"matchday": 7, "bestXI": who[:11], "bench": who[11:], "captains": {"safePick": {"playerId": 11}}}
+    doc = {"matchday": 7, "bestXI": who[:11], "bench": who[11:], "captains": {"safePick": {"playerId": 11}},
+           "transfers": [{"out": who[0], "in": {"playerId": 99, "name": "P99", "xpts": 3.5}}]}
     session.add(M.Document(key="ucl.optimizer", payload=doc))
     session.commit()
 
-    assert X.record("ucl", NOW) == "advice: 1 saved, 0 settled"
+    monkeypatch.setattr(X, "_from_uefa", lambda _md: [])
+    assert X.record("ucl", NOW) == "advice: 2 saved, 0 settled"
     row = session.get_one(M.AdviceLog, (2026, "ucl", 7, "lineup"))
     assert row.predicted_gain == (66 + 11) - (110 + 15)
     assert X.record("ucl", kickoff) == "advice: 0 saved, 0 settled"  # locked
@@ -212,9 +257,35 @@ def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.Monke
     session.flush()
     session.add(M.PlayerScore(player_id=99, matchday=7, points=2, final=True))
     session.commit()
-    assert X.record("ucl", kickoff + timedelta(days=4)) == "advice: 0 saved, 1 settled"
+    assert X.record("ucl", kickoff + timedelta(days=4)) == "advice: 0 saved, 2 settled"
     session.refresh(row)
     assert row.actual_gain == 4
+    moves = session.get_one(M.AdviceLog, (2026, "ucl", 7, "moves"))
+    assert moves.predicted_gain == 2.5 and moves.choice == {"out": [], "in": []} and moves.actual_gain == 2 - 1
+
+
+@pytest.mark.db
+def test_results_an_update_missed_come_from_uefas_own_list(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    session.add_all([M.Team(uefa_team_id=i, name=str(i)) for i in (1, 2)])
+    session.flush()
+    session.add_all([M.Player(uefa_player_id=i, name=f"P{i}", team_id=i, position="MID") for i in (1, 2)])
+    session.add(M.Fixture(uefa_match_id=1, matchday=6, home_team_id=1, away_team_id=2,
+                          kickoff=NOW - timedelta(days=9), status="finished"))
+    session.flush()
+    # "final" and nil for everyone at club 2: that's a result nobody fetched
+    session.add_all([M.PlayerScore(player_id=i, matchday=6, points=4 if i == 1 else 0, final=True) for i in (1, 2)])
+    session.flush()
+    asked: list[int] = []
+
+    def uefa(*rows: tuple[int, int, int]) -> None:
+        monkeypatch.setattr(X, "_from_uefa", lambda md: [asked.append(md), *rows][1:])
+
+    uefa((1, 1, 4), (2, 2, 0))  # UEFA doesn't have it either
+    assert X._ucl_points(session, 6, NOW) is None
+    uefa((1, 1, 5), (2, 2, 7))
+    assert X._ucl_points(session, 6, NOW) == ({"1": 5.0, "2": 7.0}, None) and asked == [6, 6]
+    session.execute(text("update player_scores set points = 3 where player_id = 2"))
+    assert X._ucl_points(session, 6, NOW) == ({"1": 4.0, "2": 3.0}, None) and asked == [6, 6]  # all here
 
 
 @pytest.mark.db

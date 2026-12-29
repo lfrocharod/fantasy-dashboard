@@ -163,6 +163,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
             ["/nfl/standings", "NFL league"],
             ["/nba/lineup", "NBA lineups"],
             ["/nba/players", "NBA streams"],
+            ["/advice", "How past advice did"],
           ].map(([to, label]) => (
             <Link key={to} to={to} className="btn">
               {label}

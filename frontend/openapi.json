@@ -1,6 +1,180 @@
 {
   "components": {
     "schemas": {
+      "AdviceLeague": {
+        "properties": {
+          "league": {
+            "enum": [
+              "UCL",
+              "FPL",
+              "NFL",
+              "NBA"
+            ],
+            "title": "League",
+            "type": "string"
+          },
+          "lineups": {
+            "items": {
+              "$ref": "#/components/schemas/AdviceRound"
+            },
+            "title": "Lineups",
+            "type": "array"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/AdviceRound"
+            },
+            "title": "Moves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "league",
+          "lineups",
+          "moves"
+        ],
+        "title": "AdviceLeague",
+        "type": "object"
+      },
+      "AdvicePage": {
+        "properties": {
+          "leagues": {
+            "items": {
+              "$ref": "#/components/schemas/AdviceLeague"
+            },
+            "title": "Leagues",
+            "type": "array"
+          }
+        },
+        "required": [
+          "leagues"
+        ],
+        "title": "AdvicePage",
+        "type": "object"
+      },
+      "AdvicePlayer": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          }
+        },
+        "required": [
+          "name",
+          "points"
+        ],
+        "title": "AdvicePlayer",
+        "type": "object"
+      },
+      "AdviceRound": {
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/AdviceSide"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "number"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain"
+          },
+          "rebuilt": {
+            "title": "Rebuilt",
+            "type": "boolean"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "you": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdviceSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "round",
+          "expected",
+          "app",
+          "you",
+          "gain",
+          "rebuilt"
+        ],
+        "title": "AdviceRound",
+        "type": "object"
+      },
+      "AdviceSide": {
+        "properties": {
+          "captain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdvicePlayer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdvicePlayer"
+            },
+            "title": "Out",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/AdvicePlayer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          }
+        },
+        "required": [
+          "points",
+          "players",
+          "out",
+          "captain"
+        ],
+        "title": "AdviceSide",
+        "type": "object"
+      },
       "Alert": {
         "properties": {
           "href": {
@@ -10693,6 +10867,55 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/advice": {
+      "get": {
+        "operationId": "advice_page",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvicePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "advice"
+        ]
+      }
+    },
     "/api/auth": {
       "delete": {
         "operationId": "auth_logout",

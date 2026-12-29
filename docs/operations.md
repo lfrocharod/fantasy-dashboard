@@ -93,12 +93,18 @@ their data is more than 2 hours old. It's off until you switch it on: see
 
 ## The advice log
 
-`advice_log` keeps the lineup each league's page advised beside the one you
-fielded, so the advice can be judged on real points. `fantasy sync all` writes it
-after each league (`src/fantasy/advice.py`); the advice is final once the round
-begins. FPL and the Champions League are settled when their points are in; FPL's
-automatic substitutions count for both lineups. If it can't be saved, the log
-says `advice not saved` and the sync carries on.
+`advice_log` keeps what each league's page advised beside what you did, so the
+advice can be judged on real points: the lineup, FPL's claims and free agents, and
+Champions League transfers. `fantasy sync all` writes it after each league
+(`src/fantasy/advice.py`). A lineup is final once the round begins, a claim or a
+transfer once your squad changes. FPL and the Champions League are settled when
+their points are in; FPL's automatic substitutions count for both lineups. If it
+can't be saved, the log says `advice not saved` and the sync carries on.
+
+Home links to the page that shows it, `/advice`. FPL gameweeks and Champions
+League matchdays from before the log began are worked out from the predictions
+saved in time (`src/fantasy/advice_past.py`) and marked with a star: the app had
+no such page then, so nobody saw that advice.
 
 To undo it, revert the change; the unused table can stay. To remove it too, after
 the revert is live: `drop table advice_log` and `update alembic_version set
