@@ -42,13 +42,3 @@ def fixtures(session: DB) -> S.UclFixturesResponse:
 @router.get("/optimizer", response_model=S.UclOptimizerResponse)
 def optimizer(session: DB) -> S.UclOptimizerResponse:
     return V.optimizer_page(session)
-
-
-@router.get("/rivals", response_model=S.UclRivalsResponse)
-def rivals(session: DB) -> S.UclRivalsResponse:
-    return V.rivals_page(session)
-
-
-@router.get("/league", response_model=S.LeagueResponse)
-def league(session: DB) -> S.LeagueResponse:
-    return V.league_page(session)

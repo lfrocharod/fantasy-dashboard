@@ -4,7 +4,7 @@
   "git": { "deploymentEnabled": { "**": false, "main": true } },
   "schedules": {
     "fpl-nba": {
-      "schedule": "5 5-22 * * *",
+      "schedule": "5 5-23 * * *",
       "timezone": "America/Mexico_City",
       "service": "sync",
       "function": "fastapi"
@@ -17,6 +17,18 @@
     },
     "nba-check-weekend": {
       "schedule": "20,35,50 10-21 * * 0,6",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
+    "ucl-check": {
+      "schedule": "20,35,50 8-16 * * 2-4",
+      "timezone": "America/Mexico_City",
+      "service": "sync",
+      "function": "fastapi"
+    },
+    "ucl-check-final": {
+      "schedule": "20,35,50 8-16 * 5,6 6",
       "timezone": "America/Mexico_City",
       "service": "sync",
       "function": "fastapi"

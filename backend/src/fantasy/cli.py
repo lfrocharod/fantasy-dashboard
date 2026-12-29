@@ -46,20 +46,29 @@ def _log(msg: str) -> None:
 
 
 def _sync_ucl(args: argparse.Namespace) -> int:
+    from fantasy.config import Env
+    from fantasy.core.db import DB
     from fantasy.leagues.ucl import live_window, pipeline
 
-    mode = args.mode
-    if args.if_live and not live_window.should_run_live():
+    mode = getattr(args, "mode", "fast")
+    if getattr(args, "if_live", False) and not live_window.should_run_live():
         # Nothing in play: exit before touching the network or the database.
         return 0
     ns = argparse.Namespace(
-        matchday=args.matchday,
+        matchday=getattr(args, "matchday", None),
         skip_sources=mode != "full",
         live=mode == "live",
-        samples=args.samples,
-        dry_run=args.dry_run,
+        samples=getattr(args, "samples", None),
+        dry_run=getattr(args, "dry_run", False),
     )
-    return pipeline.run(ns)
+    if ns.dry_run:
+        return pipeline.run(ns)
+    db = DB(Env.load().database_url)
+    try:
+        with db.sync_lock("ucl", getattr(args, "wait", 120)) as held:
+            return 0 if _filled_in(db, "ucl", args, held) else pipeline.run(ns)
+    finally:
+        db.close()
 
 
 def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool:
@@ -68,7 +77,7 @@ def _filled_in(db: DB, sport: str, args: argparse.Namespace, held: bool) -> bool
     min_age = getattr(args, "min_age", None)
     if min_age is None:
         return False
-    age = db.board_ages().get(sport)
+    age = (db.data_ages() if sport == "ucl" else db.board_ages()).get(sport)
     if held and (_just_started(db, sport) if age is None else age > min_age):
         return False
     args.skipped = True

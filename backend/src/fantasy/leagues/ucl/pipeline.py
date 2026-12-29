@@ -1,6 +1,6 @@
 """Orchestrator for one UCL ingestion pass. Idempotent (all upserts are keyed)
-and degrades: a failure fetching your squad or the external xG source doesn't
-stop the public data + projections from being written.
+and degrades: a failure of an outside source doesn't stop UEFA's own data and the
+projections from being written. Your squad comes from the database (team.py).
 
     fantasy sync ucl                    # fast: UEFA feeds + projections + optimizer
     fantasy sync ucl --mode full        # + the recent-form scrape
@@ -12,18 +12,18 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from fantasy import MODEL_VERSION
 from fantasy.config import Docs, Env, Keys
 from fantasy.core.db import DB
-from fantasy.core.joblog import print_exception, reason
+from fantasy.core.joblog import print_exception
 from fantasy.leagues.ucl import fetch, live_window, rules
-from fantasy.leagues.ucl.client import UefaAuthError, UefaClient
+from fantasy.leagues.ucl.client import UefaClient, UefaRefused
 from fantasy.leagues.ucl.model import club_strength, team_strength
-from fantasy.leagues.ucl.model.chips import chips_played
 from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import (
@@ -33,7 +33,7 @@ from fantasy.leagues.ucl.model.projections import (
     fitness,
     project_player,
 )
-from fantasy.leagues.ucl.types import Fixture, LeagueEntry, Player, Team
+from fantasy.leagues.ucl.types import Fixture, Player, SquadPick, Team, TeamSheet
 
 
 def _log(m: str) -> None:
@@ -59,23 +59,10 @@ class _DryDB:
 
 def _load_samples(path: Path) -> dict:
     out = {}
-    for name in ("players", "fixtures", "teams", "my_team", "league", "private_leagues", "form"):
+    for name in ("players", "fixtures", "teams", "my_team", "form"):
         f = path / f"{name}.json"
         out[name] = json.loads(f.read_text()) if f.exists() else None
     return out
-
-
-def _decrypt_token(db, env: Env) -> str | None:
-    enc = db.get_settings([Keys.UEFA_TOKEN]).get(Keys.UEFA_TOKEN)
-    if not enc or not env.web_crypto_key:
-        return None
-    try:
-        from fantasy.core.secretbox import decrypt
-
-        return decrypt(enc)
-    except Exception as e:  # noqa: BLE001
-        _log(f"could not decrypt stored UEFA token: {reason(e)}")
-        return None
 
 
 def run(args: argparse.Namespace) -> int:
@@ -89,25 +76,18 @@ def run(args: argparse.Namespace) -> int:
     ok = True
 
     try:
-        cfg = db.get_settings(
-            [Keys.MODEL_PARAMS, Keys.MATCHDAY_OVERRIDE, Keys.LEAGUE_ID,
-             Keys.LEAGUE_CODE, Keys.ENTRY_ID]
-        )
+        cfg = db.get_settings([Keys.MODEL_PARAMS, Keys.MATCHDAY_OVERRIDE])
         params = ModelParams.load(cfg.get(Keys.MODEL_PARAMS))
         samples = _load_samples(Path(args.samples)) if args.samples else None
-        token = None if samples else _decrypt_token(db, env)
 
-        with UefaClient(token=token, bust_cache=getattr(args, "live", False)) as client:
+        with UefaClient(bust_cache=getattr(args, "live", False)) as client:
             # ---- 1. public feeds -----------------------------------
             teams: dict[int, Team] = {}
             if samples:
                 fixtures, tf, md_info = fetch.parse_fixtures(samples["fixtures"] or {})
                 players, tp = fetch.parse_players(samples["players"] or {}, _finished_matches(fixtures))
                 tt = fetch.parse_teams(samples["teams"] or {})
-                league_codes = []
             else:
-                conf = client.get_config()
-                league_codes = _league_codes(conf)
                 tt = fetch.parse_teams(client.get_teams())
                 fixtures, tf, md_info = fetch.parse_fixtures(client.get_fixtures())
                 md_guess = _resolve_md(cfg, md_info, args.matchday)
@@ -132,25 +112,14 @@ def run(args: argparse.Namespace) -> int:
                     except OSError as e:
                         _log(f"kickoff cache not written: {e}")
                 _write_matchday_meta(db, md_info, matchday)
-                if league_codes and not cfg.get(Keys.LEAGUE_CODE):
-                    db.set_setting(Keys.LEAGUE_CODE, league_codes[0])
 
-            # ---- 2. authed: squad + mini-league ------------------
-            picks: list = []
-            sheet = None  # UEFA's own matchday summary for the squad
-            guid = cfg.get(Keys.ENTRY_ID) or ""
-            if samples:
-                picks = _private_from_samples(db, samples, matchday, args.dry_run)
-            elif token and guid:
-                picks, sheet = _private_live(
-                    db, client, guid, matchday,
-                    cfg.get(Keys.LEAGUE_ID), cfg.get(Keys.LEAGUE_CODE) or (league_codes[0] if league_codes else ""),
-                    notes, settled_md=_settled_md(fixtures, matchday),
-                )
-            elif token and not guid:
-                notes.append("token present but no entry/GUID set in Settings")
-                _log(notes[-1])
-            db.set_setting(Keys.UEFA_AUTH_STATE, client.auth_state)
+            # ---- 2. your squad, as the app keeps it ---------------
+            picks: list[SquadPick] = []
+            sheet: TeamSheet | None = None  # what you changed between match days
+            if samples and samples.get("my_team") and not args.dry_run:
+                db.replace_my_squad(matchday, _sample_squad(samples["my_team"]))
+            if not args.dry_run:
+                picks, sheet = _squad(matchday)
 
             # ---- 3. external form (Understat) + xG/xA ----------
             stats = {}
@@ -256,14 +225,15 @@ def run(args: argparse.Namespace) -> int:
                 _print_top(projections, players)
 
             # ---- 6. optimizer + chips ------------------------
-            # Teams lock at a matchday's first kickoff, and changes saved after
-            # that apply to the next matchday (rules 2026/27), so once one is
-            # under way the advice plans the next. The 5-minute live refresh only
+            # Teams lock at a matchday's deadline, and changes saved after that
+            # apply to the next matchday (rules 2026/27), so from then on the
+            # advice plans the next. The 5-minute live refresh only
             # projects the current matchday: it leaves the last advice alone.
-            plan_md = _plan_matchday(matchday, md_live_now, proj_by_md)
+            locked = md_live_now or (samples is None and not args.dry_run and _locked(matchday))
+            plan_md = _plan_matchday(matchday, locked, proj_by_md)
             opt = None
             if not getattr(args, "live", False):
-                opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, picks, form_by_id, md_info)
+                opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, form_by_id)
                 if opt and plan_md != matchday:
                     opt["lockedMatchday"] = matchday
             if opt:
@@ -284,15 +254,13 @@ def run(args: argparse.Namespace) -> int:
 
             # ---- 7. live matchday state (CL overview) -------------------
             # Once a matchday game is live/finished: archive per-player actuals,
-            # turn the submitted squad into secured + projected-finish points
-            # after auto-subs, score every mini-league rival the same way, snap
-            # a history row, and (opt-in) push an alert when something's
-            # actionable.
+            # turn your squad into secured + projected-finish points after
+            # auto-subs, snap a history row, and (opt-in) push an alert when
+            # something's actionable.
             try:
                 _live_stage(
                     db, args, client, players, teams, fixtures,
-                    proj_by_md.get(matchday, []), picks, matchday,
-                    cfg.get(Keys.LEAGUE_ID), cfg.get(Keys.ENTRY_ID), notes,
+                    proj_by_md.get(matchday, []), picks, matchday, notes,
                     confirmed=confirmed_xi, reprojected=reprojected, sheet=sheet,
                 )
             except Exception as e:  # noqa: BLE001
@@ -331,22 +299,6 @@ def _plan_matchday(matchday: int, underway: bool, proj_by_md: dict[int, list]) -
     return matchday + 1 if underway and (matchday + 1) in proj_by_md else matchday
 
 
-def _league_codes(conf: dict) -> list[str]:
-    try:
-        v = conf["data"]["value"].get("leagueCode") or []
-        return [str(x).upper() for x in v if x]
-    except (KeyError, TypeError, AttributeError):
-        return []
-
-
-def _int_setting(db, key: str, default: int) -> int:
-    try:
-        v = db.get_settings([key]).get(key)
-        return int(v) if v not in (None, "") else default
-    except (ValueError, TypeError):
-        return default
-
-
 def _apply_live_scoring(client, players, fixtures, matchday: int) -> None:
     """Overlay UEFA's live scoring feeds onto the already-parsed players +
     fixtures for `matchday`: real per-player fantasy points + minutes, and the
@@ -358,6 +310,8 @@ def _apply_live_scoring(client, players, fixtures, matchday: int) -> None:
         try:
             feed = client.get_live_player_points()
             break
+        except UefaRefused:
+            raise
         except Exception as e:
             if attempt == 2:
                 raise
@@ -410,6 +364,8 @@ def _apply_live_scoring(client, players, fixtures, matchday: int) -> None:
                 pid = ps.get("pId")
                 if pid is not None:
                     minutes[int(pid)] = int(ps.get("oF") or 0)
+        except UefaRefused:
+            break
         except Exception:  # noqa: BLE001,S112
             continue
 
@@ -460,15 +416,15 @@ def _recent_played_md(fixtures, current_md: int, grace_hours: float = 54.0) -> i
 
 
 def _live_stage(db, args, client, players, teams, fixtures, projections, picks, matchday,
-                league_id, my_entry_id, notes, *, confirmed=None, reprojected=None,
+                notes, *, confirmed=None, reprojected=None,
                 sheet=None) -> None:
-    """Section 7: archive per-player actuals, build the live-state + live-rival
-    blobs, snapshot history, and (opt-in) push an alert. No-op until a matchday
-    game is live/finished; clears the blobs once the matchday is upcoming again.
+    """Section 7: archive per-player actuals, build the live-state
+    blob, snapshot history, and (opt-in) push an alert. No-op until a matchday
+    game is live/finished; clears the blob once the matchday is upcoming again.
     `confirmed` / `reprojected`: the current matchday's published team sheets and
-    this run's projections that know them; `sheet`: UEFA's summary of the
-    squad's matchday (see build_live_state)."""
-    from fantasy.leagues.ucl.model.live import build_live_rivals, build_live_state, matchday_settled
+    this run's projections that know them; `sheet`: what you
+    changed between match days (see build_live_state)."""
+    from fantasy.leagues.ucl.model.live import build_live_state
 
     dry = args.dry_run
     md_fx = [f for f in fixtures if f.matchday == matchday]
@@ -485,7 +441,6 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
         if prev is None:
             if not dry:
                 db.put_document(Docs.UCL_LIVE_STATE, None)
-                db.put_document(Docs.UCL_LIVE_RIVALS, None)
             return
         _log(f"live: MD{matchday} not started — keeping MD{prev} result")
         matchday, replay = prev, True
@@ -537,15 +492,10 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
          + (f" (no points in the feed for {len(lost)} finished clubs: kept what was saved)" if lost else ""))
 
     # 7b. my squad — secured / projected-finish after UEFA auto-subs. A replay
-    # reads the finished matchday's squad from UEFA again: it keeps correcting a
-    # matchday for hours (a Player of the Match bonus, its own score). With no
-    # squad at all it has nothing to score: build_live_state returns None.
+    # takes the squad stored for the finished matchday. With no squad at all it
+    # has nothing to score: build_live_state returns None.
     if replay:
-        live_picks, sheet = _replay_squad(db, client, my_entry_id, matchday, notes) if not dry else ([], None)
-        # saved before the deadline, with no sync until after the matchday: this
-        # is the squad that played, and the one transfers are counted from
-        if sheet and {p.player_id for p in live_picks} != {p.player_id for p in db.load_my_squad(matchday)}:
-            db.replace_my_squad(matchday, live_picks)
+        live_picks, sheet = _squad(matchday) if not dry else ([], None)
     else:
         live_picks = picks or (db.load_my_squad(matchday) if not dry else [])
     live = build_live_state(
@@ -563,36 +513,7 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
     if not dry:
         db.put_document(Docs.UCL_LIVE_STATE, live)
 
-    # 7c. score every mini-league rival the same way
-    rivals = None
-    if league_id and not dry:
-        try:
-            standings = db.load_league_standings(league_id, matchday)
-            if replay and client.auth_state == "authed" and standings:
-                _enrich_rival_squads(client, standings, matchday, my_guid=my_entry_id,
-                                     mine=live_picks, notes=notes)
-                db.upsert_league_standings(league_id, standings)
-            rivals = build_live_rivals(
-                standings, my_entry_id, players, teams, projections,
-                db.load_player_scores(matchday), matchday, my_live=live, settled=matchday_settled(md_fx),
-            )
-            if rivals:
-                rivals["state"] = (
-                    "finished" if all(f.status == "finished" for f in md_fx) else "live"
-                )
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"live rivals skipped: {e}")
-        db.put_document(Docs.UCL_LIVE_RIVALS, rivals)
-        if rivals:
-            me = next((r for r in rivals["rows"] if r["mine"]), None)
-            if me:
-                ahead = sum(
-                    1 for r in rivals["rows"]
-                    if not r["mine"] and r["projected"] > me["projected"]
-                )
-                _log(f"live rivals: you project {me['projected']} — {ahead} ahead live")
-
-    # 7d. snapshot the history row (a replay's matchday is already over)
+    # 7c. snapshot the history row (a replay's matchday is already over)
     if live and not dry and not replay:
         try:
             db.insert_live_snapshot(
@@ -602,23 +523,27 @@ def _live_stage(db, args, client, players, teams, fixtures, projections, picks, 
         except Exception as e:  # noqa: BLE001
             notes.append(f"live snapshot skipped: {e}")
 
-    # 7e. opt-in push alert on still-actionable items
+    # 7d. opt-in push alert on still-actionable items
     if live and not dry and not replay:
         _maybe_alert(db, live)
 
 
-def _replay_squad(db, client, guid, matchday: int, notes) -> tuple[list, object]:
-    """A finished matchday's squad and UEFA's summary as UEFA has them now; the
-    copy stored while it was current when UEFA can't be asked."""
-    if guid and client.auth_state == "authed":
-        try:
-            payload = client.get_my_team(guid, matchday)
-            picks, _bank = fetch.parse_my_team(payload, matchday)
-            if picks:
-                return picks, fetch.parse_team_sheet(payload)
-        except (UefaAuthError, KeyError, ValueError) as e:
-            notes.append(f"MD{matchday} squad not re-read: {e}")
-    return db.load_my_squad(matchday), None
+def _squad(matchday: int) -> tuple[list[SquadPick], TeamSheet]:
+    """The squad you had on a matchday. A new matchday begins with the last one's."""
+    from fantasy.core.database import session_factory
+    from fantasy.leagues.ucl import team
+
+    with session_factory()() as session:
+        if (source := team.carry_over(session)) is not None:
+            _log(f"your squad: carried over from MD{source}")
+        return list(team.load(session, matchday).picks), team.sheet(session, matchday)
+
+
+def _sample_squad(payload: Any) -> list[SquadPick]:
+    """The demo's squad (samples/my_team.json)."""
+    return [SquadPick(player_id=int(r["id"]), is_starter=r["benchposition"] < 12, is_captain=bool(r["iscaptain"]),
+                      bench_order=r["benchposition"] if r["benchposition"] >= 12 else 0, purchase_price=float(r["value"]))
+            for r in payload["data"]["value"]["playerid"]]
 
 
 def _maybe_alert(db, live: dict) -> None:
@@ -661,198 +586,6 @@ def _write_matchday_meta(db, md_info, matchday: int) -> None:
         if m.matchday == matchday:
             db.set_setting(Keys.SUBS_ALLOWED, str(m.subs_allowed))
             db.set_setting(Keys.SUBS_CARRY, str(m.subs_carry))
-
-
-def _private_from_samples(db, samples, matchday, dry):
-    picks: list = []
-    if samples.get("my_team"):
-        picks, bank = fetch.parse_my_team(samples["my_team"], matchday)
-        _log(f"sample squad: {len(picks)} picks, bank {bank}")
-        if not dry and picks:
-            db.replace_my_squad(matchday, picks)
-            db.set_setting("ucl.bank", str(bank))
-    if samples.get("league"):
-        entries = fetch.parse_league_standings(samples["league"], matchday)
-        _log(f"sample league: {len(entries)} entries")
-        if not dry and entries:
-            lid = db.get_settings([Keys.LEAGUE_ID]).get(Keys.LEAGUE_ID) or "sample"
-            db.upsert_league_standings(lid, entries)
-    return picks
-
-
-def _settled_md(fixtures, matchday: int) -> int | None:
-    """The last matchday played, while the current one hasn't kicked off: the
-    stretch in which UEFA's league table is that matchday's, settled."""
-    if any(f.status in ("live", "finished") for f in fixtures if f.matchday == matchday):
-        return None
-    return max((f.matchday for f in fixtures
-                if f.matchday < matchday and f.status in ("live", "finished")), default=None)
-
-
-def _private_live(db, client: UefaClient, guid, matchday, league_id, league_code, notes, *,
-                  settled_md: int | None = None):
-    """Your squad (and UEFA's summary of its matchday), then the mini-league
-    table with every rival's squad. Each sync files the table under the
-    current matchday; before that one kicks off it's the last one's, settled
-    (UEFA scores a matchday hours after its final whistle), so it's written
-    onto `settled_md`'s rows too."""
-    picks: list = []
-    sheet = None
-    state = client.check_auth(guid)
-    _log(f"UEFA auth: {state}")
-    if state != "authed":
-        notes.append("UEFA session not valid — squad/league skipped (paste a fresh cookie)")
-        return picks, sheet
-    try:
-        payload = client.get_my_team(guid, matchday)
-        picks, bank = fetch.parse_my_team(payload, matchday)
-        sheet = fetch.parse_team_sheet(payload)
-        _log(f"my squad: {len(picks)} picks, bank {bank}")
-        if picks:
-            db.replace_my_squad(matchday, picks)
-            db.set_setting("ucl.bank", str(bank))
-    except (UefaAuthError, KeyError, ValueError) as e:
-        notes.append(f"my_team failed: {e}")
-        _log(notes[-1])
-
-    if not league_id and league_code:
-        league_id = _resolve_league_id(client, guid, league_code, notes)
-        if league_id:
-            db.set_setting(Keys.LEAGUE_ID, league_id)
-
-    if league_id:
-        entries, problem = _league_table(client, league_id, matchday)
-        if problem == "refused" and league_code:
-            # The session just read our squad, so a refusal means the stored id
-            # is wrong (it was once copied out of a URL by hand): look the
-            # league up by its code and try again.
-            found = _resolve_league_id(client, guid, league_code, notes)
-            if found and found != league_id:
-                _log("the stored league id was refused; found the league again by its code")
-                db.set_setting(Keys.LEAGUE_ID, found)
-                league_id = found
-                entries, problem = _league_table(client, league_id, matchday)
-        if entries:
-            _log(f"mini-league: {len(entries)} entries")
-            saved = {e.entry_id: e.squad for e in db.load_league_standings(league_id, matchday)}
-            for e in entries:
-                e.squad = saved.get(e.entry_id) or []
-            _enrich_rival_squads(client, entries, matchday, my_guid=guid, mine=picks, notes=notes)
-            db.upsert_league_standings(league_id, entries)
-            if settled_md:
-                db.update_league_points(league_id, settled_md, entries)
-                _fill_last_squads(db, client, league_id, settled_md, my_guid=guid, notes=notes)
-        elif problem:
-            notes.append(f"mini-league table: {problem}")
-            _log(notes[-1])
-    return picks, sheet
-
-
-def _resolve_league_id(client: UefaClient, guid: str, code: str, notes: list[str]) -> str | None:
-    """The private league's id for its invite code, from the leagues we're in."""
-    try:
-        leagues = fetch.parse_private_leagues(client.get_private_leagues(guid))
-    except (UefaAuthError, KeyError, ValueError) as e:
-        notes.append(f"private leagues lookup failed: {e}")
-        return None
-    match = next((L for L in leagues if L["code"] == code.upper()), None)
-    if match is None:
-        notes.append(f"your league code was not found among your {len(leagues)} private leagues")
-        return None
-    _log("found the league by its code")
-    return str(match["id"])
-
-
-def _league_table(client: UefaClient, league_id: str, matchday: int) -> tuple[list[LeagueEntry], str]:
-    """Every page of a private league's overall table: (entries, problem),
-    problem "" when it loaded, "refused" when UEFA said no."""
-    rows: list[dict] = []
-    try:
-        for page in range(1, 11):
-            got, total = fetch.league_rows(client.get_league_standings(league_id, page=page))
-            rows += got
-            if not got or total is None or len(rows) >= total:
-                break
-    except UefaAuthError:
-        return [], "refused"
-    except (KeyError, ValueError) as e:
-        return [], f"unreadable ({e})"
-    return fetch.parse_league_standings(rows, matchday), ""
-
-
-# UEFA shows nobody's team until the matchday's deadline: this many empty answers
-# with no team among them, and the rest aren't asked for
-HIDDEN_AFTER = 3
-
-
-def _rival_squad(picks) -> list[dict]:
-    """A rival's squad as stored: starter / captain / bench order, so the
-    projection uses their actual XI and captain, plus UEFA's own points per
-    player ("p", the captain's doubled) and a mark ("m") on any in-play sub or
-    armband move, after which UEFA makes no automatic subs."""
-    return [
-        {"id": pk.player_id, "c": bool(pk.is_captain), "s": bool(pk.is_starter),
-         "b": int(pk.bench_order or 0), "p": pk.points, "m": bool(pk.sub_flag or pk.cap_flag)}
-        for pk in picks
-    ]
-
-
-def _team_key(picks) -> tuple[frozenset[int], int | None]:
-    return (frozenset(pk.player_id for pk in picks),
-            next((pk.player_id for pk in picks if pk.is_captain), None))
-
-
-def _enrich_rival_squads(client: UefaClient, entries, matchday, *, my_guid, mine, notes) -> None:
-    """Pull each mini-league rival's saved squad so the rival-tracking page can
-    project their score. Best-effort per entry: when a request fails or finds no
-    team, the squad from an earlier sync stays. `mine` is our own squad: a rival
-    never gets a copy of it, which is what UEFA sends when it ignores whose team
-    was asked for."""
-    from fantasy.leagues.ucl.model.live import one_squad_for_all
-
-    ok = copies = hidden = 0
-    own = _team_key(mine) if mine else None
-    rivals = [e for e in entries if e.entry_id and e.entry_id != my_guid]
-    if one_squad_for_all(e.squad for e in rivals):
-        for e in rivals:
-            e.squad = []
-    for e in rivals:
-        if hidden == HIDDEN_AFTER and not ok:
-            break
-        try:
-            picks, _bank = fetch.parse_my_team(
-                client.get_rival_team(my_guid, e.entry_id, matchday), matchday)
-        except (UefaAuthError, KeyError, ValueError) as ex:
-            _log(f"  a rival's squad failed: {reason(ex)}")
-            continue
-        if not picks:
-            hidden += 1
-        elif _team_key(picks) == own:
-            copies += 1
-            e.squad = []
-        else:
-            e.squad = _rival_squad(picks)
-            ok += 1
-    if hidden and not ok:
-        _log(f"  rival squads: UEFA isn't showing matchday {matchday} teams yet")
-        return
-    _log(f"  rival squads: {ok}/{len(rivals)} fetched"
-         + (f", {copies} refused as copies of ours" if copies else ""))
-    if rivals and not ok:
-        notes.append("rival squads unavailable: UEFA gave none of them")
-
-
-def _fill_last_squads(db, client: UefaClient, league_id, matchday, *, my_guid, notes) -> None:
-    """Rivals' squads for the last matchday played, when we don't have them: the
-    rival-tracking page works from those until UEFA shows the new ones."""
-    from fantasy.leagues.ucl.model.live import one_squad_for_all
-
-    rows = db.load_league_standings(league_id, matchday)
-    squads = [e.squad for e in rows if e.entry_id != my_guid and e.squad]
-    if not rows or (squads and not one_squad_for_all(squads)):
-        return
-    _enrich_rival_squads(client, rows, matchday, my_guid=my_guid, mine=db.load_my_squad(matchday), notes=notes)
-    db.upsert_league_standings(league_id, rows)
 
 
 def _sources(db, env: Env, players, teams, dry):
@@ -1045,13 +778,13 @@ def _form_from_sample(db, samples, players, teams, dry):
     return {f.player_id: f for f in form}
 
 
-def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override, form_by_id=None,
-               md_info=()):
+def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None):
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
-    from fantasy.leagues.ucl.model.optimizer import best_xi, suggest_initial_squad, transfers_left
+    from fantasy.leagues.ucl.model.optimizer import best_xi, suggest_initial_squad
 
-    picks = picks_override or db.load_my_squad(matchday)
+    picks, bank, free_transfers, sure, played = (
+        ((), 0.0, 0, True, {}) if isinstance(db, _DryDB) else _plan_team(matchday))
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
     pmap = {p.uefa_player_id: p for p in players}
     form_by_id = form_by_id or {}
@@ -1126,10 +859,6 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
 
     # UEFA buys a player back at today's price, so a new squad can cost what
     # yours is worth now plus the bank.
-    try:
-        bank = float(db.get_settings(["ucl.bank"]).get("ucl.bank") or 0.0)
-    except ValueError:
-        bank = 0.0
     budget = round(sum(p.price for p in squad) + bank, 1) if len(squad) == 15 else rules.budget(matchday)
     # "Ideal" from-scratch squad — the target for a wildcard or the season start.
     ideal = suggest_initial_squad(pool, matchday=matchday, horizon=horizon, budget=budget)
@@ -1246,19 +975,6 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
         attach_analyses(ideal, [p["playerId"] for p in ideal.get("squad", [])])
         return ideal
 
-    saved = {md: v for md, v in db.load_squad_ids().items() if md < matchday}
-    # the first kickoff locks a squad. Not the feed's own deadline: for a
-    # matchday that has been played it can be later than that.
-    locked: dict[int, datetime] = {}
-    for f in db.load_fixtures():
-        if f.kickoff:
-            locked[f.matchday] = min(f.kickoff, locked.get(f.matchday, f.kickoff))
-    squads = {**{md: ids for md, (ids, _) in saved.items()}, matchday: [pk.player_id for pk in picks]}
-    played = chips_played(squads)
-    free_transfers, sure = transfers_left(
-        squads, matchday,
-        early=[md for md, (_, at) in saved.items() if md in locked and at < locked[md]],
-        told=_told_transfers(db))
     # Before these deadlines the squad isn't locked — every change is free, so
     # the planner shouldn't be pricing in −4 hits for the 3rd+ move.
     ft_effective = 15 if pre_season else free_transfers
@@ -1293,6 +1009,52 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, picks_override,
     return out
 
 
+def _locked(matchday: int) -> bool:
+    from fantasy.core.database import session_factory
+    from fantasy.leagues.ucl import team
+
+    with session_factory()() as session:
+        return team.locked(session, matchday)
+
+
+def _plan_team(matchday: int) -> tuple[Sequence[SquadPick], float, int, bool, dict[str, int]]:
+    """What the advice for a matchday starts from: your squad, bank and free transfers
+    (and whether those are certain), and the chips you've played."""
+    from fantasy.core.database import session_factory
+    from fantasy.leagues.ucl import team
+
+    with session_factory()() as session:
+        mine = team.planned(session, matchday)
+        return mine.picks, mine.bank, *team.free_transfers(session, matchday), team.chips(session)
+
+
+def replan() -> None:
+    """The advice again, for a squad you just changed: from what the last update
+    stored, without asking UEFA anything."""
+    db = DB(Env.load().database_url)
+    try:
+        _replan(db)
+    finally:
+        db.close()
+
+
+def _replan(db: DB) -> None:
+    matchday = int((db.get_league("ucl") or {}).get("current_round") or 1)
+    fixtures, params = db.load_fixtures(), ModelParams.load(db.get_settings([Keys.MODEL_PARAMS]).get(Keys.MODEL_PARAMS))
+    mds = [md for md in sorted({f.matchday for f in fixtures if f.matchday >= matchday}) if db.has_projections(md)]
+    proj = {md: db.load_projections(md) for md in mds}
+    if matchday not in proj:
+        return
+    plan_md = _plan_matchday(matchday, _locked(matchday), proj)
+    players, form = db.load_players(), db.load_player_form()
+    _drop_namesakes(players, form, {})
+    opt = _optimizer(db, players, db.load_teams(), proj, plan_md, params, form)
+    if opt:
+        if plan_md != matchday:
+            opt["lockedMatchday"] = matchday
+        db.put_document(Docs.UCL_OPTIMIZER, opt)
+
+
 def _save_one(db, squad, pool, everyone, following, matchday: int, bank: float, free: int) -> dict | None:
     """Using every free transfer now against saving one, for a matchday before
     one whose matches all start together. None when there's nothing to compare."""
@@ -1317,15 +1079,6 @@ def _save_one(db, squad, pool, everyone, following, matchday: int, bank: float, 
     return {"matchday": soon, "kickoff": kickoffs[0].isoformat(), "free": free, "plans": [
         {"out": rows(p.out), "in": rows(p.in_), "left": p.left, "now": round(p.now, 2), "later": round(p.later, 2)}
         for p in shown]}
-
-
-def _told_transfers(db) -> tuple[int, int, list[int]] | None:
-    """The free transfers the user read off UEFA's app, if they corrected ours."""
-    try:
-        d = json.loads(db.get_settings([Keys.FREE_TRANSFERS]).get(Keys.FREE_TRANSFERS) or "null")
-        return (int(d["matchday"]), int(d["left"]), [int(p) for p in d["squad"]]) if d else None
-    except (ValueError, KeyError, TypeError):
-        return None
 
 
 def _plan_row(o, owned: bool, fx_md: dict, club_of: dict) -> dict:

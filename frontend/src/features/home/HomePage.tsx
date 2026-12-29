@@ -67,7 +67,6 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Final score", fmt(ucl.live.secured, 0)],
                   ["Played", `${ucl.live.played}/${ucl.live.starters}`],
                   [`MD${ucl.matchday} deadline`, timeUntil(ucl.deadlineIso)],
-                  ["Mini-league", ucl.rank ? `#${ucl.rank} of ${ucl.leagueSize}` : "after MD1"],
                 ]
               : ucl.live
               ? [
@@ -75,14 +74,12 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Secured", fmt(ucl.live.secured, 0)],
                   ["Proj. finish", fmt(ucl.live.projectedFinish, 0)],
                   ["Played", `${ucl.live.played}/${ucl.live.starters}`],
-                  ["Mini-league", ucl.rank ? `#${ucl.rank} of ${ucl.leagueSize}` : "after MD1"],
                 ]
               : [
                   ["Matchday", String(ucl.matchday || "–")],
                   ["Deadline", timeUntil(ucl.deadlineIso)],
                   ["Proj. XI + captain", String(ucl.projected)],
                   ["Captain", ucl.captain ? lastName(ucl.captain) : "–"],
-                  ["Mini-league", ucl.rank ? `#${ucl.rank} of ${ucl.leagueSize}` : "after MD1"],
                 ]
           }
           foot={!demo && ucl.ingestAt ? `data ${relTime(ucl.ingestAt)} · ${ucl.ingestOk ? "ok" : "last run failed"}` : undefined}
@@ -142,15 +139,15 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
       </div>
 
       {!demo && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
+        <div className="grid gap-2 text-xs text-[var(--muted)]">
           {sum.freshness.map((f) => (
-            <span key={f.league} className="flex items-center gap-2">
-              <span className="whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
+            <div key={f.league} className="flex min-h-9 items-center gap-2">
+              <span className="w-32 whitespace-nowrap" style={f.stale ? { color: "var(--warn)" } : undefined}>
                 {over.has(f.league) ? `${f.league} ${over.get(f.league)}` : `${f.league} data ${relTime(f.updatedAt)}`}
                 {f.stale ? " ⚠" : ""}
               </span>
-              {f.updatedAt && !over.has(f.league) && f.league !== "UCL" && session.data?.demo === false && <SyncButton league={f.league} />}
-            </span>
+              {f.updatedAt && !over.has(f.league) && session.data?.demo === false && <SyncButton league={f.league} />}
+            </div>
           ))}
         </div>
       )}
@@ -159,7 +156,6 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
         <div className="flex flex-wrap gap-2 text-sm">
           {[
             ["/ucl/optimizer", "CL optimizer"],
-            ["/ucl/rivals", "CL rivals"],
             ["/fpl/optimizer", "FPL optimizer"],
             ["/fpl/trade", "FPL trade lab"],
             ["/nfl/optimizer", "NFL optimizer"],
@@ -180,8 +176,8 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
 
 const SYNC_SAYS = { synced: "Updated", fresh: "Already up to date", failed: "Didn't work, try later" };
 
-/** Updates one league now. The Champions League still syncs from the home machine only. */
-export function SyncButton({ league }: { league: Exclude<Api["Freshness"]["league"], "UCL"> }) {
+/** Updates one league now. */
+export function SyncButton({ league }: { league: Api["Freshness"]["league"] }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -192,7 +188,7 @@ export function SyncButton({ league }: { league: Exclude<Api["Freshness"]["leagu
     let result: keyof typeof SYNC_SAYS = "failed";
     try {
       const { data } = await fetchClient.POST("/api/sync/{league}", {
-        params: { path: { league: league.toLowerCase() as "fpl" | "nfl" | "nba" } },
+        params: { path: { league: league.toLowerCase() as "ucl" | "fpl" | "nfl" | "nba" } },
       });
       if (data) result = data.result;
     } catch {

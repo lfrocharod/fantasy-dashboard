@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
-
 from fantasy.api.schemas.common import Schema
 
 LeagueTag = Literal["UCL", "FPL", "NFL", "NBA"]
@@ -38,8 +36,6 @@ class UclHome(Schema):
     deadline_iso: str | None
     projected: int
     captain: str | None
-    rank: int | None
-    league_size: int
     ingest_ok: bool | None
     ingest_at: str | None
     live: UclLive | None
@@ -127,25 +123,14 @@ class HomeSummary(Schema):
 
 
 class UclSettings(Schema):
-    league_id: str
-    league_code: str
-    entry_id: str
     matchday_override: str
     deadline_iso: str
-    auth_state: str
-    token_saved_at: str | None
-    has_token: bool
     model_params: str
 
 
 class UclSettingsUpdate(Schema):
-    league_id: str | None = None
-    league_code: str | None = None
-    entry_id: str | None = None
     matchday_override: int | None = None  # 0 clears the pin
-    uefa_token: str | None = None
     model_params: str | None = None
-    free_transfers: int | None = Field(default=None, ge=0, le=5)  # as UEFA's app shows them now
 
 
 class DraftConfig(Schema):
