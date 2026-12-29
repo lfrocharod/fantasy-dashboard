@@ -5,6 +5,7 @@ import { dateTime, fmt, signed } from "@/shared/format";
 import { EmptyState, Legend, PosBadge, QueryView, Section, StatCard } from "@/shared/ui";
 import { CalibrationSection } from "./CalibrationSection";
 import { MyTeam } from "./MyTeam";
+import { Choose } from "./Question";
 import { SaveOne } from "./SaveOne";
 
 type Output = Api["OptimizerOutput"];
@@ -53,6 +54,7 @@ function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boo
 function YourTeam({ advised }: { advised: Api["Transfer"][] }) {
   return (
     <Section title="Your team in the app">
+      <Choose />
       <MyTeam advised={advised} />
     </Section>
   );

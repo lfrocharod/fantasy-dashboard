@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer */
+        post: operations["phone_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth": {
         parameters: {
             query?: never;
@@ -698,6 +715,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/test-question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Test Question */
+        get: operations["settings_test_question"];
+        put?: never;
+        /**
+         * Send Test Question
+         * @description A phone message with the same buttons as the one after a deadline.
+         */
+        post: operations["settings_send_test_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/ucl": {
         parameters: {
             query?: never;
@@ -886,6 +924,24 @@ export interface paths {
         get: operations["ucl_market"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ucl/team/question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asked */
+        get: operations["ucl_asked"];
+        put?: never;
+        /** Answer */
+        post: operations["ucl_answer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3585,6 +3641,16 @@ export interface components {
             /** Tonext */
             toNext: number;
         };
+        /** PhoneAnswer */
+        PhoneAnswer: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "yes" | "no";
+            /** Code */
+            code: string;
+        };
         /** PickAdded */
         PickAdded: {
             /**
@@ -4145,6 +4211,13 @@ export interface components {
             /** Toppicks */
             topPicks: components["schemas"]["PlayerRow"][];
         };
+        /** TestQuestion */
+        TestQuestion: {
+            /** Answer */
+            answer: ("yes" | "no") | null;
+            /** Sent */
+            sent: string | null;
+        };
         /** TickerCell */
         TickerCell: {
             /** Attdifficulty */
@@ -4228,6 +4301,15 @@ export interface components {
              */
             netGain: number;
             out: components["schemas"]["OptPlayer"];
+        };
+        /** UclAnswer */
+        UclAnswer: {
+            /** In */
+            in: number[];
+            /** Lineup */
+            lineup: boolean;
+            /** Out */
+            out: number[];
         };
         /** UclCorrection */
         UclCorrection: {
@@ -4366,6 +4448,18 @@ export interface components {
             /** Players */
             players: components["schemas"]["PlayerRow"][];
         };
+        /**
+         * UclQuestion
+         * @description Did you make the suggested transfers?
+         */
+        UclQuestion: {
+            /** Captain */
+            captain: string;
+            /** Matchday */
+            matchday: number;
+            /** Swaps */
+            swaps: components["schemas"]["UclSwap"][];
+        };
         /** UclSettings */
         UclSettings: {
             /** Deadlineiso */
@@ -4496,6 +4590,17 @@ export interface components {
             /** Squad */
             squad: components["schemas"]["UclSquadRow"][];
         };
+        /** UclSwap */
+        UclSwap: {
+            /** In */
+            in: number;
+            /** Inname */
+            inName: string;
+            /** Out */
+            out: number;
+            /** Outname */
+            outName: string;
+        };
         /** UclTeam */
         UclTeam: {
             /** Bank */
@@ -4625,6 +4730,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvicePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    phone_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Validation Error */
@@ -5944,6 +6082,68 @@ export interface operations {
             };
         };
     };
+    settings_test_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestQuestion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_send_test_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     settings_get_ucl: {
         parameters: {
             query?: never;
@@ -6322,6 +6522,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UclMarketPlayer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_asked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclQuestion"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UclAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclTeam"];
                 };
             };
             /** @description Validation Error */

@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fantasy import __version__
 from fantasy.api.routers import (
     advice,
+    answer,
     auth,
     draft,
     fpl,
@@ -76,7 +77,7 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
-    for r in (health, auth, home, advice, settings, ucl, ucl_team, fpl, nfl, nba, draft):
+    for r in (health, auth, home, advice, answer, settings, ucl, ucl_team, fpl, nfl, nba, draft):
         app.include_router(r.router)
 
     dist = _frontend_dir()

@@ -188,6 +188,10 @@ def sync_league(lg: str, args: argparse.Namespace) -> bool:
         from fantasy import advice
 
         _log(f"   {advice.record(lg)}")
+        if lg == "ucl":
+            from fantasy.leagues.ucl import question
+
+            _log(f"   {question.step()}")
     return ok
 
 

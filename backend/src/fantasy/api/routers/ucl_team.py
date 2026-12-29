@@ -13,7 +13,7 @@ from fantasy.api.deps import DB, require_user, writable
 from fantasy.api.schemas import ucl as S
 from fantasy.api.schemas.common import Schema
 from fantasy.core import models as M
-from fantasy.leagues.ucl import pipeline, rules
+from fantasy.leagues.ucl import pipeline, question, rules
 from fantasy.leagues.ucl import team as T
 from fantasy.leagues.ucl import views as V
 
@@ -74,6 +74,27 @@ class UclCorrection(Schema):
     confirm: bool = False  # the squad is right as well
 
 
+class UclSwap(Schema):
+    out: int
+    out_name: str
+    in_: int = Field(alias="in")
+    in_name: str
+
+
+class UclQuestion(Schema):
+    """Did you make the suggested transfers?"""
+
+    matchday: int
+    swaps: list[UclSwap]
+    captain: str  # with the suggested line-up
+
+
+class UclAnswer(Schema):
+    out: list[int] = Field(max_length=15)  # nobody: the squad stays as it is
+    in_: list[int] = Field(max_length=15, alias="in")
+    lineup: bool  # also the suggested line-up and captain
+
+
 def _page(session: DB) -> UclTeam:
     now, coming = T.current(session), T.open_matchday(session)
     return UclTeam(
@@ -92,6 +113,7 @@ def _change(session: DB, change: Callable[[], object]) -> UclTeam:
     try:
         change()
     except T.TeamError as e:
+        session.rollback()
         raise HTTPException(409, str(e)) from None
     try:
         pipeline.replan()
@@ -142,3 +164,20 @@ def correct_numbers(body: UclCorrection, session: DB) -> UclTeam:
 @router.post("/undo", response_model=UclTeam, dependencies=[Depends(writable)])
 def undo_change(session: DB) -> UclTeam:
     return _change(session, lambda: T.undo(session))
+
+
+@router.get("/question", response_model=UclQuestion | None)
+def asked(session: DB) -> UclQuestion | None:
+    q = question.open_question(session)
+    if q is None:
+        return None
+    names = q["names"]
+    return UclQuestion(
+        matchday=q["matchday"], captain=question.captain_of(session, q),
+        swaps=[UclSwap(out=o, out_name=names[str(o)], in_=i, in_name=names[str(i)])
+               for o, i in zip(q["out"], q["in"], strict=True)])
+
+
+@router.post("/question", response_model=UclTeam, dependencies=[Depends(writable)])
+def answer(body: UclAnswer, session: DB) -> UclTeam:
+    return _change(session, lambda: question.answer(session, body.out, body.in_, body.lineup))

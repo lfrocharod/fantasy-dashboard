@@ -3,7 +3,7 @@ import { $api, fetchClient, type Api } from "@/api/client";
 import { QueryView } from "@/shared/ui";
 import { type Changes, type Man, type Mine, type MyTeam as Team, type Save, TeamEditor } from "./TeamEditor";
 
-const mine = (p: Api["UclSquadRow"]): Mine => ({
+export const mine = (p: Api["UclSquadRow"]): Mine => ({
   id: p.playerId, name: p.name, team: p.teamName, position: p.position as Man["position"], price: p.price,
   isStarter: p.isStarter, isCaptain: p.isCaptain, benchOrder: p.benchOrder,
 });
