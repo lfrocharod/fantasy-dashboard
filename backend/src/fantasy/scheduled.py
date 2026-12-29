@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 
 if TYPE_CHECKING:
     from fantasy.core.db import DB
@@ -32,6 +32,7 @@ FRESH = 2.0  # hours: what the check-in vouches for, and how long a failing leag
 NOW_AFTER = 2 / 60  # hours: the button on Home does nothing for data younger than this
 MODEL_OLD = 50.0  # hours: two daily predictions in a row didn't come
 KEEP_DAYS = 60  # of timings
+NBA_CHECK = "nba-check"  # how the names of its schedules in vercel.json begin
 TIMES, TOLD = "sync.times", "sync.told"  # keys in `documents`
 
 
@@ -140,7 +141,7 @@ def report(
     failing. Never raises.
 
     `sync.times` is {day: {league: [syncs, seconds, processor seconds]}} ("model" is
-    the daily FPL model), with the
+    the daily FPL model, "nba check" the game evening's), with the
     whole run under "run": that one also has starting up and the runs that found
     nothing to do. Collecting FPL team news counts under "news".
 
@@ -223,11 +224,62 @@ def _names(leagues: Sequence[str]) -> str:
     return " and ".join(lg.upper() for lg in leagues)
 
 
+def nba_check() -> str:
+    """Between the hourly syncs of a game evening: a starter ruled out brings a sync
+    at once, and the phone message with who to play instead. If that sync fails, the
+    next check finds the same news again."""
+    global _counted
+    if not switched_on():
+        return "off"
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+    from fantasy import cli, daily, season
+    from fantasy.config import Env
+    from fantasy.core.database import session_factory
+    from fantasy.core.db import DB
+    from fantasy.leagues.nba import late
+
+    began = time.monotonic()
+    env = Env.load()
+    db = DB(env.database_url)
+    try:
+        with session_factory()() as session:
+            if season.phases(session)["nba"] != "active":
+                return "season over"
+            out = late.check(session, db, env)
+        if out is None:
+            result = "nobody left to play today"
+        elif not out:
+            result = "no news"
+        elif cli.sync_league("nba", argparse.Namespace(min_age=0)):
+            result = daily.send()
+        else:
+            raise SyncFailed("nba")
+        total = time.process_time()
+        _count(db, datetime.now(daily.ZONE).date().isoformat(),
+               {"nba check": (time.monotonic() - began, total - _counted)})
+        _counted = total
+        return result
+    except SyncFailed:
+        raise
+    except Exception as e:
+        # the message could hold an address; the kind of error is enough to go by
+        raise SyncFailed(f"NBA check ({type(e).__name__})") from None
+    finally:
+        db.close()
+
+
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.api_route("/{path:path}", methods=["POST"])
-def scheduled_run(path: str) -> dict[str, str]:
+def scheduled_run(path: str, schedule: str = Header("", alias="ce-vssschedulename")) -> dict[str, str]:
+    """One private function for both jobs. Vercel names the schedule in a header."""
+    if schedule.startswith(NBA_CHECK):
+        result = nba_check()
+        print(f"[fantasy] NBA check: {result}", flush=True)
+        return {"result": result}
     result = run()
     print(f"[fantasy] scheduled sync: {result}", flush=True)
     return {"result": result}

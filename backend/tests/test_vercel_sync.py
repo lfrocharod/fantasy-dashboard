@@ -51,7 +51,9 @@ def test_it_is_off_until_switched_on_in_production(
     assert TestClient(scheduled.app).post("/").json() == {"result": "off"} and synced == []
 
 
-@pytest.mark.parametrize(("name", "module"), [("fpl-nba", "sync_asgi"), ("fpl-model", "model_asgi")])
+@pytest.mark.parametrize(("name", "module"), [
+    ("fpl-nba", "sync_asgi"), ("nba-check", "sync_asgi"), ("nba-check-weekend", "sync_asgi"), ("fpl-model", "model_asgi"),
+])
 def test_only_vercels_scheduler_can_reach_it(name: str, module: str) -> None:
     job = CONFIG["schedules"][name]
     service = CONFIG["services"][job["service"]]

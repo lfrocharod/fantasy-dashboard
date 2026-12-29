@@ -61,6 +61,28 @@ Home has a button next to FPL, NFL and NBA that updates one league at once, from
 website itself and only when you're signed in. It leaves a league alone that was
 updated in the last 2 minutes or is being updated. The Champions League has none yet.
 
+## NBA evenings
+
+`nba-check` and `nba-check-weekend` look between the hourly syncs, at 20, 35 and 50
+past the hour: 15:20 to 21:50 Mexico City time from Monday to Friday, and from 10:20
+at weekends. Every 15 minutes is the most the free plan allows, and a run can start
+15 minutes late, so news reaches the phone within about half an hour of ESPN
+having it.
+
+A check is one request to ESPN, for the rosters. Only when one of your starters is
+newly out, and his game hasn't begun, does it sync the NBA and send the phone
+message: who to start instead, and who to pick up. After your last player's game
+has begun, it asks ESPN nothing. The phone hears of each player once a day.
+
+It is the hourly sync's function: Vercel names the schedule in the
+`ce-vssschedulename` header. That is about 750 short runs a month. On a laptop a
+check took 0.7 seconds of processor time, starting up included, so 0.15 hours a
+month, or 0.3 if Vercel needs twice as long. What it really takes is under
+`nba check` in the query above.
+
+ESPN's terms ban access by scripts. This asks ESPN more often than the hourly
+sync alone, up to 21 more requests on a weekday and 36 on a weekend day.
+
 ## The FPL model
 
 `fpl-model` runs once a day at about 21:35, early enough for a deadline at five the
@@ -79,7 +101,8 @@ Measured on a laptop on one processor: 13 seconds of processor time a day and
 
 ## Switching it off
 
-At once: disable `fpl-nba` (the NFL is in it too) and `fpl-model` on the same **Schedules** page. They stay disabled
+At once: disable `fpl-nba` (the NFL is in it too), `nba-check`, `nba-check-weekend` and
+`fpl-model` on the same **Schedules** page. They stay disabled
 through later deployments. For good: delete `VERCEL_SYNC` and redeploy.
 
 ## Replacing the GitHub sync
