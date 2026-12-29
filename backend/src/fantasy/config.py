@@ -45,6 +45,8 @@ class Docs:
     FPL_WAIVERS = "fpl.waivers"
     # FPL start chances, {gameweek: {player: chance}}, this season's.
     FPL_STARTS = "fpl.starts"
+    # How those turned out, per finished gameweek (leagues/fpl/start_record.py).
+    FPL_START_RECORD = "fpl.start_record"
     # When a page last asked FPL who owns whom, between two syncs.
     FPL_SQUADS_READ = "fpl.squads_read"
     # ESPN basketball: rules, the matchup calendar and the NBA schedule.

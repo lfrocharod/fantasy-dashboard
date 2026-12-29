@@ -6,6 +6,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **FPL:** the Start chances page shows how the chances turned out: after every
+  gameweek, how many starters they named, next to simply expecting the same
+  lineup again, and the biggest misses.
 - **FPL:** the hourly sync on Vercel can collect team news from before each
   deadline (a free search service, off without its key). Nothing uses it yet:
   it's what a model of our own will be trained and tested on.

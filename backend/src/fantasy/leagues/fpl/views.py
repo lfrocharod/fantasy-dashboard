@@ -27,6 +27,7 @@ from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl import club_lineups as L
 from fantasy.leagues.fpl.lineup import Lineup, best_lineup
 from fantasy.leagues.fpl.players import FplPlayer
+from fantasy.leagues.fpl.start_record import BANDS
 
 POS_ORDER = ("GKP", "DEF", "MID", "FWD")
 
@@ -439,6 +440,19 @@ def starts_page(session: Session) -> S.FplStartsResponse:
         fallers=outs([p for _, p in down[:12]]),
         free=outs(sorted(free, key=lambda p: -p.proj)[:12]),
     )
+
+
+def start_record(session: Session) -> S.FplStartRecord:
+    """How the start chances turned out in the gameweeks since they are kept."""
+    kept = sorted(((int(gw), r) for gw, r in (get_document(session, Docs.FPL_START_RECORD) or {}).items()), reverse=True)
+    bands = []
+    for i, lo in reversed(list(enumerate((0.0, *BANDS)))):
+        n, said, did = (sum(r["bands"][i][k] for _, r in kept) for k in range(3))
+        if n:
+            bands.append(S.StartBand(lo=lo, players=int(n), said=round(said / n, 3), started=round(did / n, 3)))
+    return S.FplStartRecord(
+        weeks=[S.StartWeek(gw=gw, **{k: r[k] for k in ("places", "right", "same", "misses")}) for gw, r in kept],
+        bands=bands)
 
 
 # ---- optimizer ------------------------------------------------------------------------------
