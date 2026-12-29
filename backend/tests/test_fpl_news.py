@@ -40,7 +40,7 @@ def test_only_what_was_surely_out_before_the_deadline() -> None:
         article("early", "Fri, 18 Dec 2026 15:00:00 GMT"), article("late", "2026-12-19T11:00:00Z"),
         article("that-day", "2026-12-19"), article("day-before", "2026-12-18"),
         article("old", "2026-12-10T10:00:00Z"), article("undated", ""), article("odd", "last week"),
-    ], GW2)
+    ], GW2, GW2 - N.LOOK_BACK)
     assert [a["url"] for a in out] == ["early", "day-before"]
     assert len(out[0]["text"]) == N.KEEP_CHARS
 
@@ -64,6 +64,40 @@ def test_the_next_gameweek_is_looked_up_again_and_keeps_everything() -> None:
     go(db, GW3 - timedelta(hours=2), [article("c", "2026-12-26T07:00:00Z")])
     assert len(db[N.key(3)]["clubs"]["ARS"]) == 3
     assert go(db, GW3 - timedelta(hours=1))[0] == "nothing due"
+
+
+def test_it_asks_about_the_right_match() -> None:
+    teams = [{"id": 1, "short_name": "MUN", "name": "Man Utd"}, {"id": 2, "short_name": "ARS", "name": "Arsenal"}]
+    against = N.opponents(teams, [{"team_h": 1, "team_a": 2}])
+    assert against == {"MUN": ["Arsenal"], "ARS": ["Man Utd"]}
+    # gameweek 2 is three days after gameweek 1
+    data = {**DATA, "events": {"data": [{"id": 1, "deadline_time": "2026-12-16T11:00:00Z"},
+                                        {"id": 2, "deadline_time": "2026-12-19T11:00:00Z"}]}}
+    db = Store()
+    asked: list[dict[str, Any]] = []
+
+    def search(body: dict[str, Any]) -> list[dict[str, Any]]:
+        asked.append(body)
+        return [article("before", "2026-12-16T09:00:00Z"), article("after", "2026-12-17T09:00:00Z")]
+
+    N.collect(db, data, search, GW2 - timedelta(hours=8), lambda _s: None, lambda _gw: against)
+    assert asked[0]["query"].startswith("Manchester United vs Arsenal team news")
+    assert asked[0]["start_date"] == "2026-12-16"
+    doc = db[N.key(2)]
+    assert doc["against"] == against and [a["url"] for a in doc["clubs"]["ARS"]] == ["after"]
+
+
+def test_the_search_goes_on_without_the_schedule() -> None:
+    def broken(_gw: int) -> N.Against:
+        raise RuntimeError("no")
+
+    db = Store()
+    assert N.collect(db, DATA, lambda _b: [], GW2 + timedelta(days=2), lambda _s: None, broken).startswith("gameweek 2")
+
+
+def test_links_leave_out_another_match() -> None:
+    a = {"url": "https://a.example", "title": "Arsenal vs Chelsea: team news", "text": "", "at": (GW3 - timedelta(days=1)).isoformat()}
+    assert N.links([a], 3, GW3, ["Chelsea"]) and not N.links([a], 3, GW3, ["Man City"])
 
 
 def test_links_are_new_safe_and_one_per_title() -> None:

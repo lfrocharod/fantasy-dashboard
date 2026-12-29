@@ -117,6 +117,13 @@ def fixtures_by_gw(client: httpx.Client) -> dict[int, list[dict]]:  # pragma: no
     return out
 
 
+def gameweek_matches(gw: int) -> list[dict]:  # pragma: no cover - network
+    with _client() as c:
+        r = c.get(f"{_CLASSIC}/fixtures/", params={"event": gw})
+        r.raise_for_status()
+        return r.json()
+
+
 def _day(iso: str | None) -> date | None:
     return date.fromisoformat(iso[:10]) if iso else None
 

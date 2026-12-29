@@ -68,4 +68,7 @@ one, gained almost nothing (0.0001 to 0.0002). Boosted trees did no better.
 - News from the last morning matters most, so the app looks 36, 9 and 2.5 hours before a
   deadline. Syncs rest at night: a Saturday deadline at 5:00 AM in Mexico City gets its last look
   the evening before.
+- **Gameweeks days apart** find less: for gameweek 18, three days after 17, most articles
+  were about the match before. Since then the search names the opponent and starts at
+  the previous deadline.
 - Which cues to keep was decided on the same gameweeks, so the real gain may be a bit smaller.

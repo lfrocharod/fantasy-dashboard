@@ -409,7 +409,8 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
     b = load_board(session)
     gw = b.gws[0] if b.gws else 0
     now = datetime.now(UTC)
-    written = (get_document(session, news.key(gw)) or {}).get("clubs") or {}
+    doc = get_document(session, news.key(gw)) or {}
+    written, against = doc.get("clubs") or {}, doc.get("against") or {}
     clubs = []
     for d in A.club_dossiers(b.players):
         lineup = L.predict([p for p in b.players if p.team == d.team])
@@ -422,7 +423,8 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
             pitch=[[S.PitchSpot(ext_id=p.ext_id, x=x) for p, x in row] for row in pitch.rows],
             set_pieces={k: outs(v) for k, v in d.set_pieces.items()},
             doubts=outs(d.doubts), key_players=outs(d.key_players),
-            news=[S.NewsLink.model_validate(a) for a in news.links(written.get(d.team, []), gw, now)],
+            news=[S.NewsLink.model_validate(a) for a in
+                  news.links(written.get(d.team, []), gw, now, against.get(d.team, ()))],
         ))
     return S.FplTeamsResponse(my_ids=[p.ext_id for p in b.my_squad], clubs=clubs)
 
