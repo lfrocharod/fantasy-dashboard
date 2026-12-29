@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from fantasy import cli, daily, scheduled
 from fantasy.core import joblog, notify
 from fantasy.core.db import DB
+from fantasy.leagues.ucl import reach
 
 CONFIG: dict[str, Any] = json.loads((Path(__file__).parents[2] / "vercel.json").read_text())
 URL = "https://check.example/hush-hush"
@@ -32,6 +33,7 @@ def synced(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, float]]:
     monkeypatch.delenv("HEALTHCHECK_URL", raising=False)
     monkeypatch.setattr(cli, "sync_league", lambda lg, args: ran.append((lg, args.min_age)) or True)
     monkeypatch.setattr(daily, "send", lambda _leagues: "daily message: off")
+    monkeypatch.setattr(reach, "once", lambda: "UEFA check: done before")
     return ran
 
 

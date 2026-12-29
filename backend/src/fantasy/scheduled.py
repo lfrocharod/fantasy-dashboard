@@ -59,6 +59,9 @@ def run() -> str:
     print(f"[fantasy] {daily.send(LEAGUES)}", flush=True)
     print(f"[fantasy] {check_in(failed)}", flush=True)
     print(f"[fantasy] {report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE))}", flush=True)
+    from fantasy.leagues.ucl import reach
+
+    print(f"[fantasy] {reach.once()}", flush=True)
     if failed:
         raise SyncFailed(", ".join(failed))
     return "synced"
