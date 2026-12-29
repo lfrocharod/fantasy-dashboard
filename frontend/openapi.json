@@ -7682,6 +7682,11 @@
             ],
             "title": "Startprob"
           },
+          "startWhy": {
+            "default": "",
+            "title": "Startwhy",
+            "type": "string"
+          },
           "statusCode": {
             "title": "Statuscode",
             "type": "integer"
@@ -7852,6 +7857,7 @@
           "xgMinutes",
           "confirmed",
           "startPct",
+          "startWhy",
           "startDisagreement",
           "leverageRole",
           "recentGoalInvolvements"
@@ -8498,6 +8504,11 @@
             ],
             "title": "Startprob"
           },
+          "startWhy": {
+            "default": "",
+            "title": "Startwhy",
+            "type": "string"
+          },
           "statusCode": {
             "title": "Statuscode",
             "type": "integer"
@@ -8668,6 +8679,7 @@
           "xgMinutes",
           "confirmed",
           "startPct",
+          "startWhy",
           "startDisagreement",
           "leverageRole",
           "recentGoalInvolvements",
@@ -9977,6 +9989,11 @@
             ],
             "title": "Startprob"
           },
+          "startWhy": {
+            "default": "",
+            "title": "Startwhy",
+            "type": "string"
+          },
           "statusCode": {
             "title": "Statuscode",
             "type": "integer"
@@ -10147,6 +10164,7 @@
           "xgMinutes",
           "confirmed",
           "startPct",
+          "startWhy",
           "startDisagreement",
           "leverageRole",
           "recentGoalInvolvements",
@@ -10157,6 +10175,35 @@
           "purchasePrice"
         ],
         "title": "UclSquadRow",
+        "type": "object"
+      },
+      "UclStartsResponse": {
+        "properties": {
+          "doubts": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerRow"
+            },
+            "title": "Doubts",
+            "type": "array"
+          },
+          "matchday": {
+            "title": "Matchday",
+            "type": "integer"
+          },
+          "squad": {
+            "items": {
+              "$ref": "#/components/schemas/UclSquadRow"
+            },
+            "title": "Squad",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matchday",
+          "squad",
+          "doubts"
+        ],
+        "title": "UclStartsResponse",
         "type": "object"
       },
       "UclTeam": {
@@ -13091,6 +13138,55 @@
           }
         },
         "summary": "Players",
+        "tags": [
+          "ucl"
+        ]
+      }
+    },
+    "/api/ucl/starts": {
+      "get": {
+        "operationId": "ucl_starts",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "fd_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fd Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UclStartsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starts",
         "tags": [
           "ucl"
         ]

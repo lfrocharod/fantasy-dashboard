@@ -343,6 +343,9 @@ def project_player(
             "cs_prob": round(against[0], 3),
             "opp_factor": round(opp_factor, 3),
             "start_disagreement": round(start_disagree, 3),
+            # for the reason (start_reasons.py)
+            "minutes_share": round(player.minutes_prior, 3),
+            "club_matches": float(player.club_matches),
             "confirmed": 1.0 if confirmed == "start" else (-1.0 if confirmed == "bench" else 0.0),
         },
     )

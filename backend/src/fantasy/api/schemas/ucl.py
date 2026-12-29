@@ -62,6 +62,7 @@ class PlayerRow(Schema):
     # derived for display
     confirmed: Confirmed | None = None  # official lineup, once published
     start_pct: float | None = None  # 0..1 — confirmed > composed > raw form
+    start_why: str = ""  # the main reason for it, in one line
     start_disagreement: float = 0.0  # start-probability sources disagree (>= 0.4: flag)
     leverage_role: str | None = None  # playing further forward than listed
     recent_goal_involvements: float | None = None
@@ -151,6 +152,12 @@ class TeamDossier(Schema):
     doubts: list[PlayerRow]
     moved_on: list[PlayerRow]
     top_picks: list[PlayerRow]
+
+
+class UclStartsResponse(Schema):
+    matchday: int
+    squad: list[UclSquadRow]  # starters first, then the bench in order
+    doubts: list[PlayerRow]  # the most picked players elsewhere who may well not start
 
 
 class UclTeamsResponse(Schema):

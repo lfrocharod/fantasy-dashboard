@@ -770,6 +770,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ucl/starts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starts */
+        get: operations["ucl_starts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ucl/team": {
         parameters: {
             query?: never;
@@ -3575,6 +3592,11 @@ export interface components {
             startPct: number | null;
             /** Startprob */
             startProb: number | null;
+            /**
+             * Startwhy
+             * @default
+             */
+            startWhy: string;
             /** Statuscode */
             statusCode: number;
             /** Statusdetail */
@@ -3830,6 +3852,11 @@ export interface components {
             startPct: number | null;
             /** Startprob */
             startProb: number | null;
+            /**
+             * Startwhy
+             * @default
+             */
+            startWhy: string;
             /** Statuscode */
             statusCode: number;
             /** Statusdetail */
@@ -4260,6 +4287,11 @@ export interface components {
             startPct: number | null;
             /** Startprob */
             startProb: number | null;
+            /**
+             * Startwhy
+             * @default
+             */
+            startWhy: string;
             /** Statuscode */
             statusCode: number;
             /** Statusdetail */
@@ -4290,6 +4322,15 @@ export interface components {
             xptsHigh: number | null;
             /** Xptslow */
             xptsLow: number | null;
+        };
+        /** UclStartsResponse */
+        UclStartsResponse: {
+            /** Doubts */
+            doubts: components["schemas"]["PlayerRow"][];
+            /** Matchday */
+            matchday: number;
+            /** Squad */
+            squad: components["schemas"]["UclSquadRow"][];
         };
         /** UclTeam */
         UclTeam: {
@@ -5892,6 +5933,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UclPlayersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ucl_starts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                fd_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UclStartsResponse"];
                 };
             };
             /** @description Validation Error */

@@ -18,6 +18,7 @@ const ucl: RouteObject = {
     { index: true, lazy: lazy(() => import("@/features/ucl/OverviewPage")) },
     { path: "players", lazy: lazy(() => import("@/features/ucl/PlayersPage")) },
     { path: "teams", lazy: lazy(() => import("@/features/ucl/TeamsPage")) },
+    { path: "starts", lazy: lazy(() => import("@/features/ucl/StartsPage")) },
     { path: "fixtures", lazy: lazy(() => import("@/features/ucl/FixturesPage")) },
     { path: "optimizer", lazy: lazy(() => import("@/features/ucl/OptimizerPage")) },
   ]),

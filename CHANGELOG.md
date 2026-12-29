@@ -6,6 +6,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **UCL:** the main reason behind every start chance, in Team watch and on a new
+  Start chances page: your squad, and the most picked players who may not start.
 - **FPL:** the hourly sync on Vercel can collect team news from before each
   deadline (a free search service, off without its key). Nothing uses it yet:
   it's what a model of our own will be trained and tested on.
