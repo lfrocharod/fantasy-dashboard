@@ -2888,6 +2888,17 @@
             ],
             "title": "Note"
           },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
           "result": {
             "anyOf": [
               {
@@ -2930,6 +2941,7 @@
           "league",
           "updatedAt",
           "stale",
+          "pace",
           "note",
           "season",
           "byHand",
