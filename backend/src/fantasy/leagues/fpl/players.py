@@ -95,6 +95,7 @@ class FplPlayer:
     start_why: str = ""  # the main reason for his start chance
     start_was: float | None = None  # his chance for the gameweek before; None: not kept
     started: list[int] = field(default_factory=list)  # the last few gameweeks he started in
+    role: str = ""  # where he really plays: LB, CB, DM, RW, ... (pitch.py); "" if unknown
     ml: float | None = None  # the learned model's next-GW expected points, when trained
 
     def gw_xpts(self, i: int) -> float:
@@ -152,5 +153,6 @@ class FplPlayer:
             start_why=str(raw.get("start_why") or ""),
             start_was=_num(raw["start_was"]) if raw.get("start_was") is not None else None,
             started=[int(gw) for gw in raw.get("started") or []],
+            role=str(raw.get("role") or ""),
             components={k: _num(v) for k, v in (raw.get("components") or {}).items()},
         )

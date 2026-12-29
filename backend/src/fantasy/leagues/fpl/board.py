@@ -35,6 +35,7 @@ from fantasy.leagues.fpl import availability as AV
 from fantasy.leagues.fpl import start_model as SM
 from fantasy.leagues.fpl import starts as ST
 from fantasy.leagues.fpl.league import whose
+from fantasy.leagues.fpl.pitch import positions
 
 _DRAFT = "https://draft.premierleague.com/api"
 _CLASSIC = "https://fantasy.premierleague.com/api"
@@ -889,6 +890,7 @@ def _build(next_gw: int, roster: dict[str, int], teams: int, league_id: str | No
                 "susp_risk": yc_to_ban <= 1,
                 "p_start": round(p_start, 2),
                 "start_why": start_why,
+                "role": positions().get(el.get("code") or 0, ""),
                 "started": [gw for gw, (s, _) in sorted(log.get(el["id"], {}).items()) if s],
                 # while he's out: how much of each window he should be there
                 # for, his start chance when fit, and when we expect him

@@ -64,9 +64,14 @@ export function Reason({ p, mine, team = false }: { p: Player; mine?: boolean; t
   );
 }
 
-function Spot({ p, mine }: { p: Player; mine: boolean }) {
+/** `x` runs from -1 (left) to 1 (right), over twenty columns. He takes four, or six in a short row. */
+function Spot({ p, mine, x, wide }: { p: Player; mine: boolean; x: number; wide: boolean }) {
   return (
-    <li className="flex w-0 max-w-20 flex-1 flex-col items-center gap-0.5 text-center" title={p.startWhy}>
+    <li
+      className="row-start-1 flex min-w-0 flex-col items-center gap-0.5 text-center"
+      style={{ gridColumn: `${Math.round(9 + 8 * x) - (wide ? 1 : 0)} / span ${wide ? 6 : 4}` }}
+      title={p.startWhy}
+    >
       <StartChance p={p.pStart} big />
       <span
         className={`max-w-full break-words rounded px-1 text-[11px] font-medium leading-tight ${mine ? "bg-white text-black" : "text-white"}`}
@@ -79,31 +84,23 @@ function Spot({ p, mine }: { p: Player; mine: boolean }) {
   );
 }
 
-const LINES = ["FWD", "MID", "DEF", "GKP"];
-
-/** Up to five across, which fits a phone; more go in two rows. */
-function rows(ps: Player[]): Player[][] {
-  if (ps.length <= 5) return [ps];
-  const back = Math.ceil(ps.length / 2);
-  return [ps.slice(back), ps.slice(0, back)];
-}
-
 /** "4-5-1 (62%) or 5-4-1 (24%)" */
 export const shapesText = (shapes: Api["Shape"][]) =>
   shapes.map((s) => `${s.name} (${Math.round(s.chance * 100)}%)`).join(" or ");
 
-export function Pitch({ xi, mine }: { xi: Player[]; mine: Set<string> }) {
+/** The rows, attack first, everybody where he really plays. */
+export function Pitch({ xi, rows, mine }: { xi: Player[]; rows: Api["PitchSpot"][][]; mine: Set<string> }) {
+  const byId = new Map(xi.map((p) => [p.extId, p]));
   return (
     <div className="mx-auto w-full max-w-md space-y-3 rounded-lg px-1 py-4" style={{ background: "#14532d" }}>
-      {LINES.flatMap((pos) => rows(xi.filter((p) => p.pos === pos)).map((row, i) => (
-        row.length > 0 && (
-          <ul key={`${pos}${i}`} className="flex justify-evenly gap-0.5" aria-label={pos}>
-            {row.map((p) => (
-              <Spot key={p.extId} p={p} mine={mine.has(p.extId)} />
-            ))}
-          </ul>
-        )
-      )))}
+      {rows.map((row, i) => (
+        <ul key={i} className="grid grid-cols-[repeat(20,minmax(0,1fr))]">
+          {row.map(({ extId, x }) => {
+            const p = byId.get(extId);
+            return p && <Spot key={extId} p={p} mine={mine.has(extId)} x={x} wide={row.length <= 3} />;
+          })}
+        </ul>
+      ))}
     </div>
   );
 }
