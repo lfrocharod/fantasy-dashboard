@@ -24,7 +24,7 @@ from fantasy.core.joblog import print_exception
 from fantasy.leagues.ucl import fetch, live_window, rules
 from fantasy.leagues.ucl.client import UefaClient, UefaRefused
 from fantasy.leagues.ucl.model import club_strength, team_strength
-from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise
+from fantasy.leagues.ucl.model.optimizer import OptPlayer, optimise, xi_plus_captain
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.model.projections import (
     blank_projection,
@@ -201,7 +201,9 @@ def run(args: argparse.Namespace) -> int:
                 plan_mds = [
                     md for md in sorted({f.matchday for f in fixtures if f.matchday >= matchday})
                     if md <= max(rules.LEAGUE_PHASE, matchday + horizon - 1)  # later rounds once they're drawn
-                ] or [matchday]
+                ]
+            if not any(f.matchday == matchday for f in fixtures):
+                plan_mds = []  # after a round, until the draw: nobody has a match to project
             # Freeze the current matchday's projections once its first game is
             # live — so start/sit xPts don't drift mid-match and the calibration
             # harness has the genuine pre-match numbers to grade.
@@ -225,7 +227,7 @@ def run(args: argparse.Namespace) -> int:
                     _log(f"projections MD{md} frozen (matchday underway) — kept pre-match values")
                 else:
                     db.replace_projections(md, pr, MODEL_VERSION)
-            projections = proj_by_md[matchday]
+            projections = proj_by_md.get(matchday, [])
             _log(f"built projections for MD {plan_mds} ({len(projections)} players each)")
             if args.dry_run:
                 _print_top(projections, players)
@@ -236,10 +238,15 @@ def run(args: argparse.Namespace) -> int:
             # advice plans the next. The 5-minute live refresh only
             # projects the current matchday: it leaves the last advice alone.
             locked = md_live_now or (samples is None and not args.dry_run and _locked(matchday))
-            plan_md = _plan_matchday(matchday, locked, proj_by_md)
+            plan_md = _plan_matchday(matchday, locked, proj_by_md, fixtures)
             opt = None
             if not getattr(args, "live", False):
-                opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, form_by_id)
+                if plan_md is None:
+                    _log("optimizer: nothing to plan before the next round is drawn")
+                    if fixtures and not args.dry_run:
+                        db.put_document(Docs.UCL_OPTIMIZER, None)
+                else:
+                    opt = _optimizer(db, players, teams, proj_by_md, plan_md, params, form_by_id)
                 if opt and plan_md != matchday:
                     opt["lockedMatchday"] = matchday
             if opt:
@@ -299,10 +306,16 @@ def run(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------
 
 
-def _plan_matchday(matchday: int, underway: bool, proj_by_md: dict[int, list]) -> int:
+def _plan_matchday(matchday: int, underway: bool, proj_by_md: Mapping[int, list],
+                   fixtures: Sequence[Fixture] = ()) -> int | None:
     """The matchday transfers and chips can still change: the current one
-    until its first kickoff locks it, then the next (when it's projected)."""
-    return matchday + 1 if underway and (matchday + 1) in proj_by_md else matchday
+    until its first kickoff locks it, then the next (when it's projected). None
+    when the matches of a round are over and the next round isn't drawn yet."""
+    if underway and (matchday + 1) in proj_by_md:
+        return matchday + 1
+    now = [f.status for f in fixtures if f.matchday == matchday]
+    waiting = matchday not in proj_by_md if not now else rules.LEAGUE_PHASE <= matchday < rules.FINAL and set(now) == {"finished"}
+    return None if waiting else matchday
 
 
 def _apply_live_scoring(client, players, fixtures, matchday: int) -> None:
@@ -823,10 +836,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     from fantasy.leagues.ucl.model.captains import analyse_captains
     from fantasy.leagues.ucl.model.chips import evaluate_chips
     from fantasy.leagues.ucl.model.in_play import EARLY_START
-    from fantasy.leagues.ucl.model.optimizer import best_xi, suggest_initial_squad
+    from fantasy.leagues.ucl.model.optimizer import best_xi, new_squad, suggest_initial_squad
 
-    picks, bank, free_transfers, sure, played = (
-        ((), 0.0, 0, True, {}) if isinstance(db, _DryDB) else _plan_team(matchday))
+    picks, bank, free_transfers, sure, played, rebuilt = (
+        ((), 0.0, 0, True, {}, False) if isinstance(db, _DryDB) else _plan_team(matchday))
     proj = {pr.player_id: pr for pr in proj_by_md.get(matchday, [])}
     pmap = {p.uefa_player_id: p for p in players}
     form_by_id = form_by_id or {}
@@ -908,8 +921,10 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
 
     # Before matchday 1, the play-offs and the round of 16, every change is free.
     # Other matchdays have an open deadline too, but only `transfers_left` are.
-    deadline = (db.get_league("ucl") or {}).get("deadline")
-    pre_season = matchday in rules.UNLIMITED and bool(deadline and deadline > datetime.now(UTC))
+    league = db.get_league("ucl") or {}
+    deadline = league.get("deadline")
+    locked = league.get("current_round") == matchday and not (deadline and deadline > datetime.now(UTC))
+    pre_season = matchday in rules.UNLIMITED and not locked
 
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
@@ -1028,10 +1043,24 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     ft_effective = 15 if pre_season else free_transfers
     starters = {pk.player_id for pk in picks if pk.is_starter}
     captain = next((pk.player_id for pk in picks if pk.is_captain), None)
+    after, changes = new_squad(squad, pool, bank, matchday=matchday) if pre_season else (squad, None)
+    # The squad of the last round, which nobody has touched: the advice is the new
+    # one as a whole, with its eleven and captain. Once you've picked, it's about yours.
+    rebuild = changes is not None and len(changes) > rules.SOME and not rebuilt
     out = optimise(
-        squad, pool, matchday=matchday, bank=bank, free_transfers=ft_effective,
+        after if rebuild else squad, pool, matchday=matchday, bank=bank, free_transfers=ft_effective,
         horizon=horizon, current_starter_ids=starters or None, current_captain_id=captain, early=early,
+        transfers=changes,
     )
+    out["rebuild"] = rebuild
+    if changes is not None:  # the same squad as the transfers lead to
+        ideal = suggest_initial_squad(after, matchday=matchday, horizon=horizon, budget=budget)
+    if rebuild:
+        out["baselineXpts"] = round(xi_plus_captain(squad), 2)
+        role = {p["playerId"]: p for p in out["bestXI"]}
+        for p in ideal["squad"]:
+            starts = role.get(p["playerId"], {})
+            p |= {"isStarter": bool(starts), "isCaptain": starts.get("isCaptain", False), "isVice": starts.get("isVice", False)}
     out["preSeason"] = False
     out["deadlineOpen"] = pre_season  # squad not locked yet — free to change
     out["freeTransfers"] = free_transfers
@@ -1053,7 +1082,7 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
             if isinstance(t.get(side), dict):
                 decorate([t[side]])
 
-    attach_analyses(out, [pk.player_id for pk in picks], free_transfers, played)
+    attach_analyses(out, [p.player_id for p in (after if rebuild else squad)], free_transfers, played)
     return out
 
 
@@ -1065,15 +1094,17 @@ def _locked(matchday: int) -> bool:
         return team.locked(session, matchday)
 
 
-def _plan_team(matchday: int) -> tuple[Sequence[SquadPick], float, int, bool, dict[str, int]]:
+def _plan_team(matchday: int) -> tuple[Sequence[SquadPick], float, int, bool, dict[str, int], bool]:
     """What the advice for a matchday starts from: your squad, bank and free transfers
-    (and whether those are certain), and the chips you've played."""
+    (and whether those are certain), the chips you've played, and whether you've
+    told the app who came in."""
     from fantasy.core.database import session_factory
     from fantasy.leagues.ucl import team
 
     with session_factory()() as session:
         mine = team.planned(session, matchday)
-        return mine.picks, mine.bank, *team.free_transfers(session, matchday), team.chips(session)
+        return (mine.picks, mine.bank, *team.free_transfers(session, matchday), team.chips(session),
+                team.rebuilt(session, matchday))
 
 
 def replan() -> None:
@@ -1093,7 +1124,9 @@ def _replan(db: DB) -> None:
     proj = {md: db.load_projections(md) for md in mds}
     if matchday not in proj:
         return
-    plan_md = _plan_matchday(matchday, _locked(matchday), proj)
+    plan_md = _plan_matchday(matchday, _locked(matchday), proj, fixtures)
+    if plan_md is None:
+        return
     players, form = db.load_players(), db.load_player_form()
     _drop_namesakes(players, form, {})
     opt = _optimizer(db, players, db.load_teams(), proj, plan_md, params, form)

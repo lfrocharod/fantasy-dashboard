@@ -28,6 +28,7 @@ from fantasy.core.store import get_document, put_document
 from fantasy.leagues.ucl import question as Q
 from fantasy.leagues.ucl import team as T
 from fantasy.leagues.ucl.model.projections import OFFICIAL
+from fantasy.leagues.ucl.rules import SOME
 
 # {"matchday", "plan": the team suggested before the team sheets, "told": the last message, "missing": who it was about}
 SHEETS = "ucl.sheets"
@@ -146,6 +147,8 @@ def absent(who: Mapping[str, str]) -> str:
 
 
 def _swaps(names: Mapping[int, str], out: Sequence[int], in_: Sequence[int]) -> str:
+    if len(in_) > SOME:
+        return f"the new squad on the Optimizer, {len(in_)} changes"
     return Q.listed(f"{names[i]} for {names[o]}" for o, i in zip(out, in_, strict=True))
 
 

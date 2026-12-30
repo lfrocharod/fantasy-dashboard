@@ -305,6 +305,8 @@ def parse_fixtures(
             if not mid:
                 continue
             ht, at = _i(_pick(m, "htId")), _i(_pick(m, "atId"))
+            if not (ht and at):
+                continue  # not drawn yet
             for tid, nm, cc in (
                 (ht, _pick(m, "htName", default=f"Team {ht}"), _pick(m, "htCCode", default="")),
                 (at, _pick(m, "atName", default=f"Team {at}"), _pick(m, "atCCode", default="")),

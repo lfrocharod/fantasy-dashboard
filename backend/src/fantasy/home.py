@@ -66,8 +66,8 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHo
             alerts.append(S.Alert(league="UCL", tone="accent", text=f"Live: {note}.", href="/ucl"))
     out = S.UclHome(
         active=d["squad_size"] > 0, matchday=d["matchday"], deadline_iso=d["deadline_iso"],
-        projected=js_round(d["projected"]), captain=captain, ingest_ok=d["ingest_ok"], ingest_at=d["ingest_at"],
-        live=live_out,
+        projected=js_round(d["projected"]), captain=captain, waiting=d["waiting"],
+        ingest_ok=d["ingest_ok"], ingest_at=d["ingest_at"], live=live_out,
     )
     if out.active and not demo and not ucl_team.confirmed(session):
         alerts.append(S.Alert(
@@ -80,8 +80,9 @@ def _ucl(session: Session, alerts: list[S.Alert], demo: bool = False) -> S.UclHo
         when = "<1h" if h < 1 else f"{js_round(h)}h"
         alerts.append(S.Alert(
             league="UCL", tone="bad" if h < 12 else "warn", href="/ucl/optimizer",
-            text=f"Champions League deadline in {when} — set your XI & captain"
-            + (f" ({captain})" if captain else "") + ".",
+            text=f"Champions League deadline in {when} — " + (
+                "pick your new squad: every transfer is free" if opt and opt.rebuild and opt.matchday == out.matchday
+                else "set your XI & captain" + (f" ({captain})" if captain else "")) + ".",
         ))
     # the late-day bench tip is for the matchday whose deadline is next, not
     # the one after while a matchday is under way; the captain has to start

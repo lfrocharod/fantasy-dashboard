@@ -29,6 +29,7 @@ from fantasy.core import models as M
 from fantasy.core import notify
 from fantasy.core.store import get_document, put_document
 from fantasy.leagues.ucl import team as T
+from fantasy.leagues.ucl.rules import SOME
 
 SUGGESTED, QUESTION, TEST = "ucl.suggested", "ucl.question", "ucl.question.test"  # in `documents`
 SITE = "site"  # {"url"}: the address you opened the app at, for the phone's buttons
@@ -123,8 +124,12 @@ def ask(session: Session, now: datetime) -> str:
     session.commit()  # before the message: the answer could be quick
     names = said["names"]
     lines = [f"{names[str(i)]} for {names[str(o)]}" for o, i in zip(said["out"], said["in"], strict=True)]
+    what = "make this transfer" if len(lines) == 1 else "make these transfers"
+    if len(lines) > SOME:
+        what = "pick the new squad"
+        lines = [f"{way}: {listed(names[str(i)] for i in said[side])}." for way, side in (("In", "in"), ("Out", "out"))]
     sent = _send(
-        session, f"Matchday {md}: did you make {'this transfer' if len(lines) == 1 else 'these transfers'}?",
+        session, f"Matchday {md}: did you {what}?",
         "\n".join([*lines, f"Yes saves that and the suggested line-up, with {captain} as captain. "
                    "Press and hold this message to answer."]),
         code, "/ucl/optimizer#question")
@@ -175,7 +180,8 @@ def _saved(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Sequ
     captain = next((p.player_id for p in T.load(session, md).picks if p.is_captain), None) if lineup else None
     text = f"Matchday {md}" + (f", with the suggested line-up and {T._members(session, [captain])[captain].name} as captain."
                                if captain else ".")
-    return _result(f"Saved: {ins} in, {outs} out" if in_ else "Saved: no transfer",
+    what = f"{ins} in, {outs} out" if len(in_) <= SOME else f"the new squad, with {len(in_)} changes"
+    return _result(f"Saved: {what}" if in_ else "Saved: no transfer",
                    f"{text} Not right? Undo it on the Optimizer." if in_ or lineup else f"{text} Your squad stays as it was.")
 
 

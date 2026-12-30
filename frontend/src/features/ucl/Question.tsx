@@ -8,6 +8,8 @@ import { type Man, type Swap, Swaps } from "./TeamEditor";
 
 type Question = Api["UclQuestion"];
 type Answer = Api["UclAnswer"];
+/** More changes than this are a new squad, as in the phone's message. */
+const SOME = 5;
 
 /** Saves an answer. `problem` is what's wrong with it, or null. */
 function useAnswer() {
@@ -31,7 +33,8 @@ function useAnswer() {
 }
 
 const title = (q: Question) =>
-  `Matchday ${q.matchday}: did you make ${q.swaps.length === 1 ? "this transfer" : "these transfers"}?`;
+  `Matchday ${q.matchday}: did you ${q.swaps.length > SOME ? "pick the new squad"
+    : q.swaps.length === 1 ? "make this transfer" : "make these transfers"}?`;
 
 function Status({ busy, problem }: { busy: boolean; problem: string | null }) {
   return (

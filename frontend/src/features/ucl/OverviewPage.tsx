@@ -18,6 +18,14 @@ export default function OverviewPage() {
 }
 
 function Overview({ o }: { o: Api["UclOverview"] }) {
+  if (o.hasSquad && o.waiting && !o.cards) {
+    return (
+      <div className="space-y-8">
+        {o.live && <LiveMatchday live={o.live} history={o.liveHistory} />}
+        <EmptyState title="The next round isn't drawn yet" hint={o.waiting} />
+      </div>
+    );
+  }
   if (!o.hasSquad || !o.cards) {
     return (
       <EmptyState

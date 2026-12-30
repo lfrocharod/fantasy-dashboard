@@ -43,6 +43,7 @@ FREE_TRANSFERS = 2  # in the league phase
 KNOCKOUT_TRANSFERS = {10: 2, 12: 3, 13: 5, 14: 3, 15: 5, 16: 3, 17: 5}
 CARRIED = 1  # unused ones that stay for the next matchday, in the league phase only
 TRANSFER_COST = 4  # points off your total for each one beyond the free ones
+SOME = 5  # more changes than this are a new squad, and the app shows them as one
 
 
 def round_of(matchday: int) -> Round:

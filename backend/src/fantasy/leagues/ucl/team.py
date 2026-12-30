@@ -36,6 +36,7 @@ from fantasy.leagues.ucl.types import SquadPick, TeamSheet
 
 KEY = "ucl.team"  # in `documents`
 BANK = "ucl.bank"
+BANK_FOR = "ucl.bank.matchday"  # the matchday that bank belongs to
 Chip = Literal["limitless", "wildcard"]
 BEFORE_LIMITLESS = "ucl.bank.before_limitless"
 KEEP = 20  # changes that can be undone
@@ -137,7 +138,13 @@ def load(session: Session, matchday: int) -> Team:
     picks = tuple(SquadPick(
         player_id=r.player_id, is_starter=r.is_starter, is_captain=r.is_captain, is_vice=r.is_vice,
         bench_order=r.bench_order, purchase_price=r.purchase_price) for r in rows)
-    return Team(matchday, picks, _number(get_setting(session, BANK)))
+    written = int(_number(get_setting(session, BANK_FOR))) or rules.LEAGUE_PHASE
+    return Team(matchday, picks, _raised(_number(get_setting(session, BANK)), written, matchday))
+
+
+def _raised(bank: float, before: int, after: int) -> float:
+    """The bank of one matchday on another: UEFA gives everyone more after the league phase."""
+    return round(bank + rules.budget(after) - rules.budget(before), 1)
 
 
 def planned(session: Session, matchday: int) -> Team:
@@ -152,8 +159,15 @@ def planned(session: Session, matchday: int) -> Team:
     source = stored[-1]
     if _doc(session)["chips"].get(str(source)) == "limitless" and len(stored) > 1:
         before = get_setting(session, BEFORE_LIMITLESS)
-        return Team(matchday, load(session, stored[-2]).picks, _number(before) if before else team.bank)
-    return replace(load(session, source), matchday=matchday)
+        return Team(matchday, load(session, stored[-2]).picks,
+                    _raised(_number(before), source, matchday) if before else team.bank)
+    return replace(team, picks=load(session, source).picks)
+
+
+def rebuilt(session: Session, matchday: int) -> bool:
+    """You told the app who came in for this matchday."""
+    now = {p.player_id for p in planned(session, matchday).picks}
+    return any(u["matchday"] == matchday and {p["player_id"] for p in u["picks"]} != now for u in _doc(session)["undo"])
 
 
 def _stored(session: Session, before: int) -> list[int]:
@@ -245,10 +259,9 @@ def _number(value: str | None) -> float:
 
 
 def enter(session: Session, players: Sequence[int], captain: int, *, bank: float | None = None) -> Team:
-    """The whole squad at once: a new season's first one, or after a rebuild. The best
-    line-up by this matchday's projections is filled in, for you to change."""
-    from fantasy.leagues.ucl.model.optimizer import OptPlayer
-    from fantasy.leagues.ucl.model.xi import best_xi
+    """The whole squad at once: a new season's first one, or after a rebuild. The
+    line-up the Optimizer would choose is filled in, for you to change."""
+    from fantasy.leagues.ucl.question import lineup
 
     _lock(session)
     before = planned(session, open_matchday(session))
@@ -258,14 +271,9 @@ def enter(session: Session, players: Sequence[int], captain: int, *, bank: float
         old = _members(session, [p.player_id for p in before.picks]).values()
         bank = round((before.bank + sum(m.price for m in old) if old else rules.budget(before.matchday)) - cost, 1)
     _refuse(squad_problem(list(known.values()), bank, before.matchday, _doc(session)["chips"].get(str(before.matchday))))
-    xpts = dict(session.execute(select(M.Projection.player_id, M.Projection.xpts).where(
-        M.Projection.matchday == before.matchday, M.Projection.player_id.in_(known))).tuples().all())
-    squad = [OptPlayer(m.id, m.name, "", 0, m.position, m.price, xpts.get(m.id) or 0.0)  # type: ignore[arg-type]
-             for m in known.values()]
-    starters = {p.player_id for p in best_xi(squad, lambda p: p.xpts + 1000 * (p.player_id == captain))[0]}
+    starters, bench, _ = lineup(session, before.matchday, list(known), stay={captain})
     _refuse(lineup_problem(list(known.values()), starters, captain))
-    bench = sorted((p for p in squad if p.player_id not in starters), key=lambda p: (p.position != "GK", -p.xpts))
-    order = {p.player_id: FIRST_BENCH + i for i, p in enumerate(bench)}
+    order = {i: FIRST_BENCH + n for n, i in enumerate(bench)}
     picks = tuple(SquadPick(player_id=m.id, is_starter=m.id in starters, is_captain=m.id == captain,
                             bench_order=order.get(m.id, 0), purchase_price=m.price) for m in known.values())
     return _save(session, before, Team(before.matchday, picks, bank), "new squad")
@@ -416,7 +424,8 @@ def undo(session: Session) -> Team:
     last = doc["undo"].pop()
     _write(session, Team(last["matchday"], tuple(SquadPick(**p) for p in last["picks"]), last["bank"]))
     if "next" in last:
-        _write(session, Team(last["matchday"] + 1, tuple(SquadPick(**p) for p in last["next"]), last["bank"]))
+        _write(session, Team(last["matchday"] + 1, tuple(SquadPick(**p) for p in last["next"]),
+                             _raised(last["bank"], last["matchday"], last["matchday"] + 1)))
     set_setting(session, Keys.FREE_TRANSFERS, last["free"])
     doc |= {"chips": last["chips"], "in_play": last["in_play"], "confirmed": last["confirmed"]}
     _put(session, doc)
@@ -474,7 +483,8 @@ def _save(session: Session, before: Team, after: Team, what: str, *, chip: str |
     doc["confirmed"] = doc["confirmed"] or confirm
     _write(session, after)
     if follows:
-        _write(session, replace(after, matchday=follows.matchday))
+        _write(session, replace(after, matchday=follows.matchday,
+                                bank=_raised(after.bank, after.matchday, follows.matchday)))
     if free is not None:  # true for this squad: later transfers are counted from here
         set_setting(session, Keys.FREE_TRANSFERS, json.dumps(
             {"matchday": after.matchday, "left": free, "squad": sorted(p.player_id for p in after.picks)}))
@@ -488,6 +498,7 @@ def _write(session: Session, team: Team) -> None:
     if team.picks:  # undoing the season's first squad leaves none
         session.execute(insert(M.MySquad), [{**_plain(p), "matchday": team.matchday} for p in team.picks])
     set_setting(session, BANK, str(team.bank))
+    set_setting(session, BANK_FOR, str(team.matchday))
 
 
 def _plain(p: SquadPick) -> dict[str, Any]:

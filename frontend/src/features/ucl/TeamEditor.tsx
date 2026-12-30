@@ -47,10 +47,12 @@ export type Save = <K extends keyof Changes>(what: K, body: Changes[K]) => Promi
 const ORDER: Position[] = ["GK", "DEF", "MID", "FWD"];
 
 /** Your squad as the app has it: confirm here what you did in UEFA's app. */
-export function TeamEditor({ team, advised, players, save }: {
+export function TeamEditor({ team, advised, newSquad, players, save }: {
   team: MyTeam;
   /** the optimizer's transfers, to confirm with one tap */
   advised: { out: Man; in: Man }[];
+  /** when they're all free: its whole new squad, to confirm at once */
+  newSquad?: Changes["squad"];
   /** everyone who can be brought in */
   players: Man[];
   save: Save;
@@ -115,7 +117,17 @@ export function TeamEditor({ team, advised, players, save }: {
         Change your team in UEFA&apos;s app first, then confirm it here.
       </p>
 
-      {todo.map((t) => (
+      {newSquad && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            The new squad on this page, with <b>{newSquad.players.filter((id) => !owned.has(id)).length}</b> changes
+          </span>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run("squad", newSquad)}>
+            I picked this squad
+          </button>
+        </div>
+      )}
+      {!newSquad && todo.map((t) => (
         <div key={`${t.out.id}-${t.in.id}`} className="flex flex-wrap items-center justify-between gap-2">
           <span>
             <b>{t.in.name}</b> for {t.out.name}
