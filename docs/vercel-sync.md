@@ -30,8 +30,8 @@ Variables**, for **Production** only:
 
 4. Optional, to collect FPL team news: `TAVILY_API_KEY`, marked sensitive, from a
    free account at tavily.com with "Pay as you go" off. The first 17 or so runs
-   look up one played gameweek each (20 searches); after that it's two looks per
-   gameweek, about 200 of the 1,000 free searches a month. It stops at 800.
+   look up one played gameweek each (20 searches); after that it's up to three
+   looks per gameweek, about 270 of the 1,000 free searches a month. It stops at 800.
    Tavily's terms license it for "internal business purposes" and don't mention
    personal use. Sites whose terms rule out automated reading are left out.
 

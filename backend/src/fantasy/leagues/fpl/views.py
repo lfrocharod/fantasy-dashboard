@@ -25,6 +25,7 @@ from fantasy.football.jsmath import js_round, round1
 from fantasy.leagues.draft.types import FPL_ROSTER
 from fantasy.leagues.fpl import analysis as A
 from fantasy.leagues.fpl import club_lineups as L
+from fantasy.leagues.fpl import news
 from fantasy.leagues.fpl.lineup import Lineup, best_lineup
 from fantasy.leagues.fpl.pitch import arrange
 from fantasy.leagues.fpl.players import FplPlayer
@@ -406,6 +407,10 @@ def fixtures_page(session: Session) -> S.FplFixturesResponse:
 
 def teams_page(session: Session) -> S.FplTeamsResponse:
     b = load_board(session)
+    gw = b.gws[0] if b.gws else 0
+    now = datetime.now(UTC)
+    doc = get_document(session, news.key(gw)) or {}
+    written, against = doc.get("clubs") or {}, doc.get("against") or {}
     clubs = []
     for d in A.club_dossiers(b.players):
         lineup = L.predict([p for p in b.players if p.team == d.team])
@@ -418,6 +423,8 @@ def teams_page(session: Session) -> S.FplTeamsResponse:
             pitch=[[S.PitchSpot(ext_id=p.ext_id, x=x) for p, x in row] for row in pitch.rows],
             set_pieces={k: outs(v) for k, v in d.set_pieces.items()},
             doubts=outs(d.doubts), key_players=outs(d.key_players),
+            news=[S.NewsLink.model_validate(a) for a in
+                  news.links(written.get(d.team, []), gw, now, against.get(d.team, ()))],
         ))
     return S.FplTeamsResponse(my_ids=[p.ext_id for p in b.my_squad], clubs=clubs)
 

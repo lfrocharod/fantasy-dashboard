@@ -1091,6 +1091,13 @@
             "title": "Keyplayers",
             "type": "array"
           },
+          "news": {
+            "items": {
+              "$ref": "#/components/schemas/NewsLink"
+            },
+            "title": "News",
+            "type": "array"
+          },
           "others": {
             "items": {
               "$ref": "#/components/schemas/FplPlayer"
@@ -1148,7 +1155,8 @@
           "others",
           "setPieces",
           "doubts",
-          "keyPlayers"
+          "keyPlayers",
+          "news"
         ],
         "title": "ClubDossier",
         "type": "object"
@@ -5797,6 +5805,35 @@
           "winPct"
         ],
         "title": "NbaUpcoming",
+        "type": "object"
+      },
+      "NewsLink": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "site",
+          "at"
+        ],
+        "title": "NewsLink",
         "type": "object"
       },
       "NflClubDossier": {

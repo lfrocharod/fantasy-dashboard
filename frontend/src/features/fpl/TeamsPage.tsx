@@ -1,6 +1,6 @@
 import { $api, type Api } from "@/api/client";
 import { FDR_BG } from "@/shared/fdr";
-import { fmt } from "@/shared/format";
+import { fmt, relTime } from "@/shared/format";
 import { EmptyState, Fold, QueryView } from "@/shared/ui";
 import { News } from "./common";
 import { BandKey, Pitch, Reason, shapesText } from "./ClubLineup";
@@ -81,6 +81,23 @@ function Clubs({ clubs, mine }: { clubs: Api["ClubDossier"][]; mine: Set<string>
                   ))}
                 </ul>
               </details>
+            )}
+            {d.news.length > 0 && (
+              <div className="text-sm">
+                <div className="text-xs font-semibold text-[var(--muted)]">TEAM NEWS</div>
+                <ul>
+                  {d.news.map((a) => (
+                    <li key={a.url} className="py-0.5">
+                      <a href={a.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                        {a.title}
+                      </a>{" "}
+                      <span className="whitespace-nowrap text-xs text-[var(--muted)]">
+                        {a.site}, {relTime(a.at)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div>

@@ -64,6 +64,10 @@ def run(args: argparse.Namespace) -> int:
         from fantasy.ml import starts
 
         starts.run(Path(args.data))
+    elif args.ml_cmd == "news":
+        from fantasy.ml import news
+
+        news.run(Path(args.data), Path(args.news) if args.news else None)
     else:
         train()
     return 0

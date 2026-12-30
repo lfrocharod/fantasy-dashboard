@@ -61,6 +61,12 @@ def run() -> str:
     failed: list[str] = []
     spent: dict[str, tuple[float, float]] = {}  # league: seconds, and seconds of processor time
     phases = season.current()
+    if phases["fpl"] == "active":  # before the leagues, so that FPL's board has read it
+        wall, cpu = time.monotonic(), time.process_time()
+        found = news.run()
+        print(f"[fantasy] {found}", flush=True)
+        if found != news.OFF:
+            spent["news"] = (time.monotonic() - wall, time.process_time() - cpu)
     for lg in LEAGUES:
         if season.resting(phases[lg]):
             continue
@@ -72,12 +78,6 @@ def run() -> str:
         if not getattr(args, "skipped", False):
             spent[lg] = (time.monotonic() - wall, time.process_time() - cpu)
     print(f"[fantasy] {daily.send()}", flush=True)
-    if phases["fpl"] == "active":
-        wall, cpu = time.monotonic(), time.process_time()
-        found = news.run()
-        print(f"[fantasy] {found}", flush=True)
-        if found != news.OFF:
-            spent["news"] = (time.monotonic() - wall, time.process_time() - cpu)
     said = report(failed, spent, time.monotonic() - began, datetime.now(daily.ZONE), phases)
     print(f"[fantasy] {said}", flush=True)
     print(f"[fantasy] {check_in(failed, phases, told='not saved' not in said)}", flush=True)
