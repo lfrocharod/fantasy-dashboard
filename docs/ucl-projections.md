@@ -104,8 +104,8 @@ five a matchday, and unused ones are lost.
 
 Only the matches that are drawn count. Preferring players whose club is likely to go
 through was tried on 80 made-up seasons: over the nine matchdays from 9 to 17 it brought
-5 ± 3 points of about 535, too few to tell from luck. Valuing the bench less, or paying
-for more transfers, changed nothing.
+5 ± 3 points of about 535, too few to tell from luck. So did valuing the bench less when
+picking the new squad: 0 to 3 points on 40 seasons.
 
 ## Is it better?
 

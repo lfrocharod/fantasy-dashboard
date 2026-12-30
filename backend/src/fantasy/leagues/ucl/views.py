@@ -617,10 +617,8 @@ def overview(session: Session) -> S.UclOverview:
             ctx[a.name] = (h.name, False, h, a)
 
     verdict = captain_call(squad, opt)
-    captain_pick = next(
-        (r for r in squad if verdict and r.player_id == verdict.pick.player_id),
-        max(squad, key=lambda r: r.xpts or 0),
-    )
+    best = max(squad, key=lambda r: r.xpts or 0)
+    captain_id = verdict.pick.player_id if verdict else best.player_id  # maybe someone still to buy
     rows: list[S.SquadTableRow] = []
     for pos in POSITIONS:
         for r in sorted((r for r in squad if r.position == pos), key=lambda r: -(r.xpts or 0)):
@@ -636,7 +634,7 @@ def overview(session: Session) -> S.UclOverview:
                 )
             rows.append(S.SquadTableRow(
                 **r.model_dump(), opponent=opponent,
-                recommended_captain=r.player_id == captain_pick.player_id,
+                recommended_captain=r.player_id == captain_id,
             ))
     return S.UclOverview(
         matchday=md,
@@ -645,8 +643,8 @@ def overview(session: Session) -> S.UclOverview:
         waiting=waiting,
         cards=S.OverviewCards(
             proj_total=_projected(squad, opt),
-            captain_pick_name=verdict.pick.name if verdict else captain_pick.name,
-            captain_pick_xpts=verdict.pick.ev / 2 if verdict else captain_pick.xpts,
+            captain_pick_name=verdict.pick.name if verdict else best.name,
+            captain_pick_xpts=verdict.pick.ev / 2 if verdict else best.xpts,
             squad_value=round(sum(r.price for r in squad), 1),
         ),
         live=live,
