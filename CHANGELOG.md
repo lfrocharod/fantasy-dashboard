@@ -106,6 +106,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- **UCL:** answer the phone's question while Home, the Optimizer or Settings is open, and
+  the page shows it by itself. You had to reload it before.
 - **UCL:** the bank gets the €5 million that UEFA gives everyone after the league phase.
 - **UCL:** the phone's messages name the same captain as the pages. They could name another
   one when two were close.

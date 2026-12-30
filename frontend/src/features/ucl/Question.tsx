@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { relTime } from "@/shared/format";
@@ -14,20 +14,50 @@ function useAnswer() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const hereRef = useRef(false); // answered on this page, not on the phone
   async function answer(body: Answer) {
     setBusy(true);
     setProblem(null);
     try {
       const { error, response } = await fetchClient.POST("/api/ucl/team/question", { body });
       const detail = (error as { detail?: unknown } | undefined)?.detail;
-      if (response.ok) await qc.invalidateQueries();
+      if (response.ok) {
+        hereRef.current = true;
+        await qc.invalidateQueries();
+      }
       else setProblem(typeof detail === "string" ? detail : "That didn't work. Try again.");
     } catch {
       setProblem("That didn't work. Try again.");
     }
     setBusy(false);
   }
-  return { busy, problem, answer };
+  return { busy, problem, answer, hereRef };
+}
+
+/** The open question. The answer can come from the phone while this page stays in view,
+ *  so it asks again as long as there is one. A hidden page doesn't ask. */
+function useQuestion(hereRef: RefObject<boolean>, paused = false) {
+  const qc = useQueryClient();
+  const q = $api.useQuery("get", "/api/ucl/team/question", {}, {
+    refetchOnWindowFocus: paused ? false : "always",
+    refetchInterval: (query) => (query.state.data && !paused ? 60_000 : false),
+  }).data;
+  const open = !!q;
+  const was = useRef(false);
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (was.current && !open) {
+      if (!hereRef.current) {
+        // the squad is saved by now, the new advice up to half a minute later
+        void qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey[1] !== "/api/ucl/team/question" });
+        later.current = setTimeout(() => void qc.invalidateQueries(), 45_000);
+      }
+      hereRef.current = false;
+    }
+    was.current = open;
+  }, [open, qc, hereRef]);
+  useEffect(() => () => clearTimeout(later.current), []);
+  return q;
 }
 
 const title = (q: Question) =>
@@ -57,8 +87,8 @@ export function Answered() {
 
 /** The question from the phone, on Home until it's answered. */
 export function QuestionCard() {
-  const q = $api.useQuery("get", "/api/ucl/team/question", {}, { refetchOnWindowFocus: "always" }).data;
-  const { busy, problem, answer } = useAnswer();
+  const { busy, problem, answer, hereRef } = useAnswer();
+  const q = useQuestion(hereRef);
   if (!q) return null;
   return (
     <div className="card space-y-3 p-4 text-sm">
@@ -84,14 +114,16 @@ export function QuestionCard() {
 
 /** Part of what was suggested, or something else. */
 export function Choose() {
-  const q = $api.useQuery("get", "/api/ucl/team/question").data;
-  return q ? <Choice key={q.matchday} q={q} /> : null;
+  const saving = useAnswer();
+  const [changed, setChanged] = useState(false); // what you're filling in isn't taken away
+  const q = useQuestion(saving.hereRef, changed);
+  return q ? <Choice key={q.matchday} q={q} saving={saving} onChange={() => setChanged(true)} /> : null;
 }
 
-function Choice({ q }: { q: Question }) {
+function Choice({ q, saving, onChange }: { q: Question; saving: ReturnType<typeof useAnswer>; onChange: () => void }) {
   const team = $api.useQuery("get", "/api/ucl/team").data;
   const market = $api.useQuery("get", "/api/ucl/team/market", {}, { staleTime: 60 * 60_000 }).data;
-  const { busy, problem, answer } = useAnswer();
+  const { busy, problem, answer } = saving;
   const [made, setMade] = useState<Set<number>>(new Set());
   const [others, setOthers] = useState<Swap[]>([]);
   const [lineup, setLineup] = useState(false);
@@ -111,7 +143,7 @@ function Choice({ q }: { q: Question }) {
     setMade(next);
   };
   return (
-    <div ref={box} className="card mb-4 space-y-3 p-4 text-sm">
+    <div ref={box} className="card mb-4 space-y-3 p-4 text-sm" onChange={onChange}>
       <div className="font-medium">{title(q)}</div>
       <p className="text-[var(--muted)]">Tick what you did in UEFA&apos;s app before the deadline.</p>
       {q.swaps.map((s) => (
