@@ -2,8 +2,9 @@
 
     fantasy demo seed            # into $DATABASE_URL (a dedicated demo database!)
 
-* UCL: the real pipeline runs on the committed sample feeds, then a finished
-  matchday 1 (scores) is simulated so that the graded projections have something to show.
+* UCL: the real pipeline runs on the committed sample feeds for matchday 1, whose
+  results are then simulated, and again for matchday 2 with that matchday played.
+  The feeds' dates move by whole weeks, so matchday 2 is always still to come.
 * FPL Draft: the real board builder runs against recorded public FPL data;
   a 5-manager league is drafted around it.
 * NFL: an in-season board built from nflverse aggregates and this season's
@@ -25,6 +26,8 @@ import os
 import random
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from unittest import mock
 
@@ -42,7 +45,7 @@ LEAGUE_TABLES = (
     "projections", "player_scores", "player_stats", "player_form", "my_squad",
     "league_standings", "live_snapshots", "players",
     "fixtures", "teams", "draft_picks", "draft_players", "my_lineup", "matchups",
-    "league_entries", "leagues", "documents", "ingest_runs", "settings",
+    "league_entries", "leagues", "documents", "ingest_runs", "settings", "advice_log",
 )
 
 
@@ -59,46 +62,92 @@ def _wipe(db: DB) -> None:
 # ---- UCL ------------------------------------------------------------------------------
 
 
+_KICKOFF, _DEADLINE = "%m/%d/%Y %H:%M:%S", "%m/%d/%y %I:%M:%S %p"
+Played = dict[int, tuple[int, int]]  # player: (points, minutes)
+
+
+def _ucl_samples(folder: Path, played: Played | None = None, results: dict[int, tuple[int, int]] | None = None) -> None:
+    """The sample feeds as UEFA would send them now: before matchday 1, or once it's `played`."""
+    feeds = {n: json.loads((SAMPLES / f"{n}.json").read_text())
+             for n in ("players", "fixtures", "teams", "my_team", "form")}
+    matchdays = feeds["fixtures"]["data"]["value"]
+    second = datetime.strptime(matchdays[1]["deadline"], _DEADLINE)
+    weeks = timedelta(weeks=math.ceil((datetime.now() + timedelta(days=7) - second) / timedelta(weeks=1)))
+
+    def later(at: str, form: str) -> str:
+        return (datetime.strptime(at, form) + weeks).strftime(form)
+
+    for md in matchdays:
+        md["deadline"] = later(md["deadline"], _DEADLINE)
+        for m in md["match"]:
+            m["dateTime"], m["dateTimeLock"] = (later(m[k], _KICKOFF) for k in ("dateTime", "dateTimeLock"))
+    if played is not None:
+        matchdays[0]["mdIsCurrent"], matchdays[1]["mdIsCurrent"] = 2, 1
+        for m in matchdays[0]["match"]:
+            home, away = (results or {})[int(m["mId"])]
+            m.update(matchStatus="2", htScore=str(home), atScore=str(away))
+        for r in feeds["players"]["data"]["value"]["playerList"]:
+            # UEFA's totals start again each season: they're matchday 1's alone
+            pts, minutes = played.get(int(r["id"]), (0, 0))
+            outfield = r["skill"] != 1
+            r.update(totPts=pts, avgPlayerPts=pts, minsPlyd=minutes, gS=int(outfield and pts >= 7),
+                     assist=int(outfield and 5 <= pts < 7), bR=minutes // 25 if outfield else 0,
+                     saves=0 if outfield else minutes // 30, gOB=0, pE=0, pM=0)
+    for name, feed in feeds.items():
+        (folder / f"{name}.json").write_text(json.dumps(feed))
+
+
+def _keep_advice(sport: str, now: datetime) -> None:
+    """What the app advises at `now`, kept and graded as a sync does (fantasy/advice.py)."""
+    from fantasy import advice
+    from fantasy.core.database import session_factory
+
+    season = advice.season_of(now)
+    with session_factory()() as session, session.begin():
+        for d in advice.LEAGUES[sport](session, now):
+            advice.save(session, sport, season, d)
+        session.flush()
+        advice.settle(session, sport, season, now)
+
+
 def seed_ucl(db: DB, rng: random.Random) -> None:
     from fantasy.leagues.ucl import calibrate, pipeline, team
 
-    def run(md: int) -> None:
-        ns = argparse.Namespace(matchday=md, skip_sources=True, live=False,
-                                samples=str(SAMPLES), dry_run=False)
-        if pipeline.run(ns) != 0:
-            raise RuntimeError(f"UCL sample pipeline failed for MD{md}")
+    def run(md: int, played: Played | None = None, results: dict[int, tuple[int, int]] | None = None) -> None:
+        with TemporaryDirectory() as folder:
+            _ucl_samples(Path(folder), played, results)
+            ns = argparse.Namespace(matchday=md, skip_sources=True, live=False, samples=folder, dry_run=False)
+            if pipeline.run(ns) != 0:
+                raise RuntimeError(f"UCL sample pipeline failed for MD{md}")
 
     run(1)  # MD1..8 projections (MD1's stay as the frozen pre-match numbers)
-    run(2)  # the current matchday: MD2 squad, projections and optimizer
+    db.put_document(team.KEY, {"confirmed": True})
+    deadline = _fetch(db, "select deadline from leagues where sport = 'ucl'")[0][0]
+    for at in (deadline - timedelta(days=1), deadline):  # the advice, then the squad you kept
+        _keep_advice("ucl", at)
 
-    # ---- a finished matchday 1 -----------------------------------------------------
-    with db.conn() as c:
-        fixtures = c.execute("select uefa_match_id from fixtures where matchday = 1").fetchall()
-        for (mid,) in fixtures:
-            hg, ag = (min(5, int(rng.expovariate(0.75))) for _ in range(2))
-            c.execute("update fixtures set status='finished', home_goals=%s, away_goals=%s "
-                      "where uefa_match_id=%s", (hg, ag, mid))
-        proj = c.execute(
-            "select p.player_id, p.xpts, p.p_start, pl.position from projections p "
-            "join players pl on pl.uefa_player_id = p.player_id where p.matchday = 1"
-        ).fetchall()
+    # ---- matchday 1 is played ------------------------------------------------------
+    results = {mid: (min(5, int(rng.expovariate(0.75))), min(5, int(rng.expovariate(0.75))))
+               for (mid,) in _fetch(db, "select uefa_match_id from fixtures where matchday = 1 order by 1")}
+    played: Played = {}
     scores = []
-    for pid, xpts, p_start, pos in proj:
-        played = rng.random() < max(0.05, min(0.97, p_start or 0.0))
-        if not played:
-            pts = 0
-        else:
+    for pid, xpts, p_start, pos in _fetch(
+            db, "select p.player_id, p.xpts, p.p_start, pl.position from projections p "
+                "join players pl on pl.uefa_player_id = p.player_id where p.matchday = 1 order by 1"):
+        plays = rng.random() < max(0.05, min(0.97, p_start or 0.0))
+        pts = 0
+        if plays:
             spread = 1.0 + 1.6 * math.sqrt(max(0.1, xpts or 0))
             pts = max(-2, round(rng.gauss((xpts or 0) * 1.03, spread)))
             if pos == "GK" and rng.random() < 0.3:
                 pts += 2
-        scores.append((pid, 1, int(pts), played, True))
+            played[pid] = (pts, 90 if pos == "GK" or rng.random() < 0.7 else rng.randint(60, 88))
+        scores.append((pid, 1, pts, plays, True))
     db.upsert_player_scores(scores)
-    calibrate.compute_and_store(db)
 
-    # keep the demo's deadline ahead of "now" (the demo re-seeds daily)
-    db.upsert_league("ucl", deadline=datetime.now(UTC) + timedelta(hours=40))
-    db.put_document(team.KEY, {"confirmed": True})
+    run(2, played, results)  # the current matchday: MD2 squad, projections and optimizer
+    calibrate.compute_and_store(db)
+    _keep_advice("ucl", datetime.now(UTC))
 
 
 def _fetch(db: DB, sql: str) -> list[tuple[Any, ...]]:
@@ -219,6 +268,7 @@ def seed_fpl(db: DB, rng: random.Random) -> None:
         {"ext_id": p.ext_id, "position": i, "starter": i <= 11, "source": f"event/{next_gw - 1}"}
         for i, p in enumerate([*lineup.xi, *lineup.bench], start=1)
     ])
+    _keep_advice("fpl", datetime.now(UTC))
 
 
 def board_raw(r: DraftRow) -> dict:

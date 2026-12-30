@@ -58,7 +58,7 @@ function DemoBanner() {
   return (
     <div className="border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-4 py-2 text-center text-xs">
       <b>Live demo</b> — anonymised sample leagues, read-only. Real public player data (UEFA sample feeds,
-      FPL, nflverse, ESPN); every manager and team name is made up.{" "}
+      FPL, nflverse, ESPN); managers, team names and league results are made up.{" "}
       <a className="text-[var(--accent)] underline" href="https://github.com/lfrocharod/fantasy-dashboard">
         Source on GitHub
       </a>
