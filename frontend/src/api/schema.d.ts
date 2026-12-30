@@ -3651,6 +3651,11 @@ export interface components {
             projTotal: number;
             /** Squadvalue */
             squadValue: number;
+            /**
+             * Withtransfers
+             * @default false
+             */
+            withTransfers: boolean;
         };
         /** Pace */
         Pace: {

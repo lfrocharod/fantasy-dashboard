@@ -21,7 +21,7 @@ function Grid({ d }: { d: Api["UclFixturesResponse"] }) {
     return [...d.rows].sort((a, b) => avg(a) - avg(b) || a.team.localeCompare(b.team));
   }, [d.rows, view]);
   if (d.rows.length === 0) {
-    return <EmptyState title="No upcoming fixtures" hint="After a round, the next matches come with the draw." />;
+    return <EmptyState title="No upcoming fixtures" hint="The next round's matches show up once UEFA lists them." />;
   }
   const p = pick(view);
   return (

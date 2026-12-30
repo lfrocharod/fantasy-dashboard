@@ -203,7 +203,7 @@ def run(args: argparse.Namespace) -> int:
                     if md <= max(rules.LEAGUE_PHASE, matchday + horizon - 1)  # later rounds once they're drawn
                 ]
             if not any(f.matchday == matchday for f in fixtures):
-                plan_mds = []  # after a round, until the draw: nobody has a match to project
+                plan_mds = []  # between two rounds: nobody has a match to project
             # Freeze the current matchday's projections once its first game is
             # live — so start/sit xPts don't drift mid-match and the calibration
             # harness has the genuine pre-match numbers to grade.
@@ -242,7 +242,7 @@ def run(args: argparse.Namespace) -> int:
             opt = None
             if not getattr(args, "live", False):
                 if plan_md is None:
-                    _log("optimizer: nothing to plan before the next round is drawn")
+                    _log("optimizer: nothing to plan until the next round's matches are known")
                     if fixtures and not args.dry_run:
                         db.put_document(Docs.UCL_OPTIMIZER, None)
                 else:
@@ -310,7 +310,7 @@ def _plan_matchday(matchday: int, underway: bool, proj_by_md: Mapping[int, list]
                    fixtures: Sequence[Fixture] = ()) -> int | None:
     """The matchday transfers and chips can still change: the current one
     until its first kickoff locks it, then the next (when it's projected). None
-    when the matches of a round are over and the next round isn't drawn yet."""
+    when the matches of a round are over and the next round's aren't known yet."""
     if underway and (matchday + 1) in proj_by_md:
         return matchday + 1
     now = [f.status for f in fixtures if f.matchday == matchday]

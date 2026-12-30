@@ -68,7 +68,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Matchday", `${ucl.live.matchday} · FT`],
                   ["Final score", fmt(ucl.live.secured, 0)],
                   ["Played", `${ucl.live.played}/${ucl.live.starters}`],
-                  ucl.waiting ? ["Next round", "not drawn yet"] : [`MD${ucl.matchday} deadline`, timeUntil(ucl.deadlineIso)],
+                  ucl.waiting ? ["Next round", "not known yet"] : [`MD${ucl.matchday} deadline`, timeUntil(ucl.deadlineIso)],
                 ]
               : ucl.live
               ? [
@@ -78,7 +78,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
                   ["Played", `${ucl.live.played}/${ucl.live.starters}`],
                 ]
               : ucl.waiting
-              ? [["Next round", "not drawn yet"]]
+              ? [["Next round", "not known yet"]]
               : [
                   ["Matchday", String(ucl.matchday || "–")],
                   ["Deadline", timeUntil(ucl.deadlineIso)],

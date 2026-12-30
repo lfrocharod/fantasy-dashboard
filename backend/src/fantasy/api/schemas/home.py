@@ -36,7 +36,7 @@ class UclHome(Schema):
     deadline_iso: str | None
     projected: int
     captain: str | None
-    waiting: bool = False  # the next round isn't drawn yet
+    waiting: bool = False  # the next round's matches aren't known yet
     ingest_ok: bool | None
     ingest_at: str | None
     live: UclLive | None

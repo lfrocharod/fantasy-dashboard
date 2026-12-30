@@ -8,17 +8,13 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ### Added
 - **Demo:** a Champions League matchday already played and one still to come, so form,
   start chances and the page on past advice have something to show.
-- **UCL:** the knockout rounds, up to the final. Before the play-offs and the round of
-  16 every transfer is free, so the Optimizer advises a whole new squad, with its eleven
-  and captain, and you confirm it with one button. The phone's messages and Home say so
-  too. Between a round and the next draw the pages say what they wait for instead of
-  showing zeros, and the checklist names starters whose club is out.
 - **UCL:** the knockout rounds, up to the final ([how](docs/ucl-projections.md#the-knockout-rounds)).
   Before the play-offs and the round of 16 every transfer is free, so the Optimizer advises
   a whole new squad. From then on the eleven, the bench and the captain are those after the
   suggested transfers, until you confirm what you did, with one button for all of them. The
-  phone's messages and Home go by the same. Between a round and the next draw the pages say
-  what they wait for instead of showing zeros, and the checklist names starters whose club is out.
+  phone's messages and Home go by the same. Between two rounds, until the next matches are
+  known, the pages say so instead of showing zeros, and the checklist names starters without
+  a match.
 - **UCL:** the phone says what came of your answer to "did you make these transfers?":
   "Saved: Malen in, Dembélé out", "Saved: no transfer", "Already answered", or why nothing
   was saved. Home and Settings say the same for a day, and Settings shows a test's answer
@@ -113,8 +109,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **UCL:** the bank gets the €5 million that UEFA gives everyone after the league phase.
 - **UCL:** the phone's messages name the same captain as the pages. They could name another
   one when two were close.
-- **UCL:** the Fixtures page shows every matchday that's drawn, not just the league
-  phase, and Teams and Start chances leave out the clubs that are out.
+- **UCL:** the Fixtures page shows every matchday whose matches are known, not just the
+  league phase, and Teams and Start chances leave out clubs without a match.
 - **UCL:** a player who isn't in his club's official squad for a match counts as out.
   He kept his usual start chance, so the advice in the last hour could still have him.
 - **UCL:** official line-ups of a matchday's second and third day could arrive an hour

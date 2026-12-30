@@ -40,9 +40,9 @@ const show = (page: React.ReactNode) =>
   );
 
 test.each([["Overview", <OverviewPage key="o" />], ["Optimizer", <OptimizerPage key="p" />]])(
-  "between a round and the next draw the %s says what it waits for", async (_name, page) => {
+  "between two rounds the %s says what it waits for", async (_name, page) => {
     show(page);
-    expect(await screen.findByText("The next round isn't drawn yet")).toBeTruthy();
+    expect(await screen.findByText("The next round isn't known yet")).toBeTruthy();
     expect(screen.getByText(WAITING)).toBeTruthy();
     expect(screen.queryByText("No optimizer run yet")).toBeNull();
   });

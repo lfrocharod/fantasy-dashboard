@@ -38,7 +38,7 @@ function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boo
       {!settled && <YourTeam data={d.output} />}
       {d.waiting ? (
         <>
-          <EmptyState title="The next round isn't drawn yet" hint={d.waiting} />
+          <EmptyState title="The next round isn't known yet" hint={d.waiting} />
           {settled && <YourTeam />}
         </>
       ) : !d.available || !d.output ? (

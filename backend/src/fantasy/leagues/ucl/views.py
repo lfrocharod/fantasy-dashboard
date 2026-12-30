@@ -59,7 +59,7 @@ def undrawn(session: Session) -> str | None:
     if known or not rules.LEAGUE_PHASE < md <= rules.FINAL:
         return None
     return (f"The matches of matchday {md} ({rules.round_of(md).name}) aren't known yet. "
-            "The advice comes with the first update after the draw.")
+            "The advice comes once UEFA lists them.")
 
 
 # ---- players -------------------------------------------------------------------------
@@ -359,7 +359,7 @@ def teams_page(session: Session) -> S.UclTeamsResponse:
         roster = by_team.get(t.uefa_team_id, [])
         tk = ticker.get(t.uefa_team_id)
         if ticker and not tk:
-            continue  # out of the competition
+            continue  # out, or resting until the round of 16
         pool = [p for p in roster if p.team_ok is not False and p.status_code < 2]
         picked = pick_formation_xi(
             pool,
@@ -643,6 +643,7 @@ def overview(session: Session) -> S.UclOverview:
         waiting=waiting,
         cards=S.OverviewCards(
             proj_total=_projected(squad, opt),
+            with_transfers=bool(opt and opt.with_transfers),
             captain_pick_name=verdict.pick.name if verdict else best.name,
             captain_pick_xpts=verdict.pick.ev / 2 if verdict else best.xpts,
             squad_value=round(sum(r.price for r in squad), 1),

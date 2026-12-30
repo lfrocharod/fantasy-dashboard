@@ -309,6 +309,7 @@ class LiveSnapshotPoint(Schema):
 
 class OverviewCards(Schema):
     proj_total: float
+    with_transfers: bool = False  # it counts the suggested transfers
     captain_pick_name: str | None
     captain_pick_xpts: float | None
     squad_value: float

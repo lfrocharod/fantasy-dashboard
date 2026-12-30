@@ -22,7 +22,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
     return (
       <div className="space-y-8">
         {o.live && <LiveMatchday live={o.live} history={o.liveHistory} />}
-        <EmptyState title="The next round isn't drawn yet" hint={o.waiting} />
+        <EmptyState title="The next round isn't known yet" hint={o.waiting} />
       </div>
     );
   }
@@ -53,7 +53,7 @@ function Overview({ o }: { o: Api["UclOverview"] }) {
         <StatCard
           label={inPlay ? (final ? "Final score" : "Proj. finish") : "Proj. total"}
           value={fmt(inPlay ? inPlay.projectedFinish : c.projTotal, 0)}
-          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : "best XI + your captain"}
+          sub={inPlay ? (final ? "all games finished" : `${fmt(inPlay.securedPoints, 0)} secured`) : c.withTransfers ? "after the suggested transfers" : "best XI + your captain"}
         />
         <StatCard label="Captain pick" value={lastName(c.captainPickName)} sub={`${fmt(c.captainPickXpts)} xPts`} />
         <StatCard label="Squad value" value={money(c.squadValue)} />

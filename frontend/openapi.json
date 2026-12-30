@@ -7491,10 +7491,16 @@
           "squadValue": {
             "title": "Squadvalue",
             "type": "number"
+          },
+          "withTransfers": {
+            "default": false,
+            "title": "Withtransfers",
+            "type": "boolean"
           }
         },
         "required": [
           "projTotal",
+          "withTransfers",
           "captainPickName",
           "captainPickXpts",
           "squadValue"
