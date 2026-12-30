@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from fantasy.leagues.draft.types import DraftRow
 from fantasy.leagues.nfl import analysis as A
-from fantasy.leagues.nfl import draft_board
+from fantasy.leagues.nfl import draft_board, espn
 from fantasy.leagues.nfl.players import NflPlayer
 from fantasy.leagues.nfl.season import (
     _matchup_rating,
@@ -154,3 +154,37 @@ def test_the_draft_board_needs_only_espn(monkeypatch):
 
     monkeypatch.setattr(draft_board, "_pro_schedule", lambda *_: 1 / 0)
     assert len(draft_board.build(2026, {"RB": 1}, 2)) == 3  # a board without byes still ranks
+
+
+def test_totals_are_in_the_leagues_own_scoring():
+    """ESPN's list is in its standard PPR scoring. This league gives its defences
+    2 for a sack and 5 for a shutout, and its tight ends an extra half a catch."""
+    league = {"settings": {"scoringSettings": {"scoringItems": [
+        {"statId": 53, "points": 1.0, "pointsOverrides": {"6": 1.5}}, {"statId": 42, "points": 0.1},
+        {"statId": 99, "points": 0.0, "pointsOverrides": {"16": 2.0}},
+        {"statId": 89, "points": 0.0, "pointsOverrides": {"16": 5.0}}]}}}
+
+    def player(pos, stats, total=1.0):
+        return {"player": {"defaultPositionId": pos, "stats": [{"stats": stats, "appliedTotal": total}]}}
+
+    players = [player(3, {"53": 5, "42": 60, "999": 7}), player(4, {"53": 5, "42": 60}),
+               player(16, {"99": 3, "89": 0.5}), player(3, {}, 8.8)]
+    espn.rescore(players, espn.scoring_rules(league))
+    assert [round(p["player"]["stats"][0]["appliedTotal"], 2) for p in players] == [11.0, 13.5, 8.5, 8.8]
+    espn.rescore(players, espn.scoring_rules({}))  # settings that didn't come: nothing changes
+    assert players[2]["player"]["stats"][0]["appliedTotal"] == 8.5
+
+
+def _roster(*players: tuple[str, str, float]) -> list[NflPlayer]:
+    return [NflPlayer.from_row(SimpleNamespace(
+        ext_id=i, name=i, team="X", primary_pos=pos, proj_points=pts, vbd=0, ecr_rank=None, ecr_tier=None,
+        raw={"weekProj": pts, "matchups": [{"week": 6, "opp": "SF", "fdr": 3}], "weekProjs": {"6": pts}}))
+        for i, pos, pts in players]
+
+
+def test_every_kind_of_flex_slot_is_filled():
+    roster = _roster(("qb1", "QB", 20), ("qb2", "QB", 17), ("rb1", "RB", 15), ("rb2", "RB", 9),
+                     ("wr1", "WR", 14), ("te1", "TE", 8), ("te2", "TE", 7))
+    lineup = A.optimal_lineup(roster, {"QB": 1, "RB": 1, "RB/WR": 1, "WR/TE": 1, "FLEX": 1, "OP": 1})
+    assert [(s.slot, s.player.ext_id if s.player else None) for s in lineup.starters] == [
+        ("QB", "qb1"), ("RB", "rb1"), ("RB/WR", "wr1"), ("WR/TE", "te1"), ("FLEX", "rb2"), ("OP", "qb2")]

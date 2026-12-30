@@ -19,7 +19,11 @@ from fantasy.leagues.fpl.analysis import team_sort_key
 from fantasy.leagues.nfl.players import FLEX_POS, OUT_STATUS, NflPlayer, WeekOpp
 
 LineupMode = Literal["floor", "mean", "ceiling"]
-START_ORDER = ("QB", "RB", "WR", "TE", "FLEX", "DST", "K")
+# the slots a lineup is filled in: one position first, then from the fewest
+# positions allowed to the most (OP takes a quarterback too)
+START_ORDER = ("QB", "RB", "WR", "TE", "RB/WR", "WR/TE", "FLEX", "OP", "DST", "K")
+SLOT_POS = {"RB/WR": frozenset({"RB", "WR"}), "WR/TE": frozenset({"WR", "TE"}),
+            "FLEX": FLEX_POS, "OP": FLEX_POS | {"QB"}}
 DEFAULT_SLOTS = {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "DST": 1, "K": 1}
 
 
@@ -204,8 +208,8 @@ def optimal_lineup(
     week_idx: int = 0,
     score_fn: Callable[[NflPlayer], float] | None = None,
 ) -> Lineup:
-    """Fill the starting lineup greedily in slot order (QB, RB, WR, TE, FLEX,
-    DST, K) from the best-scoring available players."""
+    """Fill the starting lineup greedily in slot order (START_ORDER) from the
+    best-scoring available players."""
 
     def default_score(p: NflPlayer) -> float:
         return week_points(p, week_idx)
@@ -221,7 +225,7 @@ def optimal_lineup(
                     p
                     for p in avail
                     if p.ext_id not in used
-                    and (p.pos in FLEX_POS if slot == "FLEX" else p.pos == slot)
+                    and (p.pos in SLOT_POS[slot] if slot in SLOT_POS else p.pos == slot)
                 ),
                 None,
             )
