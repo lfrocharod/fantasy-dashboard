@@ -51,10 +51,9 @@ def test_per_player_values() -> None:
         assert A.opp_tag(p) == w["oppTag"]
         assert [A.week_points(p, i) for i in range(4)] == approx(w["weekPoints"])
         assert [A.week_points(p, i, 7) for i in (1, 2, 5)] == approx(w["weekPointsWl"])
-        assert [
-            {"lo": lo, "hi": hi} for lo, hi in (A.week_range(p, i) for i in (0, 1))
-        ] == [approx(r) for r in w["weekRange"]]
-        assert [A.mode_score(m)(p) for m in ("floor", "mean", "ceiling")] == approx(w["modeScores"])
+        # floors, ceilings and the lineups picked by them left the original in
+        # December 2026: they come from real results now (test_nfl_season.py)
+        assert A.mode_score("mean")(p) == approx(w["modeScores"][1])
 
 
 def test_modes_and_win_probability() -> None:
@@ -84,11 +83,9 @@ def test_optimal_lineups_and_calls() -> None:
     got = [
         _lineup(A.optimal_lineup(ME.players, SLOTS, 0)),
         _lineup(A.optimal_lineup(ME.players, SLOTS, 2)),
-        _lineup(A.optimal_lineup(ME.players, SLOTS, 0, A.mode_score("ceiling"))),
-        _lineup(A.optimal_lineup(ME.players, SLOTS, 0, A.mode_score("floor"))),
         _lineup(A.optimal_lineup(RIVALS[0].players, SLOTS, 0)),
     ]
-    for g, w in zip(got, GOLD["lineups"], strict=True):
+    for g, w in zip(got, [w for i, w in enumerate(GOLD["lineups"]) if i not in (2, 3)], strict=True):
         assert g["starters"] == w["starters"] and g["bench"] == w["bench"]
         assert w["total"] == g["total"]
     starters = {

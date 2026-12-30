@@ -137,6 +137,24 @@ def test_the_win_chance_mid_week_counts_points_already_scored():
     assert A.live_win_prob(100, 80, mine, theirs) == 100
 
 
+def test_floors_and_ceilings():
+    def ranged(pos, proj):
+        p = _starter("p", proj, "pre", 1.0)
+        p.pos = pos
+        return A.week_range(p)
+
+    # a 16-point quarterback: one week in ten under 5.4, one in ten over 25.6
+    assert ranged("QB", 16) == (5.4, 25.6)
+    # a defence can end with nothing, and the more a player is projected for,
+    # the narrower his range is next to it
+    assert ranged("DST", 4)[0] == 0
+    assert ranged("RB", 20)[1] / 20 < ranged("RB", 8)[1] / 8
+    # nine starters don't all have their worst week at once
+    team = [_starter(str(i), 12, "pre", 1.0) for i in range(9)]
+    lo, hi = A.team_range(team)
+    assert 9 * A.week_range(team[0])[0] < lo < 108 < hi < 9 * A.week_range(team[0])[1]
+
+
 def test_the_draft_board_needs_only_espn(monkeypatch):
     def player(i, points, rank, team):
         return {"player": {"id": i, "fullName": f"P{i}", "defaultPositionId": 2, "eligibleSlots": [2],

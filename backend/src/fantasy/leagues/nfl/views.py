@@ -244,12 +244,12 @@ def optimizer_page(session: Session) -> S.NflOptimizer:
     lineup = recommended(lg)
     starters = [s.player for s in lineup.starters if s.player]
     starter_ids = {p.ext_id for p in starters}
+    lo_total, hi_total = A.team_range(starters)
     return S.NflOptimizer(
         week=lg.week, has_roster=bool(roster), mode=mode, win_pct=win_pct,
         seed_by_points=seed_by_points,
         mean_total=sum(A.week_points(p, 0) for p in starters),
-        lo_total=sum(A.week_range(p, 0)[0] for p in starters),
-        hi_total=sum(A.week_range(p, 0)[1] for p in starters),
+        lo_total=lo_total, hi_total=hi_total,
         lineup=[S.SlotRow(slot=s.slot, player=out(s.player) if s.player else None)
                 for s in lineup.starters],
         to_start=outs([p for p in starters if p.slot in ("BE", "IR", "")]),

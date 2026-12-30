@@ -102,7 +102,7 @@ function Overview({ o }: { o: Api["NflOverview"] }) {
         items={[
           ["Matchup colour", "1 (green) easy … 5 (red) hard — opponent defence vs that position"],
           ["Wk proj / ROS", "projected PPR points this week / rest of season"],
-          ["Range", "~15th–85th percentile week (floor–ceiling) — the Optimizer uses it to field a floor or ceiling lineup based on your win odds"],
+          ["Range", "floor–ceiling: one week in ten lands below it and one in ten above — the Optimizer uses it to field a floor or ceiling lineup based on your win odds"],
           ["dimmed row", "not in your optimal lineup this week"],
           ["Win %", "from the projected margin vs this week's opponent"],
         ]}

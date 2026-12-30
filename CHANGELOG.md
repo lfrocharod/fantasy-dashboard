@@ -193,6 +193,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   players who had fallen far below them.
 - **UCL:** in the knockout rounds the advice follows their rules: a budget of
   €105m, and four players or more from one club.
+- **NFL:** floors and ceilings come from real results. About half of all weeks fell outside
+  them; now eight in ten land inside. The lineup's total has a range of its own, because
+  not every player has his worst week at once.
 - **NBA:** the tip for tonight's lineup names one player to bench for each one
   to start, and nobody when a slot is open.
 - **Phone:** tables fit the screen, so the columns that decide something

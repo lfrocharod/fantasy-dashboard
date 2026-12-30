@@ -150,7 +150,7 @@ function Optimizer({ d }: { d: Api["NflOptimizer"] }) {
         items={[
           ["Matchup colour", "1 (green) easy … 5 (red) hard — opponent defence vs that position"],
           ["Proj / ROS", "projected PPR points this week / rest of season"],
-          ["Range", "~15th–85th percentile week (floor–ceiling): wider for boom/bust spots (WR/TE/DST, committee backs), tighter for a locked-in workhorse"],
+          ["Range", "floor–ceiling: one week in ten lands below it and one in ten above. Wider for boom/bust spots (WR/TE/DST, committee backs), tighter for a locked-in workhorse"],
           ["FLOOR / CEILING / BALANCED lineup", "which side of the range to optimise: chase ceiling as an underdog or in a points-seeded league, protect the floor as a favourite"],
           ["Call", "START = in your optimal lineup · FLEX? = viable flex swing · SIT = leave it"],
         ]}
