@@ -6,6 +6,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **Demo:** a Champions League matchday already played and one still to come, so form,
+  start chances and the page on past advice have something to show.
 - **UCL:** the phone says what came of your answer to "did you make these transfers?":
   "Saved: Malen in, Dembélé out", "Saved: no transfer", "Already answered", or why nothing
   was saved. Home and Settings say the same for a day, and Settings shows a test's answer

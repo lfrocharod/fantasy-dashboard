@@ -7,6 +7,7 @@ import time
 import uuid
 import warnings
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
 import bcrypt
@@ -155,6 +156,20 @@ def test_demo_mode_is_open_but_read_only(client, monkeypatch: pytest.MonkeyPatch
     assert client.post("/api/settings/ucl", json={"matchdayOverride": 3}).status_code == 403
     assert client.post("/api/draft/pick", json={"extId": "1"}).status_code == 403
     assert client.post("/api/fpl/squads").status_code == 403
+
+
+def test_the_demo_has_a_matchday_behind_it_and_one_ahead(client) -> None:  # type: ignore[no-untyped-def]
+    _login(client)
+    ucl = client.get("/api/ucl/overview").json()
+    assert ucl["matchday"] == 2
+    assert datetime.fromisoformat(ucl["deadlineIso"]) > datetime.now(UTC) + timedelta(days=6)
+    starts = client.get("/api/ucl/starts").json()["squad"]
+    assert any(p["startWhy"] != "No recent matches to go by" for p in starts)
+    leagues = {x["league"]: x for x in client.get("/api/advice").json()["leagues"]}
+    waiting, over = leagues["UCL"]["lineups"]
+    assert (waiting["round"], waiting["gain"]) == (2, None)
+    assert over["round"] == 1 and over["gain"] is not None
+    assert leagues["FPL"]["lineups"][0]["you"] is None  # its gameweek hasn't begun
 
 
 def _all_stale(monkeypatch: pytest.MonkeyPatch) -> None:
