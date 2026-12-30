@@ -49,8 +49,12 @@ def _reset_engine() -> None:
 @pytest.fixture(scope="session")
 def demo_db(pg_server_url: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """One migrated + demo-seeded database for the whole session (~20 s)."""
+    from fantasy import advice
     from fantasy.core import migrations
     from fantasy.demo.seed import seed
+
+    def offline(rnd: int) -> None:
+        raise AssertionError("the demo asked UEFA for points")
 
     name = f"fantasy_api_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(pg_server_url, autocommit=True) as admin:
@@ -62,7 +66,9 @@ def demo_db(pg_server_url: str, tmp_path_factory: pytest.TempPathFactory) -> Ite
     try:
         _reset_engine()
         migrations.upgrade("head")
-        seed(url)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(advice, "_from_uefa", offline)
+            seed(url)
         yield url
     finally:
         _reset_engine()
@@ -170,6 +176,51 @@ def test_the_demo_has_a_matchday_behind_it_and_one_ahead(client) -> None:  # typ
     assert (waiting["round"], waiting["gain"]) == (2, None)
     assert over["round"] == 1 and over["gain"] is not None
     assert leagues["FPL"]["lineups"][0]["you"] is None  # its gameweek hasn't begun
+
+
+def test_the_demo_moves_its_dates_on(client, demo_db: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    from fantasy.demo import dates
+
+    monkeypatch.setenv("DEMO_MODE", "1")
+
+    def first_matches() -> list[datetime]:
+        rows = client.get("/api/ucl/overview").json()
+        return [datetime.fromisoformat(rows["deadlineIso"]), datetime.fromisoformat(rows["fixtures"][0]["kickoff"])]
+
+    before = first_matches()
+    client.get("/api/session")
+    assert first_matches() == before  # nothing has passed yet
+
+    def age(days: int) -> None:
+        with psycopg.connect(demo_db) as c:
+            c.execute("update leagues set deadline = deadline - make_interval(days => %s) where sport = 'ucl'", (days,))
+            c.execute("update fixtures set kickoff = kickoff - make_interval(days => %s)", (days,))
+            c.execute("""update documents set payload = payload || '{"waivers_at": "2026-01-01T10:00:00+00:00",
+                         "deadline": "2026-01-02T10:00:00+00:00"}' where key = 'fpl.waivers'""")
+
+    age(70)
+    assert client.get("/api/session").json()["demo"] is True
+    now = datetime.now(UTC)
+    deadline, kickoff = first_matches()
+    assert timedelta(days=7) <= deadline - now + timedelta(minutes=1) and deadline - now <= timedelta(days=14)
+    assert kickoff - deadline == before[1] - before[0]
+    assert deadline.weekday() == before[0].weekday()
+    plan = client.get("/api/fpl/optimizer").json()["waivers"]
+    closes = datetime.fromisoformat(plan["closesAt"])
+    assert timedelta(0) < closes - now <= timedelta(days=2)
+    assert datetime.fromisoformat(plan["deadline"]) - closes == timedelta(days=1)
+
+    # anyone else's league stays as it is
+    age(70)
+    with psycopg.connect(demo_db) as c:
+        c.execute("update leagues set name = 'Real' where sport = 'fpl'")
+    aged = first_matches()
+    client.get("/api/session")
+    assert first_matches() == aged
+    with psycopg.connect(demo_db) as c:
+        c.execute("update leagues set name = %s where sport = 'fpl'", (dates.LEAGUE,))
+    client.get("/api/session")
+    assert first_matches()[0] > now
 
 
 def _all_stale(monkeypatch: pytest.MonkeyPatch) -> None:

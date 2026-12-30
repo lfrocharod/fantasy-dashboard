@@ -21,6 +21,7 @@ from fantasy.api.security import (
     password_ok,
     session_age,
 )
+from fantasy.demo import dates
 
 router = APIRouter(prefix="/api", tags=["auth"])
 throttle = LoginThrottle()
@@ -73,6 +74,7 @@ def session_info(request: Request, response: Response) -> SessionInfo:
     it ends 30 days after the last visit, not after the password was typed."""
     demo = demo_mode()
     if demo:
+        dates.on_visit()
         return SessionInfo(authenticated=True, demo=True)
     age = session_age(request.cookies.get(SESSION_COOKIE))
     if age is not None and age > RENEW_AFTER_SECONDS:
