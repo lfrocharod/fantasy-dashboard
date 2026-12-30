@@ -115,6 +115,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   He kept his usual start chance, so the advice in the last hour could still have him.
 - **UCL:** official line-ups of a matchday's second and third day could arrive an hour
   late. Updates now run every 15 minutes from 80 minutes before each day's first kickoff.
+- **NFL:** Home checks the lineup you set against the best one. It compared the best lineup
+  with itself, so it never found a mistake.
+- **NFL:** every page shows the same win chance. The Optimizer left out the live score. Once
+  a game begins, its players stay where they are in the advised lineup.
 - **NBA:** moves made in the evening show with the next sync. ESPN keeps a roster
   for each day, and a move made after a player's game has begun counts from the
   next one. The app read today's only, so players already taken were still

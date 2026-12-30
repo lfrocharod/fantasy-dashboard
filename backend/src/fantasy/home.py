@@ -4,7 +4,6 @@ plus a data-freshness check per league."""
 
 from __future__ import annotations
 
-import math
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
@@ -20,7 +19,6 @@ from fantasy.leagues.nba import views as nba_views
 from fantasy.leagues.nba.players import OUT_STATUS as NBA_OUT
 from fantasy.leagues.nfl import analysis as NA
 from fantasy.leagues.nfl import views as nfl_views
-from fantasy.leagues.nfl.players import OUT_STATUS
 from fantasy.leagues.ucl import team as ucl_team
 from fantasy.leagues.ucl import timing
 from fantasy.leagues.ucl import views as ucl_views
@@ -158,20 +156,7 @@ def _nfl(session: Session, alerts: list[S.Alert]) -> S.NflHome:
     lg = nfl_views.load(session)
     roster = lg.my_roster
     lineup = NA.optimal_lineup(roster, lg.slots, 0) if roster else None
-    issues = 0
-    if lineup:
-        start_ids = {s.player.ext_id for s in lineup.starters if s.player}
-        issues += sum(
-            1 for s in lineup.starters if s.player and (s.player.injury in OUT_STATUS or s.player.on_bye)
-        )
-        bench_best = max([0.0, *(NA.week_points(p, 0) for p in roster if p.ext_id not in start_ids)])
-        start_worst = min(
-            (NA.week_points(s.player, 0) for s in lineup.starters
-             if s.player and s.slot not in ("K", "DST")),
-            default=math.inf,
-        )
-        if bench_best > start_worst + 2:
-            issues += 1
+    issues = NA.lineup_issues(roster, lg.slots)
     opp, match = nfl_views._opponent(lg)
     score = nfl_views._live_score(lg, match)
     live = None
@@ -181,7 +166,7 @@ def _nfl(session: Session, alerts: list[S.Alert]) -> S.NflHome:
     opp_lineup = NA.optimal_lineup(opp.players, lg.slots, 0) if opp and opp.players else None
     my_proj = js_round(lineup.total) if lineup else 0
     opp_proj = js_round(opp_lineup.total) if opp_lineup else None
-    win_pct = nfl_views._win_pct(my_proj, opp_proj, score, roster, opp)
+    win_pct = nfl_views.win_chance(lg)
     mine = {p.ext_id for p in roster}
     free = [p for p in lg.players if p.available and p.ext_id not in mine]
     move = NA.best_pickup(roster, free, lg.slots, lg.weeks_left) if roster else None
