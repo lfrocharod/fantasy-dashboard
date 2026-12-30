@@ -2,6 +2,7 @@ import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { $api, type Api } from "@/api/client";
 import { fmt } from "@/shared/format";
 import { Legend, PosBadge, QueryView, Range, StatusDot } from "@/shared/ui";
+import { Official } from "./Official";
 import { PartsRow, PointsButton } from "./PointsParts";
 
 type Row = Api["PlayerRow"];
@@ -147,8 +148,7 @@ function Table({ data, sort, freeOnly }: { data: Api["UclPlayersResponse"]; sort
                   <td className="num hide-sm">{fmt(p.shots90, 1)}</td>
                   <td className="num">
                     {p.startPct != null ? `${Math.round(p.startPct * 100)}%` : "–"}
-                    {p.confirmed === "start" && <span className="ml-1 text-[var(--good)]" title="confirmed starting XI">✓</span>}
-                    {p.confirmed === "bench" && <span className="ml-1 text-[var(--muted)]" title="confirmed on the bench">⑂</span>}
+                    <Official says={p.confirmed} />
                     {p.startDisagreement >= 0.4 && <span className="ml-1 text-[var(--warn)]" title="start-probability sources disagree — rotation / fitness risk">⚠</span>}
                   </td>
                   <td className="num font-semibold">

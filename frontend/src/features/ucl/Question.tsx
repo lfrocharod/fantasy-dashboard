@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
+import { relTime } from "@/shared/format";
 import { mine } from "./MyTeam";
 import { type Man, type Swap, Swaps } from "./TeamEditor";
 
@@ -40,9 +41,22 @@ function Status({ busy, problem }: { busy: boolean; problem: string | null }) {
   );
 }
 
+/** What came of the last answer, in the words of the phone's message. */
+export function Answered() {
+  // it can come in from the phone, so it looks again when you come back here
+  const a = $api.useQuery("get", "/api/ucl/team/answered", {}, { refetchOnWindowFocus: "always" }).data;
+  if (!a) return null;
+  return (
+    <div className="card p-4 text-sm">
+      <div className="font-medium">{a.title}</div>
+      <p className="text-[var(--muted)]">{a.text} {relTime(a.at)}</p>
+    </div>
+  );
+}
+
 /** The question from the phone, on Home until it's answered. */
 export function QuestionCard() {
-  const q = $api.useQuery("get", "/api/ucl/team/question").data;
+  const q = $api.useQuery("get", "/api/ucl/team/question", {}, { refetchOnWindowFocus: "always" }).data;
   const { busy, problem, answer } = useAnswer();
   if (!q) return null;
   return (

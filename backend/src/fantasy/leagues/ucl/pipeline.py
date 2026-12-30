@@ -156,7 +156,7 @@ def run(args: argparse.Namespace) -> int:
             confirmed_xi: dict[int, str] = {}
             if not args.dry_run:
                 try:
-                    confirmed_xi = _confirmed_xi(fixtures, matchday)
+                    confirmed_xi = _confirmed_xi(fixtures, matchday, players)
                 except Exception as e:  # noqa: BLE001
                     notes.append(f"confirmed XI unavailable ({type(e).__name__})")
                     _log(notes[-1])
@@ -553,23 +553,34 @@ def _sample_squad(payload: Any) -> list[SquadPick]:
 
 
 def _maybe_alert(db, live: dict) -> None:
-    """Tell the phone what to change between match days, once for each advice, and
-    if the next line-ups make it wrong."""
+    """Tell the phone what to change between match days, once for each advice, again
+    when the next line-ups are out, and if they make it wrong. Also when one of your
+    starters isn't in them and it's best to change nothing."""
     import hashlib
 
     from fantasy.core.notify import notify
+    from fantasy.leagues.ucl.official import absent
 
     subs, cap = live.get("manualSubs", []), live.get("captain") or {}
     move = cap.get("switch") if cap.get("recommendation") == "switch" else None
     md, last = live["matchday"], db.get_settings([Keys.LAST_ALERT_HASH]).get(Keys.LAST_ALERT_HASH) or ""
-    if subs or move:
+    coming = [r for r in live["squad"] if r["matchState"] == "upcoming"] if live.get("changesBy") else []
+    sheets = any(r["confirmed"] for r in coming)
+    missing = {r["name"]: r["confirmed"] for r in coming if r["isStarter"] and r["confirmed"] in ("bench", "out")}
+    if subs or move or missing:
         names = [s[k] for s in subs for k in ("outName", "inName")] + ([move["toName"]] if move else [])
-        mark = f"{md}:{hashlib.sha1('|'.join(names).encode()).hexdigest()[:16]}"
+        mark = f"{md}:{hashlib.sha1('|'.join([*names, *sorted(missing), str(sheets)]).encode()).hexdigest()[:16]}"
         bits = [f"{s['outName']} off for {s['inName']} (+{s['gain']})" for s in subs]
         if move:
             bits.append(f"captain {move['toName']} (+{move['gain']})")
-        body = (f"{' · '.join(bits)}. Together +{live['changesGain']}, before the next match day's first kickoff. "
-                "It can't be undone, so wait for the line-ups if you can.")
+        said = [f"{absent(missing)}."] if missing else ["The line-ups are out."] if sheets else []
+        if bits:
+            said.append(f"{' · '.join(bits)}. Together +{live['changesGain']}, before the next match day's first kickoff.")
+            said.append("It can't be undone." if sheets else "It can't be undone, so wait for the line-ups if you can.")
+        else:
+            said.append("Leave your team as it is" + (": UEFA's automatic subs are worth more than a change."
+                                                      if not live.get("autoSubsOff") else ": nobody on your bench would add more."))
+        body = " ".join(said)
     elif live.get("changesBy") and not live.get("autoSubsOff") and last.startswith(f"{md}:") and last != f"{md}:none":
         mark, body = f"{md}:none", "The changes are no longer worth it. If you haven't made them, leave your team as it is."
     else:
@@ -648,16 +659,20 @@ def _early(context: dict[int, tuple[str, bool, int, int]], club_of: Mapping[int,
     return {pid for pid, club in club_of.items() if club in context and context[club][3] < last}
 
 
-def _confirmed_xi(fixtures, matchday: int) -> dict[int, str]:
-    """{uefa_player_id: "start"|"bench"} from UEFA's published team sheets for
-    the matchday's unfinished games. Empty outside the matchday window or
+def _confirmed_xi(fixtures, matchday: int, players: Sequence[Player]) -> dict[int, str]:
+    """{uefa_player_id: "start"|"bench"|"out"} from UEFA's published team sheets
+    for the matchday's unfinished games. Empty outside the matchday window or
     before any is out."""
-    from fantasy.leagues.ucl.sources.confirmed_xi import fetch_confirmed_xi, within_matchday_window
+    from fantasy.leagues.ucl.sources.confirmed_xi import (
+        fetch_confirmed_xi,
+        roles,
+        within_matchday_window,
+    )
 
     md_fx = [f for f in fixtures if f.matchday == matchday and f.status != "finished"]
     if not md_fx or not within_matchday_window(md_fx):
         return {}
-    got = fetch_confirmed_xi(md_fx, log=_log)
+    got: dict[int, str] = {**roles(fetch_confirmed_xi(md_fx, log=_log), players)}
     if got:
         _log(f"confirmed XI: applied to {len(got)} players for MD{matchday}")
     return got

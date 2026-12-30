@@ -25,6 +25,7 @@ from fantasy.football.jsmath import round1
 from fantasy.leagues.ucl import rules, start_reasons
 from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
+from fantasy.leagues.ucl.types import Official
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
 XG_MIN_MATCHES = 3
@@ -50,9 +51,9 @@ def current_matchday(session: Session) -> int:
 # ---- players -------------------------------------------------------------------------
 
 
-def _confirmed(components: dict[str, Any] | None) -> Literal["start", "bench"] | None:
+def _confirmed(components: dict[str, Any] | None) -> Official | None:
     v = (components or {}).get("confirmed")
-    return "start" if v == 1 else "bench" if v == -1 else None
+    return "start" if v == 1 else "bench" if v == -1 else "out" if v == -2 else None
 
 
 def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
@@ -67,7 +68,7 @@ def _player_row(cls: type[S.PlayerRow], r: Any, **extra: Any) -> Any:
     conf = _confirmed(comps)
     if conf == "start":
         start_pct: float | None = 1.0
-    elif conf == "bench":
+    elif conf:
         start_pct = 0.0
     else:
         start_pct = pr.p_start if pr else (fm.start_prob if fm else None)
@@ -280,7 +281,7 @@ def fixtures_page(session: Session, ahead: int = 5) -> S.UclFixturesResponse:
 
 
 def _start_score(p: S.PlayerRow) -> float:
-    if p.confirmed == "bench":
+    if p.confirmed in ("bench", "out"):
         return 0.0
     if p.confirmed == "start":
         return max(0.99, p.p_start if p.p_start is not None else 0.99)
@@ -471,10 +472,8 @@ def pre_deadline_checklist(
     starters = [r for r in squad if r.is_starter]
 
     def flagged(r: S.UclSquadRow) -> bool:
-        if r.confirmed == "start":
-            return False
-        if r.confirmed == "bench":
-            return True
+        if r.confirmed:
+            return r.confirmed != "start"
         return (r.status_code or 0) >= 1 or (r.start_pct if r.start_pct is not None else 1) < 0.5
 
     flags = [r for r in starters if flagged(r)]

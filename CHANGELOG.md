@@ -6,6 +6,17 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **UCL:** the phone says what came of your answer to "did you make these transfers?":
+  "Saved: Malen in, Dembélé out", "Saved: no transfer", "Already answered", or why nothing
+  was saved. Home and Settings say the same for a day, and Settings shows a test's answer
+  after "Choose" too.
+- **UCL:** your phone hears when an official lineup leaves out one of your starters:
+  who isn't starting, who to put in, and the new captain if it's him. On a matchday
+  whose matches all start together the message has the whole plan instead, because
+  every lineup is out before the deadline: transfers, bench and captain.
+- **NBA:** the page on past advice has your NBA nights: what the app's lineup made and
+  what yours did. A night's points are what ESPN's season totals grew by, so no update
+  asks for more than before. Nights with the same lineup on both sides aren't listed.
 - Home says when a league isn't updated every hour, such as "UCL data 11h ago, updates
   daily until January 18", and what a paused one waits for.
 - **FPL:** start chances also go by the team news from before the deadline: how many
@@ -86,6 +97,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 
 ### Fixed
+- **UCL:** a player who isn't in his club's official squad for a match counts as out.
+  He kept his usual start chance, so the advice in the last hour could still have him.
 - **UCL:** official line-ups of a matchday's second and third day could arrive an hour
   late. Updates now run every 15 minutes from 80 minutes before each day's first kickoff.
 - **NBA:** moves made in the evening show with the next sync. ESPN keeps a roster
@@ -213,6 +226,7 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **UCL:** two expected-goals columns that were always 0, the match ratings and
   the list of players without data. The last two came from Sofascore, which has
   refused the app since October; its reader is gone too.
+- Two empty tables and five empty columns that nothing used any more.
 
 ## [2.1.5] — 2026-10-15
 

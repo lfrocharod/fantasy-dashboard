@@ -44,9 +44,11 @@ def open_button(label: str, url: str) -> dict[str, Any]:
     return {"action": "view", "label": label, "url": url}
 
 
-def notify(title: str, text: str, tags: str = "soccer", buttons: Sequence[dict[str, Any]] = ()) -> bool:
+def notify(title: str, text: str, tags: str = "soccer", buttons: Sequence[dict[str, Any]] = (),
+           click: str | None = None) -> bool:
     """Send `title`/`text` to whichever channel is configured. Returns True if a
-    channel was configured and accepted it. `buttons`: three at most, ntfy only."""
+    channel was configured and accepted it. `buttons` (three at most) and `click`,
+    the page a tap opens: ntfy only."""
     topic = os.environ.get("NTFY_TOPIC")
     webhook = os.environ.get("ALERT_WEBHOOK")
     sent = False
@@ -54,7 +56,8 @@ def notify(title: str, text: str, tags: str = "soccer", buttons: Sequence[dict[s
         base = (os.environ.get("NTFY_URL") or "https://ntfy.sh").rstrip("/")
         sent = (_post(base, json.dumps({
             "topic": topic, "title": title, "message": text, "tags": tags.split(","), "actions": list(buttons),
-        }).encode("utf-8"), {"Content-Type": "application/json"}) if buttons else _post(
+            **({"click": click} if click else {}),
+        }).encode("utf-8"), {"Content-Type": "application/json"}) if buttons or click or not title.isascii() else _post(
             f"{base}/{topic}",
             text.encode("utf-8"),
             {"Title": title, "Tags": tags, "Priority": "default"},

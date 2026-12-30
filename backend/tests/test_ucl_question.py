@@ -83,6 +83,11 @@ def test_yes_from_the_phone_works_once(db: Session, sent: Sent, web: TestClient)
     wrong = web.post("/api/answer", json={"code": "x", "answer": "yes"})
     assert again.status_code == wrong.status_code == 410 and again.json() == wrong.json()
     db.rollback()
+    # each press of a button is answered, but a made-up code isn't
+    assert [m["title"] for m in sent[1:]] == ["Saved: P115 and P131 in, P15 and P31 out", "Already answered"]
+    assert sent[1]["message"].startswith("Matchday 7, with the suggested line-up and P131 as captain.")
+    assert sent[1]["click"] == "https://app.example/ucl/optimizer" and sent[1]["title"] in sent[2]["message"]
+    assert (Q.last_result(db) or {})["title"] == sent[1]["title"]
     T.undo(db)
     assert ids(T.load(db, 7)) == set(MINE) and T.load(db, 7).bank == 2.5
 
@@ -94,6 +99,7 @@ def test_no_changes_nothing(db: Session, sent: Sent, web: TestClient) -> None:  
     assert web.post("/api/answer", json=codes(sent[0])["No"]).status_code == 200
     db.rollback()
     assert T.load(db, 7) == before and Q.open_question(db) is None and T.undoable(db) is None
+    assert sent[1]["title"] == "Saved: no transfer"
 
 
 def test_after_the_matchday_both_squads_follow_until_the_next_deadline(db: Session, sent: Sent, web: TestClient) -> None:  # noqa: F811
@@ -115,6 +121,7 @@ def test_the_code_expires_with_the_next_deadline(db: Session, sent: Sent, web: T
     T.carry_over(db)
     deadline(db, -timedelta(minutes=1))
     assert web.post("/api/answer", json=codes(sent[0])["Yes, all"]).status_code == 410
+    assert sent[1]["title"] == "Not saved, because the next deadline has passed"
     db.rollback()
     assert ids(T.load(db, 7)) == set(MINE)
 
@@ -122,11 +129,27 @@ def test_the_code_expires_with_the_next_deadline(db: Session, sent: Sent, web: T
 def test_an_impossible_squad_saves_nothing_and_says_so(db: Session, sent: Sent, web: TestClient) -> None:  # noqa: F811
     suggest(db, (15, 115), (21, 121), (22, 122))  # €3.0m more, with 2.5 in the bank
     Q.step()
-    assert web.post("/api/answer", json=codes(sent[0])["Yes, all"]).status_code == 200
+    assert web.post("/api/answer", json=codes(sent[0])["Yes, all"]).status_code == 410
+    assert sent[1]["title"] == "Not saved, because that team isn't possible"
     assert "€0.5m more than you have" in sent[1]["message"]
+    web.post("/api/answer", json=codes(sent[0])["No"])
+    assert sent[2] == sent[1]  # the buttons are used up
     db.rollback()
     assert ids(T.load(db, 7)) == set(MINE)
     assert Q.open_question(db) is not None  # Home still asks
+    Q.answer(db, [15], [115], False)
+    web.post("/api/answer", json=codes(sent[0])["No"])
+    assert sent[3]["title"] == "Already answered" and sent[3]["message"].startswith("Saved: P115 in, P15 out.")
+
+
+def test_whatever_goes_wrong_the_phone_hears_it(db: Session, sent: Sent, web: TestClient, monkeypatch: Any) -> None:  # noqa: F811
+    suggest(db, (15, 115))
+    Q.step()
+    monkeypatch.setattr(T, "settle", lambda *a, **k: 1 / 0)
+    assert web.post("/api/answer", json=codes(sent[0])["Yes, all"]).status_code == 410
+    assert sent[1]["title"] == "Not saved, because something went wrong"
+    db.rollback()
+    assert ids(T.load(db, 7)) == set(MINE) and Q.open_question(db) is not None
 
 
 def test_when_there_is_nothing_to_ask(db: Session, sent: Sent) -> None:  # noqa: F811
@@ -174,15 +197,23 @@ def test_transfers_you_enter_yourself_close_it(db: Session, sent: Sent) -> None:
     assert Q.open_question(db) is not None
     T.transfer(db, [22], [122], late=True)
     assert Q.open_question(db) is None
+    assert not Q.from_phone(db, codes(sent[0])["Yes, all"]["code"], "yes")
+    assert sent[1]["title"] == "Not saved, because you've changed your team in the app since"
 
 
 def test_a_test_question_touches_no_squad(db: Session, sent: Sent, web: TestClient) -> None:  # noqa: F811
     assert Q.send_test(db)
     no = codes(sent[0])["No"]
     assert web.post("/api/answer", json=no).status_code == 200
-    assert web.post("/api/answer", json=no).status_code == 410
+    assert web.post("/api/answer", json=codes(sent[0])["Yes, all"]).status_code == 410
+    assert [m["title"] for m in sent[1:]] == ["Test worked: you answered No", "Already answered"]
+    assert sent[1]["click"] == "https://app.example/settings?question=test"
     db.rollback()
     assert get_document(db, Q.TEST)["answer"] == "no" and ids(T.load(db, 7)) == set(MINE)
+
+
+def test_a_name_with_an_accent_reaches_the_phone(sent: Sent) -> None:
+    assert notify.notify("Saved: Dembélé out", "x") and sent[0]["title"] == "Saved: Dembélé out"
 
 
 def test_the_pages_need_the_login(web: TestClient) -> None:

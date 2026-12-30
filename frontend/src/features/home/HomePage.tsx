@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { useSquads } from "@/features/fpl/useSquads";
-import { QuestionCard } from "@/features/ucl/Question";
+import { Answered, QuestionCard } from "@/features/ucl/Question";
 import { fmt, lastName, relTime, timeUntil } from "@/shared/format";
 import { EmptyState, Pill, QueryView, Section } from "@/shared/ui";
 
@@ -27,7 +27,7 @@ function Home({ sum }: { sum: Api["HomeSummary"] }) {
   const over = new Map(sum.freshness.filter((f) => f.season !== "active").map((f) => [f.league, f.byHand ? "paused" : "season over"]));
   return (
     <>
-      {ucl.active && <QuestionCard />}
+      {ucl.active && <><Answered /><QuestionCard /></>}
       {sum.alerts.length > 0 && (
         <div className="card divide-y divide-[var(--border)]">
           {sum.alerts.map((a, i) => (

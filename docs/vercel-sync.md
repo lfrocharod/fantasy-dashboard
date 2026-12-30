@@ -77,6 +77,12 @@ How often depends on the day:
   08:20 to 16:50 Mexico City time, Tuesday to Thursday and on Saturdays in May and
   June for the final. With nothing on they end at once, without asking UEFA.
 
+The updates before a deadline read the first matches' team sheets, which come out
+about 75 minutes ahead. If one of your starters isn't in them, the phone hears who to
+put in, once, and again only if that changes. When all matches of a matchday start
+together, it gets the whole plan instead: transfers, bench and captain. Between match
+days it hears what to change, and again when the next team sheets are out.
+
 Your squad is kept in the app, because UEFA shows it only to your own login. The
 Optimizer page asks you once whether it's right. After that, make a transfer in
 UEFA's app and confirm it there. The advice is worked out again at once. A transfer

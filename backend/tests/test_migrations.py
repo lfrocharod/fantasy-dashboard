@@ -18,20 +18,8 @@ from fantasy.core.models import Base
 
 pytestmark = pytest.mark.db
 
-# Nothing reads or writes these any more. The app that's still serving while a
-# release builds does, so a migration can only drop them in the release after.
-UNUSED = {
-    "set_piece_roles", "player_id_overrides", "players.fbref_id", "players.understat_id", "players.raw",
-    "fixtures.home_xg_est", "fixtures.away_xg_est", "player_form.avg_rating", "player_form.matches_14d",
-    "player_form.comps",
-}
-
-
-def _unused(change: tuple) -> bool:
-    kind, *rest = change
-    return (kind == "remove_table" and rest[0].name in UNUSED) or (
-        kind == "remove_column" and f"{rest[1]}.{rest[2].name}" in UNUSED)
-
+# Nothing uses these any more, but they still hold data from September 2026.
+KEPT = {"player_form.avg_rating", "player_form.matches_14d", "player_form.comps"}
 
 def test_upgrade_head_matches_models(migrated_db: str) -> None:
     engine = create_engine(database_url(migrated_db))
@@ -41,8 +29,26 @@ def test_upgrade_head_matches_models(migrated_db: str) -> None:
         )
         diff = compare_metadata(ctx, Base.metadata)
     engine.dispose()
-    diff = [c for c in diff if not (isinstance(c, tuple) and _unused(c))]
+    diff = [c for c in diff if not (c[0] == "remove_column" and f"{c[2]}.{c[3].name}" in KEPT)]
     assert diff == [], f"models and migrations have drifted: {diff}"
+
+
+def test_dropping_the_unused_can_be_undone(empty_db: str) -> None:
+    def schema() -> list[tuple]:
+        with psycopg.connect(empty_db) as c:
+            return c.execute(
+                "SELECT table_name, column_name, data_type, column_default, is_nullable FROM information_schema.columns "
+                "WHERE table_schema = 'public' UNION ALL SELECT conrelid::regclass::text, conname, "
+                "pg_get_constraintdef(oid), NULL, NULL FROM pg_constraint WHERE connamespace = 'public'::regnamespace "
+                "ORDER BY 1, 2").fetchall()
+
+    command.upgrade(migrations.config(), "0005_advice_log")
+    before = schema()
+    command.upgrade(migrations.config(), "0006_drop_unused")
+    after = schema()
+    assert {t for t, *_ in before} - {t for t, *_ in after} == {"player_id_overrides", "set_piece_roles"}
+    command.downgrade(migrations.config(), "0005_advice_log")
+    assert schema() == before
 
 
 def test_legacy_database_is_stamped_not_recreated(empty_db: str) -> None:

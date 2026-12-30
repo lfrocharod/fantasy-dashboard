@@ -21,6 +21,8 @@ def why(p: PlayerRow, components: Mapping[str, Any] | None) -> str:
         return "In the official lineup"
     if p.confirmed == "bench":
         return "On the bench in the official lineup"
+    if p.confirmed == "out":
+        return "Not in the squad for this match"
     detail = (p.status_detail or "").strip().capitalize()
     if p.status_code >= 2:
         return detail or "Not available"

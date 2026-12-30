@@ -20,6 +20,7 @@ def row(cls: type[S.PlayerRow] = S.PlayerRow, pid: int = 1, **kw: Any) -> Any:
 @pytest.mark.parametrize(("player", "components", "said"), [
     ({"confirmed": "start", "status_code": 1}, {}, "In the official lineup"),
     ({"confirmed": "bench"}, {}, "On the bench in the official lineup"),
+    ({"confirmed": "out"}, {}, "Not in the squad for this match"),
     ({"status_code": 2, "status_detail": "suspended"}, {"club_matches": 6.0}, "Suspended"),
     ({"recent_starts": 4, "recent_matches": 5}, {"club_matches": 6.0, "minutes_share": 0.784},
      "78% of the minutes in 6 Champions League matches · started 4 of the last 5 league matches"),
