@@ -49,8 +49,12 @@ def _reset_engine() -> None:
 @pytest.fixture(scope="session")
 def demo_db(pg_server_url: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """One migrated + demo-seeded database for the whole session (~20 s)."""
+    from fantasy import advice
     from fantasy.core import migrations
     from fantasy.demo.seed import seed
+
+    def offline(rnd: int) -> None:
+        raise AssertionError("the demo asked UEFA for points")
 
     name = f"fantasy_api_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(pg_server_url, autocommit=True) as admin:
@@ -62,7 +66,9 @@ def demo_db(pg_server_url: str, tmp_path_factory: pytest.TempPathFactory) -> Ite
     try:
         _reset_engine()
         migrations.upgrade("head")
-        seed(url)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(advice, "_from_uefa", offline)
+            seed(url)
         yield url
     finally:
         _reset_engine()

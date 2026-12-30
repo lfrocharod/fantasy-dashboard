@@ -131,8 +131,10 @@ def seed_ucl(db: DB, rng: random.Random) -> None:
                for (mid,) in _fetch(db, "select uefa_match_id from fixtures where matchday = 1 order by 1")}
     played: Played = {}
     scores = []
-    for pid, xpts, p_start, pos in _fetch(
-            db, "select p.player_id, p.xpts, p.p_start, pl.position from projections p "
+    first: dict[int, int] = {}  # club: one of its players
+    scored: set[int] = set()
+    for pid, xpts, p_start, pos, club in _fetch(
+            db, "select p.player_id, p.xpts, p.p_start, pl.position, pl.team_id from projections p "
                 "join players pl on pl.uefa_player_id = p.player_id where p.matchday = 1 order by 1"):
         plays = rng.random() < max(0.05, min(0.97, p_start or 0.0))
         pts = 0
@@ -143,6 +145,14 @@ def seed_ucl(db: DB, rng: random.Random) -> None:
                 pts += 2
             played[pid] = (pts, 90 if pos == "GK" or rng.random() < 0.7 else rng.randint(60, 88))
         scores.append((pid, 1, pts, plays, True))
+        first.setdefault(club, pid)
+        if pts:
+            scored.add(club)
+    # A club without a single point reads as a missing result (advice._ucl_points),
+    # and then UEFA's own points would be asked for.
+    for pid in (p for club, p in first.items() if club not in scored):
+        played[pid] = (2, 90)
+        scores = [(pid, 1, 2, True, True) if s[0] == pid else s for s in scores]
     db.upsert_player_scores(scores)
 
     run(2, played, results)  # the current matchday: MD2 squad, projections and optimizer
