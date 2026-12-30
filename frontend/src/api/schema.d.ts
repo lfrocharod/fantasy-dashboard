@@ -3633,6 +3633,11 @@ export interface components {
              * @default []
              */
             waiting: string[];
+            /**
+             * Withtransfers
+             * @default false
+             */
+            withTransfers: boolean;
             /** Xixpts */
             xiXpts: number | null;
         };

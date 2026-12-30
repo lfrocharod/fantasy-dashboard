@@ -477,9 +477,10 @@ class OptimizerOutput(Schema):
     matchday_timing: MatchdayTiming | None = None
     pre_season: bool = False
     deadline_open: bool = False
-    # every transfer is free and most of your squad should go: the eleven, bench,
-    # captain and `ideal_squad` are the new squad's, and `transfers` lead there
-    rebuild: bool = False
+    # the eleven, the bench and the captain are those after `transfers`: in the
+    # knockout rounds, until you've told the app who came in
+    with_transfers: bool = False
+    rebuild: bool = False  # and that's a whole new squad, `ideal_squad`
     # set while that matchday is under way and the advice plans the next one
     locked_matchday: int | None = None
     free_transfers: int | None = None

@@ -80,7 +80,7 @@ def remember(session: Session, now: datetime) -> bool:
         "matchday": md, "at": now.isoformat(), "out": out, "in": in_, "bank": team.bank,
         # the squad as this matchday began: a different one means you confirmed something yourself
         "began": old["began"] if old.get("matchday") == md else sorted(squad),
-        "captain": ((doc.get("captains") or {}).get("safePick") or {}).get("playerId"),
+        "captain": next((p.player_id for p in team.picks if p.is_captain), None),
         "names": {str(i): p.display_name or p.name for i, p in players.items()},
         "prices": {str(i): p.price for i, p in players.items()},
         "xpts": {str(i): x for i, x in _xpts(session, md, players).items()},
@@ -198,15 +198,16 @@ def _lineup(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Seq
             ) -> tuple[list[int], list[int], int]:
     """(starters, bench, captain) for the squad after these transfers."""
     ids = [p.player_id for p in T.planned(session, q["matchday"]).picks if p.player_id not in out] + list(in_)
-    starters, bench, best = lineup(session, q["matchday"], ids, xpts={int(i): x for i, x in q["xpts"].items()})
-    return starters, bench, q["captain"] if q["captain"] in starters and not set(in_) & {best} else best
+    return lineup(session, q["matchday"], ids, xpts={int(i): x for i, x in q["xpts"].items()}, captain=q["captain"])
 
 
 def lineup(session: Session, md: int, ids: Sequence[int], *, xpts: Mapping[int, float] | None = None,
-           stay: Collection[int] = ()) -> tuple[list[int], list[int], int]:
+           stay: Collection[int] = (), captain: int | None = None) -> tuple[list[int], list[int], int]:
     """(starters, bench, captain) of a squad, chosen as the Optimizer does, by the
-    points expected before the deadline. `stay`: those who start whatever happens."""
-    from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN, EARLY_START
+    points expected before the deadline. `stay`: those who start whatever happens.
+    `captain`: the one you have."""
+    from fantasy.leagues.ucl.model.captains import armband
+    from fantasy.leagues.ucl.model.in_play import EARLY_START
     from fantasy.leagues.ucl.model.xi import best_xi
 
     points = {**_xpts(session, md, ids), **(xpts or {})}
@@ -218,8 +219,7 @@ def lineup(session: Session, md: int, ids: Sequence[int], *, xpts: Mapping[int, 
         raise T.TeamError("No line-up is possible with those players.")
     starters = [p.player_id for p in xi]
     order = sorted(bench, key=lambda p: (p.position != "GK", -points.get(p.player_id, 0.0)))
-    return (starters, [p.player_id for p in order],
-            max(starters, key=lambda i: points.get(i, 0.0) + EARLY_CAPTAIN * (i in early)))
+    return starters, [p.player_id for p in order], armband(starters, points, early, captain)
 
 
 def _log_choice(session: Session, md: int, lineup: bool) -> None:

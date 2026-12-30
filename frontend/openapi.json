@@ -7406,6 +7406,11 @@
             "title": "Waiting",
             "type": "array"
           },
+          "withTransfers": {
+            "default": false,
+            "title": "Withtransfers",
+            "type": "boolean"
+          },
           "xiXpts": {
             "anyOf": [
               {
@@ -7438,6 +7443,7 @@
           "matchdayTiming",
           "preSeason",
           "deadlineOpen",
+          "withTransfers",
           "rebuild",
           "lockedMatchday",
           "freeTransfers",

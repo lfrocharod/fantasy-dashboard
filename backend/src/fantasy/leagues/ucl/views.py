@@ -23,7 +23,7 @@ from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
 from fantasy.football.jsmath import round1
 from fantasy.leagues.ucl import rules, start_reasons
-from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
+from fantasy.leagues.ucl.model.in_play import CLOSE_CALL, EARLY_CAPTAIN
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 from fantasy.leagues.ucl.types import Official
 
@@ -416,12 +416,12 @@ def best_xi_plus_captain(rows: Sequence[S.UclSquadRow]) -> float:
 
 
 def _for(opt: S.OptimizerOutput | None, matchday: int) -> S.OptimizerOutput | None:
-    """The advice, unless it's a new squad for the matchday after this one."""
-    return None if opt and opt.rebuild and opt.matchday != matchday else opt
+    """The advice, unless it's about a squad you'll only have on another matchday."""
+    return None if opt and opt.with_transfers and opt.matchday != matchday else opt
 
 
 def _projected(squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None) -> float:
-    return round1(opt.optimised_xpts) if opt and opt.rebuild else best_xi_plus_captain(squad)
+    return round1(opt.optimised_xpts) if opt and opt.with_transfers else best_xi_plus_captain(squad)
 
 
 def captaincy_verdict(
@@ -454,7 +454,7 @@ def captaincy_verdict(
     rec: Literal["keep", "change", "set"]
     if current is None:
         rec = "set"
-    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 0.6:
+    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 2 * CLOSE_CALL:
         rec = "change"
     else:
         rec = "keep"
@@ -482,13 +482,11 @@ def captain_call(
     squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None,
 ) -> S.CaptaincyVerdict | None:
     """The one answer to "who should be captain", for every place that names him."""
-    if opt and opt.rebuild:  # of the new squad: there's no captain to keep
-        return captaincy_verdict(opt.captains or S.CaptainAnalysis(),
-                                 {p.player_id for p in (*opt.best_xi, *opt.bench)}, None)
-    cap = next((r for r in squad if r.is_captain), None)
+    ids = {p.player_id for p in (squad if not opt or not opt.with_transfers else (*opt.best_xi, *opt.bench))}
+    cap = next((r for r in squad if r.is_captain and r.player_id in ids), None)  # if he stays
     return captaincy_verdict(
         opt.captains if opt and opt.captains else S.CaptainAnalysis(),
-        {r.player_id for r in squad},
+        ids,
         cap.player_id if cap else None,
         current_captain=_as_candidate(cap),
     )
@@ -509,7 +507,9 @@ def pre_deadline_checklist(
     checks: list[CheckItem] = []
     cap = next((r for r in squad if r.is_captain), None)
     change = verdict is not None and verdict.recommendation == "change"
-    if cap and verdict and change:
+    if opt and opt.with_transfers and verdict and (not cap or cap.player_id != verdict.pick.player_id):
+        change, text = True, f"Captain after the suggested transfers: {verdict.pick.name}"
+    elif cap and verdict and change:
         text = f"Captain is {cap.name} — model prefers {verdict.pick.name}"
     else:
         text = f"Captain set ({cap.name})" if cap else "No captain set"

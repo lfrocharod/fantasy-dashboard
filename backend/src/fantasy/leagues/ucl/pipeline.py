@@ -929,7 +929,8 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     club_of = {pid: p.team_id for pid, p in pmap.items()}
 
     def attach_analyses(target: dict, sq_ids: list[int], free_transfers: int = 2,
-                        played: Mapping[str, int] | None = None) -> None:
+                        played: Mapping[str, int] | None = None, before: list[int] | None = None) -> None:
+        """`before`: your squad without the suggested transfers, if `sq_ids` has them."""
         # captaincy for this matchday
         cap_rows = []
         for pid in sq_ids:
@@ -948,14 +949,15 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
         # chip strategy across all remaining matchdays
         try:
             sbm, pbm = {}, {}
+            have = before or sq_ids  # the chips count your free transfers themselves
             for md in sorted(proj_by_md):
-                s_md = [op for pid in sq_ids if (op := mk(pid, True, md))]
+                s_md = [op for pid in have if (op := mk(pid, True, md))]
                 if len(s_md) < 15:
                     continue
                 sbm[md] = s_md
                 pbm[md] = [
                     op for p in players
-                    if p.uefa_player_id not in sq_ids and eligible(p.uefa_player_id)
+                    if p.uefa_player_id not in have and eligible(p.uefa_player_id)
                     and (op := mk(p.uefa_player_id, False, md)) and op.xpts > 0
                 ]
             if sbm:
@@ -1043,20 +1045,26 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
     ft_effective = 15 if pre_season else free_transfers
     starters = {pk.player_id for pk in picks if pk.is_starter}
     captain = next((pk.player_id for pk in picks if pk.is_captain), None)
-    after, changes = new_squad(squad, pool, bank, matchday=matchday) if pre_season else (squad, None)
-    # The squad of the last round, which nobody has touched: the advice is the new
-    # one as a whole, with its eleven and captain. Once you've picked, it's about yours.
-    rebuild = changes is not None and len(changes) > rules.SOME and not rebuilt
-    out = optimise(
-        after if rebuild else squad, pool, matchday=matchday, bank=bank, free_transfers=ft_effective,
-        horizon=horizon, current_starter_ids=starters or None, current_captain_id=captain, early=early,
-        transfers=changes,
-    )
-    out["rebuild"] = rebuild
-    if changes is not None:  # the same squad as the transfers lead to
-        ideal = suggest_initial_squad(after, matchday=matchday, horizon=horizon, budget=budget)
-    if rebuild:
-        out["baselineXpts"] = round(xi_plus_captain(squad), 2)
+
+    def advise(whom: list[OptPlayer], transfers: list[dict] | None) -> dict:
+        return optimise(
+            whom, pool, matchday=matchday, bank=bank, free_transfers=ft_effective, horizon=horizon,
+            current_starter_ids=starters or None, current_captain_id=captain, early=early, transfers=transfers)
+
+    out, about = advise(squad, new_squad(squad, pool, bank, matchday=matchday) if pre_season else None), squad
+    moves = out["transfers"]
+    # After the league phase the squad of the last round has players whose club is out.
+    # So until you've told the app who came in, the eleven, the bench and the captain are
+    # those after the suggested transfers. With more than a few it's a whole new squad.
+    out["withTransfers"] = bool(moves) and not rebuilt and (matchday > rules.LEAGUE_PHASE or len(moves) > rules.SOME)
+    out["rebuild"] = out["withTransfers"] and len(moves) > rules.SOME
+    if out["withTransfers"]:
+        gone = {t["out"]["playerId"] for t in moves}
+        about = [p for p in squad if p.player_id not in gone]
+        about += [op for t in moves if (op := mk(t["in"]["playerId"], True))]
+        out |= advise(about, moves) | {"baselineXpts": round(xi_plus_captain(squad), 2)}
+    if out["rebuild"]:
+        ideal = suggest_initial_squad(about, matchday=matchday, horizon=horizon, budget=budget)
         role = {p["playerId"]: p for p in out["bestXI"]}
         for p in ideal["squad"]:
             starts = role.get(p["playerId"], {})
@@ -1082,7 +1090,8 @@ def _optimizer(db, players, teams, proj_by_md, matchday, params, form_by_id=None
             if isinstance(t.get(side), dict):
                 decorate([t[side]])
 
-    attach_analyses(out, [p.player_id for p in (after if rebuild else squad)], free_transfers, played)
+    attach_analyses(out, [p.player_id for p in about], free_transfers, played,
+                    before=None if pre_season else [p.player_id for p in squad])
     return out
 
 

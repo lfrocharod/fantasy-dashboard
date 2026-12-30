@@ -34,13 +34,21 @@ test("one tap confirms an advised transfer, and a refusal is shown", async () =>
 });
 
 test("a whole new squad is confirmed at once, not one transfer at a time", () => {
-  const players = [1, 2, 11, 12, 13, 14, 16, 21, 22, 23, 24, 121, 31, 32, 131];
-  const advised = [{ out: team.squad[11]!, in: man(121, "MID") }];
-  const save = show({ advised, newSquad: { players, captain: 131 } });
-  expect(screen.getByText("3")).toBeTruthy(); // who is new
+  const advised = team.squad.slice(0, 6).map((p) => ({ out: p, in: man(100 + p.id, p.position) }));
+  const after = { players: team.squad.map((p, i) => p.id + (i < 6 ? 100 : 0)), captain: 31 };
+  const save = show({ advised, after });
   expect(screen.queryByRole("button", { name: "I made this transfer" })).toBeNull();
   press("I picked this squad");
-  expect(save).toHaveBeenCalledWith("squad", { players, captain: 131 });
+  expect(save).toHaveBeenCalledWith("squad", after);
+});
+
+test("a few transfers: all at once with their line-up, or one by one", () => {
+  const advised = [21, 31].map((id) => ({ out: team.squad.find((p) => p.id === id)!, in: man(100 + id, id > 30 ? "FWD" : "MID") }));
+  const after = { players: team.squad.map((p) => (p.id === 21 || p.id === 31 ? p.id + 100 : p.id)), captain: 131 };
+  const save = show({ advised, after });
+  expect(screen.getByRole("button", { name: "I made this transfer" })).toBeTruthy(); // for the one who isn't captain
+  press("I made both transfers");
+  expect(save).toHaveBeenCalledWith("squad", after);
 });
 
 test("another transfer: only the same position, and a new captain if he leaves", async () => {

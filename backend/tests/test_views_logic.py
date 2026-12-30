@@ -89,7 +89,7 @@ def test_the_optimizers_xi_wears_the_same_armband() -> None:
 
 def test_the_captain_isnt_on_the_list_to_bench() -> None:
     caps = CaptainAnalysis(candidates=[_cand(1, 12.0), _cand(2, 9.0)], safe_pick=_cand(1, 12.0))
-    opt = SimpleNamespace(captains=caps, transfers=[], rebuild=False,
+    opt = SimpleNamespace(captains=caps, transfers=[], rebuild=False, with_transfers=False,
                           matchday_timing=SimpleNamespace(days=2, live_options=["P1", "P2"]))
     squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 4.5)]
     texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt))]  # type: ignore[arg-type]
@@ -105,7 +105,7 @@ def test_a_starter_without_a_match_is_not_an_injury() -> None:
 
 def test_a_whole_new_squad_is_the_only_thing_to_do() -> None:
     caps = CaptainAnalysis(candidates=[_cand(5, 12.0), _cand(1, 6.0)], safe_pick=_cand(5, 12.0))
-    opt = SimpleNamespace(rebuild=True, matchday=9, captains=caps, transfers=[None] * 9, optimised_xpts=61.6,
+    opt = SimpleNamespace(rebuild=True, with_transfers=True, matchday=9, captains=caps, transfers=[None] * 9, optimised_xpts=61.6,
                           baseline_xpts=20.2, best_xi=[SimpleNamespace(player_id=5)], bench=[])
     squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 0.0)]
     call = captain_call(squad, opt)  # type: ignore[arg-type]
@@ -113,6 +113,19 @@ def test_a_whole_new_squad_is_the_only_thing_to_do() -> None:
     todo = pre_deadline_checklist(squad, opt, call, playing={1})  # type: ignore[arg-type]
     assert [c.text for c in todo] == ["Pick a new squad for matchday 9: every transfer is free, and 9 changes bring "
                                       "41 points more — see Optimizer"]
+
+
+def test_in_the_knockout_rounds_the_captain_is_of_the_squad_after_the_transfers() -> None:
+    men = [SimpleNamespace(player_id=i) for i in (1, 5)]
+    caps = CaptainAnalysis(candidates=[_cand(5, 12.0), _cand(1, 11.5)], safe_pick=_cand(5, 12.0))
+    opt = SimpleNamespace(rebuild=False, with_transfers=True, matchday=13, captains=caps, transfers=[None], best_xi=men,
+                          bench=[], matchday_timing=None)
+    yours, leaves = _ucl(1, "FWD", 5.75, captain=True), _ucl(2, "MID", 0.0, captain=True)
+    close, new = captain_call([yours], opt), captain_call([leaves], opt)  # type: ignore[arg-type]
+    assert close and (close.recommendation, close.pick.player_id) == ("keep", 1)
+    assert new and (new.recommendation, new.pick.player_id) == ("set", 5)
+    todo = [c.text for c in pre_deadline_checklist([leaves], opt, new) if not c.ok]  # type: ignore[arg-type]
+    assert "Captain after the suggested transfers: P5" in todo
 
 
 def test_the_projected_total_is_for_an_eleven_uefa_allows() -> None:

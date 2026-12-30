@@ -57,14 +57,15 @@ function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boo
 }
 
 function YourTeam({ data }: { data?: Output | null }) {
-  const squad = data?.rebuild ? data.idealSquad?.squad : undefined;
-  const captain = squad?.find((p) => p.isCaptain);
+  // the squad after every suggested transfer, when the line-up on this page is the one after them
+  const all = data?.withTransfers ? [...data.bestXI, ...data.bench] : [];
+  const captain = all.find((p) => p.isCaptain);
   return (
     <Section title="Your team in the app">
       <Choose />
       <MyTeam
         advised={data?.transfers ?? []}
-        newSquad={squad && captain ? { players: squad.map((p) => p.playerId), captain: captain.playerId } : undefined}
+        after={captain && { players: all.map((p) => p.playerId), captain: captain.playerId }}
       />
     </Section>
   );
@@ -111,13 +112,19 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
         <StatCard
           label="Gain vs current"
           value={signed(gain)}
-          sub={data.rebuild ? "the new squad against yours"
+          sub={data.withTransfers ? "with the suggested transfers"
             : early && gain < 0 ? "before any swaps: early players start first" : "lineup only, no transfers"}
         />
         <StatCard label="Horizon" value={`${data.horizon} MD`} />
       </div>
 
       <Section title="Recommended starting XI">
+        {data.withTransfers && !data.rebuild && (
+          <p className="text-sm text-[var(--muted)]">
+            After the {data.transfers.length === 1 ? "transfer" : `${data.transfers.length} transfers`} below, bench and
+            captain too. Once you confirm what you did, this page goes by the squad you have.
+          </p>
+        )}
         {early && (
           <p className="text-sm text-[var(--muted)]">
             Players of the earlier days start where it's close. <b>{data.waiting.join(", ")}</b>{" "}

@@ -216,19 +216,18 @@ def plan_transfers(
     return _as_moves(squad, best, bank, free_transfers, hit_cost)
 
 
-def new_squad(squad: list[OptPlayer], pool: list[OptPlayer], bank: float, *, matchday: int,
-              ) -> tuple[list[OptPlayer], list[dict]]:
-    """(the best squad your money buys, the transfers to it) for a matchday when
-    they're all free. One of yours stays unless another clearly adds more."""
+def new_squad(squad: list[OptPlayer], pool: list[OptPlayer], bank: float, *, matchday: int) -> list[dict]:
+    """The transfers to the best squad your money buys, for a matchday when they're
+    all free. One of yours stays unless another clearly adds more."""
     mine = {p.player_id for p in squad}
     among = [*squad, *(p for p in pool if p.player_id not in mine)]
     budget = round(sum(p.price for p in squad) + bank, 1)
     new = build_squad(among, matchday=matchday, budget=budget, keep=mine)
     ids = {p.player_id for p in new}
     if not ids:
-        return squad, []
+        return []
     swaps = Swaps(0.0, [p for p in squad if p.player_id not in ids], [p for p in new if p.player_id not in mine])
-    return new, _as_moves(squad, swaps, bank, len(swaps.in_), 0)
+    return _as_moves(squad, swaps, bank, len(swaps.in_), 0)
 
 
 def _as_moves(squad: list[OptPlayer], best: Swaps, bank: float, free_transfers: int, hit_cost: int) -> list[dict]:

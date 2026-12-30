@@ -236,7 +236,7 @@ def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.Monke
     session.add_all([M.MySquad(matchday=7, player_id=i, is_starter=i > 4, is_captain=i == 15)
                      for i in range(1, 16)])
     who = [{"playerId": i, "xpts": i} for i in range(1, 16)]
-    doc = {"matchday": 7, "bestXI": who[:11], "bench": who[11:], "captains": {"safePick": {"playerId": 11}},
+    doc = {"matchday": 7, "bestXI": who[:11], "bench": who[11:],
            "transfers": [{"out": who[0], "in": {"playerId": 99, "name": "P99", "xpts": 3.5}}]}
     session.add(M.Document(key="ucl.optimizer", payload=doc))
     session.commit()

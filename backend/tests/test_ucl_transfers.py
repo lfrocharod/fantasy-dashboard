@@ -66,18 +66,18 @@ def test_before_matchday_1_they_are(monkeypatch: pytest.MonkeyPatch) -> None:
     assert out["deadlineOpen"]
 
 
-def _play_offs(monkeypatch: pytest.MonkeyPatch, rebuilt: bool) -> dict[str, Any]:
+def _play_offs(monkeypatch: pytest.MonkeyPatch, rebuilt: bool, matchday: int = 9, free: int = 15) -> dict[str, Any]:
     """Yours are of clubs 0 to 4, and only club 0 still plays. Everyone else is of clubs 5 to 9."""
     positions = [pos for pos, n in SQUAD for _ in range(n)]
     players = [Player(uefa_player_id=i, name=f"P{i}", team_id=(i - 1) % 5 + 5 * (i > 15), position=pos,  # type: ignore[arg-type]
                       price=5.0 + (i > 15) / 3) for i, pos in enumerate(positions * 3, start=1)]
     xpts = {p.uefa_player_id: 0.0 if 0 < p.team_id < 5 else 4.0 + p.uefa_player_id / 100 for p in players}
-    projections = [Projection(player_id=i, matchday=9, p_start=0.9 * (x > 0), exp_minutes=80, xpts=x, xpts_captain=2 * x,
+    projections = [Projection(player_id=i, matchday=matchday, p_start=0.9 * (x > 0), exp_minutes=80, xpts=x, xpts_captain=2 * x,
                               value=0.8, xpts_high=2 * x, xpts_low=x / 4, components={}) for i, x in xpts.items()]
     picks = [SquadPick(player_id=i, is_starter=i not in (2, 7, 12, 15), is_captain=i == 13) for i in range(1, 16)]
-    monkeypatch.setattr(pipeline, "_plan_team", lambda _md: (picks, 5.0, 15, True, {}, rebuilt))
+    monkeypatch.setattr(pipeline, "_plan_team", lambda _md: (picks, 5.0, free, True, {}, rebuilt))
     out = pipeline._optimizer(FakeDB(), players, {i: Team(uefa_team_id=i, name=f"T{i}", code="") for i in range(10)},
-                              {9: projections}, 9, ModelParams())
+                              {matchday: projections}, matchday, ModelParams())
     assert out is not None
     return out
 
@@ -94,6 +94,19 @@ def test_a_whole_new_squad_when_every_transfer_is_free(monkeypatch: pytest.Monke
     assert {p["playerId"] for p in out["bestXI"]} == {i for i, p in squad.items() if p["isStarter"]}
     assert all(p["xpts"] > 4 for p in out["bestXI"]) and out["captains"]["safePick"]["playerId"] in squad
     assert out["optimisedXpts"] > 3 * out["baselineXpts"] > 0  # against the squad you have
+
+
+def test_from_the_play_offs_on_the_line_up_is_the_one_after_the_transfers(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _play_offs(monkeypatch, rebuilt=False, matchday=13, free=5)
+    after = {p["playerId"] for p in (*out["bestXI"], *out["bench"])}
+    assert out["withTransfers"] and not out["rebuild"] and len(out["transfers"]) == 5
+    assert after == set(range(1, 16)) - {t["out"]["playerId"] for t in out["transfers"]} | {
+        t["in"]["playerId"] for t in out["transfers"]}
+    assert out["captains"]["safePick"]["playerId"] in {t["in"]["playerId"] for t in out["transfers"]}
+    told = _play_offs(monkeypatch, rebuilt=True, matchday=13, free=5)
+    league = _play_offs(monkeypatch, rebuilt=False, matchday=7, free=2)
+    for out in (told, league):  # about the squad you have
+        assert not out["withTransfers"] and {p["playerId"] for p in (*out["bestXI"], *out["bench"])} == set(range(1, 16))
 
 
 def test_once_you_picked_it_is_about_your_squad(monkeypatch: pytest.MonkeyPatch) -> None:

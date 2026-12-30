@@ -8,7 +8,20 @@ ahead and aggressive when behind.
 
 from __future__ import annotations
 
-from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
+from collections.abc import Collection, Mapping
+
+from fantasy.leagues.ucl.model.in_play import CLOSE_CALL, EARLY_CAPTAIN
+
+
+def armband(starters: Collection[int], points: Mapping[int, float], early: Collection[int],
+            yours: int | None = None) -> int:
+    """Who the pages and the messages name as captain, by the points he's expected
+    to score. `yours`: the one you have, who stays when it's close."""
+    def worth(i: int) -> float:
+        return points.get(i, 0.0) + EARLY_CAPTAIN * (i in early)
+
+    best = max(starters, key=worth)
+    return yours if yours is not None and yours in starters and worth(best) - worth(yours) < CLOSE_CALL else best
 
 
 def analyse_captains(rows: list[dict], *, top_n: int = 6) -> dict:

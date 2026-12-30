@@ -4,12 +4,10 @@ import { Link, useLocation } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { relTime } from "@/shared/format";
 import { mine } from "./MyTeam";
-import { type Man, type Swap, Swaps } from "./TeamEditor";
+import { type Man, SOME, type Swap, Swaps } from "./TeamEditor";
 
 type Question = Api["UclQuestion"];
 type Answer = Api["UclAnswer"];
-/** More changes than this are a new squad, as in the phone's message. */
-const SOME = 5;
 
 /** Saves an answer. `problem` is what's wrong with it, or null. */
 function useAnswer() {

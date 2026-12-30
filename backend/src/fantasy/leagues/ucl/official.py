@@ -159,14 +159,15 @@ def _plan(session: Session, md: int) -> dict[str, Any] | None:
     """The suggested transfers, and the line-up after them. `fewer`: the best ones
     that save a free transfer, where the Optimizer compares that."""
     doc = get_document(session, Docs.UCL_OPTIMIZER) or {}
-    squad = [p.player_id for p in T.planned(session, md).picks]
+    picks = T.planned(session, md).picks
+    squad = [p.player_id for p in picks]
     if doc.get("matchday") != md or doc.get("preSeason") or len(squad) != T.SQUAD_SIZE:
         return None
     out, in_ = ([int(t[side]["playerId"]) for t in doc.get("transfers") or []] for side in ("out", "in"))
     if not set(out) <= set(squad) or set(in_) & set(squad):
         return None  # about another squad
-    safest = ((doc.get("captains") or {}).get("safePick") or {}).get("playerId")
-    start, _, captain = Q._lineup(session, {"matchday": md, "xpts": {}, "captain": safest}, out, in_)
+    yours = next((p.player_id for p in picks if p.is_captain), None)
+    start, _, captain = Q._lineup(session, {"matchday": md, "xpts": {}, "captain": yours}, out, in_)
     fewer = next((p for p in (doc.get("saveOne") or {}).get("plans") or [] if len(p["in"]) < len(in_)), None)
     return {"out": out, "in": in_, "start": sorted(start), "captain": captain,
             "gain": round(sum(t.get("netGain") or 0.0 for t in doc.get("transfers") or []), 1),
