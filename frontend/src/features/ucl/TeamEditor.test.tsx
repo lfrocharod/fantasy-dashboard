@@ -33,6 +33,16 @@ test("one tap confirms an advised transfer, and a refusal is shown", async () =>
   expect(await screen.findByText("That costs €1.0m more than you have.")).toBeTruthy();
 });
 
+test("a whole new squad is confirmed at once, not one transfer at a time", () => {
+  const players = [1, 2, 11, 12, 13, 14, 16, 21, 22, 23, 24, 121, 31, 32, 131];
+  const advised = [{ out: team.squad[11]!, in: man(121, "MID") }];
+  const save = show({ advised, newSquad: { players, captain: 131 } });
+  expect(screen.getByText("3")).toBeTruthy(); // who is new
+  expect(screen.queryByRole("button", { name: "I made this transfer" })).toBeNull();
+  press("I picked this squad");
+  expect(save).toHaveBeenCalledWith("squad", { players, captain: 131 });
+});
+
 test("another transfer: only the same position, and a new captain if he leaves", async () => {
   const save = show();
   press("Other transfer");

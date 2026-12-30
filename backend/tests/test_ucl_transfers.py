@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from fantasy.leagues.ucl import pipeline
+from fantasy.leagues.ucl import pipeline, rules
 from fantasy.leagues.ucl.model import optimizer
 from fantasy.leagues.ucl.model.params import ModelParams
 from fantasy.leagues.ucl.types import Player, Projection, SquadPick, Team
@@ -42,12 +42,12 @@ def _advice(matchday: int, monkeypatch: pytest.MonkeyPatch, free: int) -> tuple[
 
     monkeypatch.setattr(optimizer, "plan_transfers", spy)
     picks = [SquadPick(player_id=i, is_starter=i not in (2, 7, 12, 15), is_captain=i == 13) for i in range(1, 16)]
-    monkeypatch.setattr(pipeline, "_plan_team", lambda _md: (picks, 0.0, free, True, {}))
+    monkeypatch.setattr(pipeline, "_plan_team", lambda _md: (picks, 0.0, free, True, {}, False))
     out = pipeline._optimizer(
         FakeDB(), players, {i: Team(uefa_team_id=i, name=f"T{i}", code="") for i in range(12)},
         {matchday: projections}, matchday, ModelParams())
     assert out is not None
-    return out, seen[0]
+    return out, seen[0] if seen else out["freeTransfers"]
 
 
 def test_an_open_deadline_doesnt_make_every_transfer_free(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,10 +57,46 @@ def test_an_open_deadline_doesnt_make_every_transfer_free(monkeypatch: pytest.Mo
 
 @pytest.mark.parametrize("matchday", [9, 11])
 def test_a_new_knockout_round_starts_with_unlimited_transfers(matchday: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    out, used = _advice(matchday, monkeypatch, 2)
-    assert used == 15 and out["deadlineOpen"]
+    out, _ = _advice(matchday, monkeypatch, 15)
+    assert out["deadlineOpen"] and not out["transfers"] and not out["rebuild"]  # nobody better
 
 
 def test_before_matchday_1_they_are(monkeypatch: pytest.MonkeyPatch) -> None:
-    out, used = _advice(1, monkeypatch, 2)
-    assert used == 15 and out["deadlineOpen"]
+    out, _ = _advice(1, monkeypatch, 15)
+    assert out["deadlineOpen"]
+
+
+def _play_offs(monkeypatch: pytest.MonkeyPatch, rebuilt: bool) -> dict[str, Any]:
+    """Yours are of clubs 0 to 4, and only club 0 still plays. Everyone else is of clubs 5 to 9."""
+    positions = [pos for pos, n in SQUAD for _ in range(n)]
+    players = [Player(uefa_player_id=i, name=f"P{i}", team_id=(i - 1) % 5 + 5 * (i > 15), position=pos,  # type: ignore[arg-type]
+                      price=5.0 + (i > 15) / 3) for i, pos in enumerate(positions * 3, start=1)]
+    xpts = {p.uefa_player_id: 0.0 if 0 < p.team_id < 5 else 4.0 + p.uefa_player_id / 100 for p in players}
+    projections = [Projection(player_id=i, matchday=9, p_start=0.9 * (x > 0), exp_minutes=80, xpts=x, xpts_captain=2 * x,
+                              value=0.8, xpts_high=2 * x, xpts_low=x / 4, components={}) for i, x in xpts.items()]
+    picks = [SquadPick(player_id=i, is_starter=i not in (2, 7, 12, 15), is_captain=i == 13) for i in range(1, 16)]
+    monkeypatch.setattr(pipeline, "_plan_team", lambda _md: (picks, 5.0, 15, True, {}, rebuilt))
+    out = pipeline._optimizer(FakeDB(), players, {i: Team(uefa_team_id=i, name=f"T{i}", code="") for i in range(10)},
+                              {9: projections}, 9, ModelParams())
+    assert out is not None
+    return out
+
+
+def test_a_whole_new_squad_when_every_transfer_is_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _play_offs(monkeypatch, rebuilt=False)
+    new, went = ({t[side]["playerId"] for t in out["transfers"]} for side in ("in", "out"))
+    squad = {p["playerId"]: p for p in out["idealSquad"]["squad"]}
+    assert out["rebuild"] and len(new) > rules.SOME and set(squad) == (set(range(1, 16)) - went) | new
+    assert {i for i in range(1, 16) if i % 5 == 1} <= set(squad)  # yours who still play stay: nobody is clearly better
+    assert out["idealSquad"]["totalCost"] <= out["idealSquad"]["budget"] == 80.0
+    # the eleven, bench and captain are the new squad's, and the same on the whole page
+    assert {p["playerId"] for p in (*out["bestXI"], *out["bench"])} == set(squad)
+    assert {p["playerId"] for p in out["bestXI"]} == {i for i, p in squad.items() if p["isStarter"]}
+    assert all(p["xpts"] > 4 for p in out["bestXI"]) and out["captains"]["safePick"]["playerId"] in squad
+    assert out["optimisedXpts"] > 3 * out["baselineXpts"] > 0  # against the squad you have
+
+
+def test_once_you_picked_it_is_about_your_squad(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _play_offs(monkeypatch, rebuilt=True)
+    assert not out["rebuild"] and len(out["transfers"]) > rules.SOME
+    assert {p["playerId"] for p in (*out["bestXI"], *out["bench"])} == set(range(1, 16))

@@ -89,11 +89,30 @@ def test_the_optimizers_xi_wears_the_same_armband() -> None:
 
 def test_the_captain_isnt_on_the_list_to_bench() -> None:
     caps = CaptainAnalysis(candidates=[_cand(1, 12.0), _cand(2, 9.0)], safe_pick=_cand(1, 12.0))
-    opt = SimpleNamespace(captains=caps, transfers=[],
+    opt = SimpleNamespace(captains=caps, transfers=[], rebuild=False,
                           matchday_timing=SimpleNamespace(days=2, live_options=["P1", "P2"]))
     squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 4.5)]
     texts = [c.text for c in pre_deadline_checklist(squad, opt, captain_call(squad, opt))]  # type: ignore[arg-type]
     assert "Bench your day-2 players as live options: P2" in texts
+
+
+def test_a_starter_without_a_match_is_not_an_injury() -> None:
+    squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 0.0)]
+    squad[0].team_id, squad[1].team_id, squad[1].start_pct = 1, 2, 0.0
+    todo = [c.text for c in pre_deadline_checklist(squad, None, None, playing={1}) if not c.ok]
+    assert "1 starter(s) without a match: P2" in todo and not any("rotation" in t for t in todo)
+
+
+def test_a_whole_new_squad_is_the_only_thing_to_do() -> None:
+    caps = CaptainAnalysis(candidates=[_cand(5, 12.0), _cand(1, 6.0)], safe_pick=_cand(5, 12.0))
+    opt = SimpleNamespace(rebuild=True, matchday=9, captains=caps, transfers=[None] * 9, optimised_xpts=61.6,
+                          baseline_xpts=20.2, best_xi=[SimpleNamespace(player_id=5)], bench=[])
+    squad = [_ucl(1, "FWD", 6.0, captain=True), _ucl(2, "MID", 0.0)]
+    call = captain_call(squad, opt)  # type: ignore[arg-type]
+    assert call and call.pick.player_id == 5  # of the new squad, whoever you have now
+    todo = pre_deadline_checklist(squad, opt, call, playing={1})  # type: ignore[arg-type]
+    assert [c.text for c in todo] == ["Pick a new squad for matchday 9: every transfer is free, and 9 changes bring "
+                                      "41 points more — see Optimizer"]
 
 
 def test_the_projected_total_is_for_an_eleven_uefa_allows() -> None:

@@ -47,6 +47,7 @@ def test_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(views, "current_matchday", lambda _s: 7)
     monkeypatch.setattr(views, "my_squad", lambda *_: squad)
     monkeypatch.setattr(views, "all_players", lambda *_: [*squad, *others])
+    monkeypatch.setattr(views, "_playing", lambda *_: {p.team_id for p in (*squad, *others)})
     page = views.starts_page(None)  # type: ignore[arg-type]
     assert [p.player_id for p in page.squad] == [3, 2, 1]
     assert [p.player_id for p in page.doubts][:2] == [6, 4] and 7 not in [p.player_id for p in page.doubts]
