@@ -252,6 +252,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str,
     week = L["week"]
 
     raw_players = espn_nfl.fetch_players(year, total=500, page=200)
+    espn_nfl.rescore(raw_players, espn_nfl.scoring_rules(lg))
     # weeks 1-14 covers every possible bye + gives the full 32-team set;
     # week..week+3 covers the near-term matchup ratings.
     games_now: dict[str, dict] = {}  # this week's NFL games: kickoff, state, share left
@@ -402,6 +403,9 @@ def _vor(rows: list[DraftRow], slots: dict[str, int], teams: int) -> None:
             demand = slots.get(pos, 0) * teams + (
                 flex * 0.4 if pos in ("RB", "WR") else flex * 0.2 if pos == "TE" else 0
             )
+            if pos == "QB":
+                demand += slots.get("OP", 0) * teams  # nearly always a second quarterback
+            demand += sum(slots.get(s, 0) * teams / 2 for s in ("RB/WR", "WR/TE") if pos in s.split("/"))
         idx = max(0, min(len(lst) - 1, round(demand) - 1))
         repl = (lst[idx].raw or {}).get("rosProj", 0.0) if lst else 0.0
         for r in lst:

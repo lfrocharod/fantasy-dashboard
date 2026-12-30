@@ -48,6 +48,34 @@ def fetch_players(year: int, *, total: int = 450, page: int = 150) -> list[dict]
     return out
 
 
+Rules = dict[str, tuple[float, dict[str, float]]]
+# ESPN's position id -> the lineup slot its scoring exceptions go by
+_SCORING_SLOT = {1: "0", 2: "2", 3: "4", 4: "6", 5: "17", 16: "16"}
+
+
+def scoring_rules(league: dict) -> Rules:
+    """{stat id: (points, {lineup slot id: points there instead})} from a
+    league's settings."""
+    items = ((league.get("settings") or {}).get("scoringSettings") or {}).get("scoringItems") or []
+    return {str(i["statId"]): (float(i.get("points") or 0), i.get("pointsOverrides") or {})
+            for i in items if i.get("statId") is not None}
+
+
+def rescore(players: list[dict], rules: Rules) -> None:
+    """Turn every total in ESPN's player list into the league's own points. The
+    list comes in ESPN's standard PPR scoring, with the numbers behind each
+    total next to it. A total without them stays as it is."""
+    if not rules:
+        return
+    for e in players:
+        p = e.get("player", e)
+        slot = _SCORING_SLOT.get(p.get("defaultPositionId"), "")
+        for s in p.get("stats") or []:
+            if s.get("stats"):
+                s["appliedTotal"] = sum(
+                    n * rules[k][1].get(slot, rules[k][0]) for k, n in s["stats"].items() if k in rules)
+
+
 def _season_proj(stats: list[dict], year: int) -> float:
     for s in stats or []:
         if (

@@ -221,6 +221,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   follow this season's goals.
 - You stay signed in for 30 days after your last visit, not after signing in.
 - Vercel builds only `main`. Preview links on pull requests are gone.
+- **NFL:** projections count in your league's own scoring. They came in ESPN's standard
+  PPR, which gets a defence about a point a week wrong for your league. Leagues with
+  RB/WR, WR/TE or superflex slots get those filled too.
 - **NFL:** projections are ESPN's alone. FantasyPros' expert ranks are gone from
   them and from the draft board, which shows ESPN's own draft rank instead: in
   this season's weeks they changed the average miss by 0.05 points a player.
