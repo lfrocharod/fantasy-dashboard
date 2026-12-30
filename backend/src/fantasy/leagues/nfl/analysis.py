@@ -237,6 +237,38 @@ def optimal_lineup(
     return Lineup(starters=starters, bench=bench, total=total)
 
 
+def lineup_from_here(roster: Sequence[NflPlayer], slots: dict[str, int],
+                     score_fn: Callable[[NflPlayer], float] | None = None) -> Lineup:
+    """The best lineup you can still set: whoever's game has begun stays where
+    he is, starting or not, and the slots left go to the others."""
+    locked = [p for p in started(roster) if p.game_state != "pre"]
+    left = dict(slots)
+    for p in locked:
+        left[p.slot] = left.get(p.slot, 0) - 1
+    rest = optimal_lineup([p for p in roster if p.game_state == "pre"], left, 0, score_fn)
+    starters = [*(LineupSlot(slot=p.slot, player=p) for p in locked), *rest.starters]
+    starters.sort(key=lambda s: START_ORDER.index(s.slot) if s.slot in START_ORDER else len(START_ORDER))
+    score = score_fn or (lambda p: week_points(p, 0))
+    return Lineup(
+        starters=starters,
+        bench=[*rest.bench, *(p for p in roster if p.game_state != "pre" and p not in locked)],
+        total=rest.total + sum(score(p) for p in locked),
+    )
+
+
+def lineup_issues(roster: Sequence[NflPlayer], slots: dict[str, int]) -> int:
+    """How many starters to change in the lineup you've set, of those whose game
+    hasn't begun: the ones who are out or on a bye, and every bench player who
+    belongs in it once the changes bring more than 2 points together."""
+    mine = started(roster)
+    out = sum(1 for p in mine if p.game_state == "pre" and (p.injury in OUT_STATUS or p.on_bye))
+    best = lineup_from_here(roster, slots)
+    ids = {p.ext_id for p in mine}
+    moves = sum(1 for s in best.starters if s.player and s.player.ext_id not in ids)
+    gain = best.total - sum(week_points(p, 0) for p in mine)
+    return max(out, moves if out or gain > 2 else 0)
+
+
 def start_sit_call(p: NflPlayer, my_starters: set[str]) -> Literal["START", "SIT", "FLEX?"]:
     if p.injury in OUT_STATUS or p.on_bye:
         return "SIT"

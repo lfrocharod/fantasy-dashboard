@@ -145,17 +145,20 @@ def _live_score(lg: League, match: M.Matchup | None) -> S.LiveScore | None:
     return S.LiveScore(mine=mine, opp=opp, final=match.winner in ("HOME", "AWAY", "TIE"))
 
 
-def _win_pct(my_proj: float, opp_proj: float | None, live: S.LiveScore | None,
-             roster: Sequence[NflPlayer], opp: A.NflManager | None) -> int | None:
-    """The chance to win this week: from the projections before kickoff, from
-    the score and what each set lineup still has to play once games are on."""
-    if opp_proj is None or opp is None:
+def win_chance(lg: League) -> int | None:
+    """Your chance to win this week, the same on every page: from the
+    projections before kickoff, from the score and what each set lineup still
+    has to play once games are on. None without an opponent."""
+    opp, match = _opponent(lg)
+    if opp is None:
         return None
+    live = _live_score(lg, match)
     if live is None:
-        return A.win_prob_from_margin(my_proj - opp_proj)
+        mine, theirs = (A.optimal_lineup(r, lg.slots, 0).total for r in (lg.my_roster, opp.players))
+        return A.win_prob_from_margin(mine - theirs)
     if live.final:
         return 100 if live.mine > live.opp else 0 if live.mine < live.opp else 50
-    return A.live_win_prob(live.mine, live.opp, A.started(roster), A.started(opp.players))
+    return A.live_win_prob(live.mine, live.opp, A.started(lg.my_roster), A.started(opp.players))
 
 
 def _seed_by_points(lg: League) -> bool:
@@ -172,14 +175,13 @@ def overview(session: Session) -> S.NflOverview:
     mine = A.optimal_lineup(roster, lg.slots, 0)
     theirs = A.optimal_lineup(opp.players, lg.slots, 0) if opp else None
     live = _live_score(lg, match)
-    chance = _win_pct(mine.total, theirs.total if theirs else None, live, roster, opp)
-    win_pct = 50 if chance is None else chance
+    win_pct, mode = _mode(lg)
     seed_by_points = _seed_by_points(lg)
-    mode = A.lineup_mode(win_pct, seed_by_points)
-    opt_ids = {s.player.ext_id for s in mine.starters if s.player}
+    best = recommended(lg)
+    opt_ids = {s.player.ext_id for s in best.starters if s.player}
 
     changes = sum(
-        1 for s in mine.starters if s.player and s.player.slot in ("BE", "IR", "")
+        1 for s in best.starters if s.player and s.player.slot in ("BE", "IR", "")
     ) + sum(1 for p in roster if p.ext_id not in opt_ids and p.slot not in ("", "BE", "IR"))
     injured = [p for p in roster if p.injury != "ACTIVE" and p.ext_id in opt_ids]
     byes = [p for p in roster if p.on_bye and p.ext_id in opt_ids]
@@ -223,17 +225,15 @@ def overview(session: Session) -> S.NflOverview:
 
 
 def _mode(lg: League) -> tuple[int, A.LineupMode]:
-    """Your chance this week on projections alone, and how to set up for it."""
-    opp, _ = _opponent(lg)
-    mean_mine = A.optimal_lineup(lg.my_roster, lg.slots, 0).total
-    mean_opp = A.optimal_lineup(opp.players, lg.slots, 0).total if opp else None
-    win_pct = A.win_prob_from_margin(mean_mine - mean_opp) if mean_opp is not None else 50
+    """Your chance this week, and how to set up for it."""
+    chance = win_chance(lg)
+    win_pct = 50 if chance is None else chance
     return win_pct, A.lineup_mode(win_pct, _seed_by_points(lg))
 
 
 def recommended(lg: League) -> A.Lineup:
-    """The lineup the optimizer page advises."""
-    return A.optimal_lineup(lg.my_roster, lg.slots, 0, A.mode_score(_mode(lg)[1]))
+    """The lineup every page advises, as far as it can still be set."""
+    return A.lineup_from_here(lg.my_roster, lg.slots, A.mode_score(_mode(lg)[1]))
 
 
 def optimizer_page(session: Session) -> S.NflOptimizer:
@@ -373,13 +373,13 @@ def rivals_page(session: Session) -> S.NflRivalsResponse:
     opponent = None
     if opp:
         theirs = A.optimal_lineup(opp.players, lg.slots, 0)
-        margin = my_proj - theirs.total
+        _, mode = _mode(lg)
         if _seed_by_points(lg):
             advice = ("This league seeds by total points, so play your highest-ceiling lineup "
                       "regardless of this matchup — the W/L doesn't affect seeding.")
-        elif margin >= 4:
+        elif mode == "floor":
             advice = "You're a clear favourite — play your safe floor."
-        elif margin <= -4:
+        elif mode == "ceiling":
             advice = "You're the underdog — play ceiling / make a differential move."
         else:
             advice = "Coin-flip — every start/sit call matters."

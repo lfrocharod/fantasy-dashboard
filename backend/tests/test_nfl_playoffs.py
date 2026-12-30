@@ -108,6 +108,52 @@ def test_the_same_trade_reads_the_same_all_season(monkeypatch: pytest.MonkeyPatc
     assert not even.verdict.startswith(("Better", "Clear", "Long-term", "You lose"))
 
 
+def _set(lg: views.League, **slot: str) -> None:
+    for p in lg.players:
+        p.slot = slot.get(p.name, p.slot)
+
+
+def test_home_finds_a_mistake_in_the_lineup_you_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It used to compare the best lineup with itself."""
+    lg = _league(monkeypatch, 8)
+    lg.slots = {"RB": 2}
+
+    def issues() -> int:
+        return home._nfl(None, []).lineup_issues  # type: ignore[arg-type]
+
+    _set(lg, star="RB", solid="RB", third="BE")
+    assert issues() == 0
+    _set(lg, star="BE", third="RB")
+    assert issues() == 1  # 20 points on the bench
+    _set(lg, star="RB", solid="BE", third="RB")
+    assert issues() == 0  # 2 points: too close to call a mistake
+    lg.my_roster[2].injury = "OUT"
+    assert issues() == 1
+    lg.my_roster[2].game_state = "post"
+    assert issues() == 0  # he has played: too late to change
+
+
+def test_a_lineup_keeps_whoever_has_played(monkeypatch: pytest.MonkeyPatch) -> None:
+    lg = _league(monkeypatch, 8)
+    lg.slots = {"RB": 2}
+    _set(lg, star="BE", solid="BE", third="RB")
+    star, solid, third = lg.my_roster
+    third.game_state = "in"
+    lineup = views.recommended(lg)
+    assert [s.player.name for s in lineup.starters if s.player] == ["third", "star"] and lineup.bench == [solid]
+    star.game_state = "post"  # on the bench, so his points are gone
+    assert [s.player.name for s in views.recommended(lg).starters if s.player] == ["third", "solid"]
+
+
+def test_every_page_has_the_same_win_chance(monkeypatch: pytest.MonkeyPatch) -> None:
+    lg = _league(monkeypatch, 17)
+    for mine, theirs, low, high in ((None, None, 51, 99), (3.0, 60.0, 1, 40), (90.0, 0.0, 95, 100)):
+        lg.matchups[0].home_points, lg.matchups[0].away_points = mine, theirs
+        chances = {home._nfl(None, []).win_pct, views.overview(None).win_pct,  # type: ignore[arg-type]
+                   views.optimizer_page(None).win_pct}  # type: ignore[arg-type]
+        assert len(chances) == 1 and low <= chances.pop() <= high
+
+
 def test_season_over(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not _league(monkeypatch, 17).season_over
     assert _league(monkeypatch, 18).season_over
