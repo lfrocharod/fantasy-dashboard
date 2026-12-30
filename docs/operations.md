@@ -195,7 +195,8 @@ with `DEMO_MODE=1`: no sign-in, and every endpoint that writes answers 403.
   (the demo role's) and `DEMO_MODE=1`.
 * **Upkeep.** Production builds of the demo migrate its database, as they do
   the real one. Re-run `fantasy demo seed` when what the demo shows changes.
-  `fantasy demo record` refreshes the recorded public data first.
+  `fantasy demo record` refreshes the recorded public data first. Its dates need
+  nothing: once a deadline has passed, the next visit moves it on (`demo/dates.py`).
 
 ## Secrets
 

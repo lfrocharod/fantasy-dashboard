@@ -7,7 +7,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 ### Added
 - **Demo:** a Champions League matchday already played and one still to come, so form,
-  start chances and the page on past advice have something to show.
+  start chances and the page on past advice have something to show. Its dates move on by
+  themselves once they've passed.
 - **UCL:** the knockout rounds, up to the final ([how](docs/ucl-projections.md#the-knockout-rounds)).
   Before the play-offs and the round of 16 every transfer is free, so the Optimizer advises
   a whole new squad. From then on the eleven, the bench and the captain are those after the
