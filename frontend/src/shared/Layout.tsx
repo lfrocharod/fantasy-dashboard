@@ -72,7 +72,7 @@ export function Layout() {
   const location = useLocation();
   if (session.isPending) return <Loading rows={3} />;
   if (!session.data?.authenticated) {
-    const next = encodeURIComponent(location.pathname + location.search);
+    const next = encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   return (

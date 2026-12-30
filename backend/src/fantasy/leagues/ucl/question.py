@@ -6,6 +6,8 @@ message with the buttons Yes, No and Choose, and the same question on Home. With
 an answer nothing changes. The question is open until the next matchday's deadline.
 
 The phone's buttons carry a random code. Only its hash is stored, and it works once.
+ntfy's iPhone app shows nothing when a button is pressed, and can't change or remove
+a message it has. So every press gets a message back that says what came of it.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import hashlib
 import hmac
 import os
 import secrets
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -31,6 +33,7 @@ from fantasy.leagues.ucl import team as T
 SUGGESTED, QUESTION, TEST = "ucl.suggested", "ucl.question", "ucl.question.test"  # in `documents`
 SITE = "site"  # {"url"}: the address you opened the app at, for the phone's buttons
 TEST_FOR = timedelta(hours=1)
+SHOWN_FOR = timedelta(days=1)  # how long Home and Settings say what came of an answer
 STAYS = 100.0  # points no projection reaches
 Answer = Literal["yes", "no"]
 
@@ -151,8 +154,6 @@ def answer(session: Session, out: Sequence[int], in_: Sequence[int], lineup: boo
     if q is None:
         raise T.TeamError("That question is answered already, or the next deadline has passed.")
     md = q["matchday"]
-    q |= {"state": "answered", "code": None}
-    put_document(session, QUESTION, q)  # saved together with the squad, or not at all
     if out or in_ or lineup:
         if len(out) != len(in_):
             raise T.TeamError("A transfer takes one player out for each one in.")
@@ -160,8 +161,31 @@ def answer(session: Session, out: Sequence[int], in_: Sequence[int], lineup: boo
         bank = T.load(session, md).bank
         T.settle(session, md, out, in_, prices={int(i): p for i, p in q["prices"].items()}, lineup=chosen,
                  bank=bank if bank != q["bank"] else None)  # corrected since: it has the transfers in it
+    # saved together with the squad, or not at all
+    put_document(session, QUESTION, {**q, "state": "answered", "result": _saved(session, q, out, in_, lineup)})
     session.commit()
     _log_choice(session, md, lineup)
+
+
+def _saved(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Sequence[int], lineup: bool,
+           ) -> dict[str, str]:
+    session.flush()
+    known, md = T._members(session, [*out, *in_]), q["matchday"]
+    ins, outs = (listed(q["names"].get(str(i)) or known[i].name for i in side) for side in (in_, out))
+    captain = next((p.player_id for p in T.load(session, md).picks if p.is_captain), None) if lineup else None
+    text = f"Matchday {md}" + (f", with the suggested line-up and {T._members(session, [captain])[captain].name} as captain."
+                               if captain else ".")
+    return _result(f"Saved: {ins} in, {outs} out" if in_ else "Saved: no transfer",
+                   f"{text} Not right? Undo it on the Optimizer." if in_ or lineup else f"{text} Your squad stays as it was.")
+
+
+def _result(title: str, text: str) -> dict[str, str]:
+    return {"title": title, "text": text, "at": datetime.now(UTC).isoformat()}
+
+
+def listed(names: Iterable[str]) -> str:
+    *most, last = [*names] or [""]
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def _lineup(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Sequence[int],
@@ -215,28 +239,73 @@ def _log_choice(session: Session, md: int, lineup: bool) -> None:
 
 
 def from_phone(session: Session, code: str, said: Answer) -> bool:
-    """An answer from the message's buttons. False: a wrong, used or expired code."""
+    """An answer from the message's buttons, and a message back that says what came of
+    it. False: nothing was saved. A wrong code gets no message: anyone could send one."""
     T._lock(session)
     test = get_document(session, TEST) or {}
     if _matches(code, test.get("code")):
         fresh = datetime.now(UTC) - datetime.fromisoformat(test["sent"]) < TEST_FOR
-        if fresh:
-            put_document(session, TEST, {**test, "code": None, "answer": said, "answered": datetime.now(UTC).isoformat()})
+        done = test["answer"]
+        if fresh and not done:
+            put_document(session, TEST, {**test, "answer": said, "answered": datetime.now(UTC).isoformat()})
         session.commit()
-        return fresh
-    q = open_question(session)
-    if q is None or not _matches(code, q.get("code")):
+        _tell(session, *(("Already answered", f"{test_result(done)}. Only the first answer counts.") if done
+                         else (test_result(said), "Nothing was changed. A real answer gets a message like this too.") if fresh
+                         else ("Not saved, because this test is too old", "Send a new one in Settings.")),
+              "/settings?question=test")
+        return fresh and not done
+    q = get_document(session, QUESTION) or {}
+    if not _matches(code, q.get("code")):
         session.rollback()
         return False
-    # used from here on, whatever comes of it: Home still has the question
-    put_document(session, QUESTION, {**q, "code": None})
-    session.commit()
+    if (had := q.get("result")) and (q["state"] == "answered" or q.get("used")):
+        session.rollback()
+        saved = q["state"] == "answered"
+        _tell(session, "Already answered" if saved else had["title"], f"{had['title']}. {had['text']}" if saved else had["text"],
+              "/ucl/optimizer" if saved else "/")
+        return False
+    if open_question(session) is None:
+        moved = sorted(p.player_id for p in T.load(session, q["matchday"]).picks) != q["began"]
+        session.rollback()
+        _tell(session, "Not saved, because " + ("you've changed your team in the app since" if moved
+                                                else "the next deadline has passed"),
+              "Your team stays as the app has it. You can correct it on the Optimizer.")
+        return False
     try:
         answer(session, *((q["out"], q["in"], True) if said == "yes" else ((), (), False)))
-    except T.TeamError as e:
+    except Exception as e:  # noqa: BLE001 - whatever went wrong, the phone has to hear it
         session.rollback()
-        notify.notify("Champions League: nothing saved", f"{e} Answer on Home instead.", tags="warning")
+        known = isinstance(e, T.TeamError)
+        if not known:
+            print(f"[fantasy] an answer from the phone: {type(e).__name__}", flush=True)
+        result = _result("Not saved, because " + ("that team isn't possible" if known else "something went wrong"),
+                         f"{e} Answer on Home instead." if known else "Answer on Home instead.")
+        # used from here on: Home still has the question
+        T._lock(session)
+        put_document(session, QUESTION, {**(get_document(session, QUESTION) or {}), "used": True, "result": result})
+        session.commit()
+        _tell(session, result["title"], result["text"], "/")
+        return False
+    done = (get_document(session, QUESTION) or {})["result"]
+    _tell(session, done["title"], done["text"])
     return True
+
+
+def test_result(said: Answer) -> str:
+    return f"Test worked: you answered {said.capitalize()}"
+
+
+def last_result(session: Session) -> dict[str, str] | None:
+    """What came of the last answer, for a day."""
+    result = (get_document(session, QUESTION) or {}).get("result")
+    recent = result and datetime.now(UTC) - datetime.fromisoformat(result["at"]) < SHOWN_FOR
+    return result if recent else None
+
+
+def _tell(session: Session, title: str, text: str, page: str = "/ucl/optimizer") -> None:
+    site = _site(session)
+    session.rollback()  # nothing stays open while the message goes out
+    notify.notify(title, text, click=f"{site}{page}" if site else None)
 
 
 def send_test(session: Session) -> bool:

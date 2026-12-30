@@ -65,13 +65,13 @@ def start_season(body: SeasonStart, session: DB) -> Ok:
 
 class TestQuestion(Schema):
     sent: datetime | None = None
-    answer: Literal["yes", "no"] | None = None  # which button arrived
+    result: str | None = None  # what came of it, once a button was used
 
 
 @router.get("/test-question", response_model=TestQuestion)
 def test_question(session: DB) -> TestQuestion:
     d = get_document(session, question.TEST) or {}
-    return TestQuestion(sent=d.get("sent"), answer=d.get("answer"))
+    return TestQuestion(sent=d.get("sent"), result=question.test_result(d["answer"]) if d.get("answer") else None)
 
 
 @router.post("/test-question", response_model=Ok, dependencies=[Depends(writable)])

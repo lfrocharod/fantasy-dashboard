@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -87,6 +88,14 @@ class UclQuestion(Schema):
     matchday: int
     swaps: list[UclSwap]
     captain: str  # with the suggested line-up
+
+
+class UclAnswered(Schema):
+    """What came of the last answer, as the phone's message said it."""
+
+    title: str
+    text: str
+    at: datetime
 
 
 class UclAnswer(Schema):
@@ -176,6 +185,12 @@ def asked(session: DB) -> UclQuestion | None:
         matchday=q["matchday"], captain=question.captain_of(session, q),
         swaps=[UclSwap(out=o, out_name=names[str(o)], in_=i, in_name=names[str(i)])
                for o, i in zip(q["out"], q["in"], strict=True)])
+
+
+@router.get("/answered", response_model=UclAnswered | None)
+def answered(session: DB) -> UclAnswered | None:
+    result = question.last_result(session)
+    return UclAnswered.model_validate(result) if result else None
 
 
 @router.post("/question", response_model=UclTeam, dependencies=[Depends(writable)])

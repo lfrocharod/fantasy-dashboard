@@ -6,6 +6,10 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 ## [Unreleased]
 
 ### Added
+- **UCL:** the phone says what came of your answer to "did you make these transfers?":
+  "Saved: Malen in, Dembélé out", "Saved: no transfer", "Already answered", or why nothing
+  was saved. Home and Settings say the same for a day, and Settings shows a test's answer
+  after "Choose" too.
 - **UCL:** your phone hears when an official lineup leaves out one of your starters:
   who isn't starting, who to put in, and the new captain if it's him. On a matchday
   whose matches all start together the message has the whole plan instead, because

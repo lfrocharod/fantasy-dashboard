@@ -10,7 +10,7 @@ export type Api = components["schemas"];
 const authRedirect: Middleware = {
   onResponse({ response }) {
     if (response.status === 401 && !window.location.pathname.startsWith("/login")) {
-      const next = encodeURIComponent(window.location.pathname + window.location.search);
+      const next = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
       window.location.assign(`/login?next=${next}`);
     }
   },
