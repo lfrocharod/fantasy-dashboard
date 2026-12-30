@@ -107,20 +107,6 @@ def test_the_same_trade_reads_the_same_all_season(monkeypatch: pytest.MonkeyPatc
     assert not even.verdict.startswith(("Better", "Clear", "Long-term", "You lose"))
 
 
-def test_season_over(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert not _league(monkeypatch, 17).season_over
-    assert _league(monkeypatch, 18).season_over
-    assert _league(monkeypatch, 17, finished=True).season_over
-    ev = views.evaluate_trade(None, ["star"], ["scrub"])  # type: ignore[arg-type]
-    assert ev.verdict.startswith("The season is over")
-    assert views.trade_lab(None, None).ideas == []  # type: ignore[arg-type]
-    page = views.overview(None)  # type: ignore[arg-type]
-    assert page.season_over and page.checklist == []
-    alerts: list[Any] = []
-    card = home._nfl(None, alerts)  # type: ignore[arg-type]
-    assert card.season_over and card.top_claim is None and alerts == []
-
-
 def _set(lg: views.League, **slot: str) -> None:
     for p in lg.players:
         p.slot = slot.get(p.name, p.slot)
@@ -165,3 +151,17 @@ def test_every_page_has_the_same_win_chance(monkeypatch: pytest.MonkeyPatch) -> 
         chances = {home._nfl(None, []).win_pct, views.overview(None).win_pct,  # type: ignore[arg-type]
                    views.optimizer_page(None).win_pct}  # type: ignore[arg-type]
         assert len(chances) == 1 and low <= chances.pop() <= high
+
+
+def test_season_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not _league(monkeypatch, 17).season_over
+    assert _league(monkeypatch, 18).season_over
+    assert _league(monkeypatch, 17, finished=True).season_over
+    ev = views.evaluate_trade(None, ["star"], ["scrub"])  # type: ignore[arg-type]
+    assert ev.verdict.startswith("The season is over")
+    assert views.trade_lab(None, None).ideas == []  # type: ignore[arg-type]
+    page = views.overview(None)  # type: ignore[arg-type]
+    assert page.season_over and page.checklist == []
+    alerts: list[Any] = []
+    card = home._nfl(None, alerts)  # type: ignore[arg-type]
+    assert card.season_over and card.top_claim is None and alerts == []
