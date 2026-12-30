@@ -469,6 +469,7 @@ def _grade_fpl(db: DB, data: dict, next_gw: int) -> None:
 
 def _store_nfl_league(db: DB, meta: dict, rows: list, my_team_id: str | None) -> None:
     """In-season NFL league state from one ESPN pull."""
+    db.set_setting("draft.nfl.trade_deadline", meta["trade_deadline"])
     db.upsert_league(
         "nfl",
         current_round=int(meta["week"]),

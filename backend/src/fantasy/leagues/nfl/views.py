@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,6 +50,17 @@ class League:
     playoff_teams: int
     matchups: list[M.Matchup]
     entries: list[M.LeagueEntry]
+    trade_deadline: datetime | None = None
+
+    @property
+    def trades_closed(self) -> str:
+        """Why no trade can be made any more; "" while one can."""
+        if self.season_over:
+            return "The season is over — nothing left to trade for."
+        if self.trade_deadline and datetime.now(UTC) > self.trade_deadline:
+            return (f"The league's trade deadline was {self.trade_deadline:%B} {self.trade_deadline.day}. "
+                    "Trades open again next season.")
+        return ""
 
     @property
     def last_week(self) -> int:
@@ -93,6 +105,7 @@ def load(session: Session, teams: Sequence[str] | None = None) -> League:
         s.ext_id for s in session.scalars(select(M.LineupSlot).where(M.LineupSlot.sport == "nfl"))
     }
     my_team = get_setting(session, "draft.nfl.my_team_id")
+    deadline = get_setting(session, "draft.nfl.trade_deadline")
     reg = (lg.regular_rounds if lg and lg.regular_rounds else None)
     playoff_weeks = list(lg.playoff_rounds) if lg and lg.playoff_rounds else []
     return League(
@@ -107,6 +120,7 @@ def load(session: Session, teams: Sequence[str] | None = None) -> League:
         playoff_teams=(lg.playoff_teams if lg and lg.playoff_teams else 4),
         matchups=list(session.scalars(select(M.Matchup).where(M.Matchup.sport == "nfl"))),
         entries=list(session.scalars(select(M.LeagueEntry).where(M.LeagueEntry.sport == "nfl"))),
+        trade_deadline=datetime.fromisoformat(deadline) if deadline else None,
     )
 
 
@@ -489,8 +503,12 @@ def trade_lab(session: Session, rival_id: int | None) -> S.NflTradeLab:
         )[:8]
         surplus = [S.SurplusRow(player=out(p), fills_need=p.pos in need, tag=A.opp_tag(p))
                    for p in cands]
-    ideas = A.nfl_trade_ideas(me, rivals, lg.slots, lg.weeks_left) if me else []
+    # none in the playoffs either: a rival still in them won't trade, and one
+    # who's out has nothing to gain
+    open_ = me is not None and not lg.trades_closed and lg.week <= lg.reg_weeks
+    ideas = A.nfl_trade_ideas(me, rivals, lg.slots, lg.weeks_left) if me and open_ else []
     return S.NflTradeLab(
+        closed=lg.trades_closed,
         me=_manager_out(me) if me else None,
         rivals=[_manager_out(t) for t in rivals],
         rival=_manager_out(rival) if rival else None,
@@ -502,17 +520,24 @@ def trade_lab(session: Session, rival_id: int | None) -> S.NflTradeLab:
 
 
 def evaluate_trade(session: Session, give_ids: Sequence[str], get_ids: Sequence[str]) -> S.NflTradeEvaluation:
-    """Your side on opportunity-adjusted ROS; the rival's on the raw provider
-    projection — how a typical manager would value it."""
+    """What the trade adds to each side's best lineup: yours on opportunity-
+    adjusted ROS, the rival's on the raw provider projection — how a typical
+    manager would value it."""
     lg = load(session)
     by_id = {p.ext_id: p for p in lg.players}
     give = [by_id[x] for x in give_ids if x in by_id]
     get = [by_id[x] for x in get_ids if x in by_id]
-    me = next((t for t in lg.teams() if t.is_mine), None)
-    me_week = sum(p.week_proj for p in get) - sum(p.week_proj for p in give)
-    me_ros = sum(A.adj_ros(p) for p in get) - sum(A.adj_ros(p) for p in give)
-    them_ros = sum(p.ros_proj for p in give) - sum(p.ros_proj for p in get)
+    teams = lg.teams()
+    me = next((t for t in teams if t.is_mine), None)
+    rival = next((t for t in teams if get and t.team_id == get[0].owner_team_id), None)
+    mine = me.players if me else []
+    me_week = A.lineup_change(mine, give, get, lg.slots, lambda p: A.week_points(p, 0))
+    me_ros = A.lineup_change(mine, give, get, lg.slots, A.adj_ros)
+    them_ros = A.lineup_change(rival.players if rival else [], get, give, lg.slots, lambda p: p.ros_proj)
     warns: list[str] = []
+    if len(get) > len(give):
+        extra = len(get) - len(give)
+        warns.append(f"you get {extra} more than you give: with a full roster, drop {extra} first")
     for p in get:
         if p.injury in OUT_STATUS:
             warns.append(f"{p.name} is {p.injury}")
@@ -534,8 +559,8 @@ def evaluate_trade(session: Session, give_ids: Sequence[str], get_ids: Sequence[
     helps = any(p.pos in need for p in get)
     if me_ros > cut(12) and them_ros < cut(-20):
         warns.append("Lopsided in your favour on raw projection — the rival probably won't accept as-is.")
-    if lg.season_over:
-        verdict = "The season is over — nothing left to trade for."
+    if lg.trades_closed:
+        verdict = lg.trades_closed
     elif me_ros > cut(15) and me_week > 1:
         verdict = ("Clear win — better now and for the season, and a fair ask."
                    if them_ros > cut(-15) else
@@ -546,7 +571,7 @@ def evaluate_trade(session: Session, give_ids: Sequence[str], get_ids: Sequence[
         verdict = ("You lose season value — pass unless you're desperate for a Week win."
                    if me_week > 0 else "You lose now and for the rest of the season — pass.")
     elif helps:
-        verdict = "Even on value but fills a roster hole — worth proposing."
+        verdict = "Even for your lineup, but adds depth where you're thin — worth proposing."
     else:
         verdict = "Marginal — roughly even."
     return S.NflTradeEvaluation(

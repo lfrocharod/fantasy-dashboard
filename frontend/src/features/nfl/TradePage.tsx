@@ -56,6 +56,8 @@ function Lab({ lab, setRival }: { lab: Api["NflTradeLab"]; setRival: (id: number
         </select>
       </div>
 
+      {lab.closed && <p className="card p-3 text-sm">{lab.closed}</p>}
+
       {lab.ideas.length > 0 && (
         <section className="space-y-2">
           <SubHeading>Trades worth proposing — both lineups improve</SubHeading>
@@ -126,7 +128,7 @@ function Lab({ lab, setRival }: { lab: Api["NflTradeLab"]; setRival: (id: number
             </span>
             <span>
               Rest of season: <b style={{ color: tone(e.meRos) }}>{signed(e.meRos, 0)}</b>{" "}
-              <span className="text-[var(--muted)]">(rival, raw projection: {signed(e.themRos, 0)})</span>
+              <span className="text-[var(--muted)]">(rival's lineup, raw projection: {signed(e.themRos, 0)})</span>
             </span>
           </div>
           <p className="font-medium">{e.verdict}</p>
@@ -187,7 +189,7 @@ function Lab({ lab, setRival }: { lab: Api["NflTradeLab"]; setRival: (id: number
 
       <Legend
         items={[
-          ["This week / ROS", "change in your projected points if the trade goes through — ROS is opportunity-adjusted (docks players riding TD/finishing luck, credits the unlucky)"],
+          ["This week / ROS", "change in your best lineup's projected points if the trade goes through, so a player who wouldn't start adds nothing — ROS is opportunity-adjusted (docks players riding TD/finishing luck, credits the unlucky)"],
           ["xFP/g · +/− exp", "expected fantasy points per game from the ffopportunity model, and how far actual output is over (+, regression risk) or under (−, buy-low) it"],
           ["buy-low / sell-high", "scoring well under / over what their opportunity expects — the swap value already accounts for this"],
           ["✚", "currently OUT / IR / suspended"],

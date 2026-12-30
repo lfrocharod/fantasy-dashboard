@@ -6878,6 +6878,11 @@
       },
       "NflTradeLab": {
         "properties": {
+          "closed": {
+            "default": "",
+            "title": "Closed",
+            "type": "string"
+          },
           "ideas": {
             "items": {
               "$ref": "#/components/schemas/NflTradeIdea"
@@ -6925,7 +6930,8 @@
           "rivals",
           "rival",
           "ideas",
-          "theirSurplus"
+          "theirSurplus",
+          "closed"
         ],
         "title": "NflTradeLab",
         "type": "object"

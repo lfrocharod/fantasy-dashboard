@@ -3446,6 +3446,11 @@ export interface components {
         };
         /** NflTradeLab */
         NflTradeLab: {
+            /**
+             * Closed
+             * @default
+             */
+            closed: string;
             /** Ideas */
             ideas: components["schemas"]["NflTradeIdea"][];
             me: components["schemas"]["NflManager"] | null;
