@@ -308,6 +308,15 @@ def _xi_ros_raw(roster: Sequence[NflPlayer], slots: dict[str, int]) -> float:
     ).total
 
 
+def lineup_change(roster: Sequence[NflPlayer], out: Sequence[NflPlayer], into: Sequence[NflPlayer],
+                  slots: dict[str, int], value: Callable[[NflPlayer], float]) -> float:
+    """What swapping `out` for `into` adds to a team's best lineup. A player who
+    wouldn't start adds nothing, and whoever moves up from the bench counts."""
+    gone = {p.ext_id for p in out}
+    after = [*(p for p in roster if p.ext_id not in gone), *into]
+    return optimal_lineup(after, slots, 0, value).total - optimal_lineup(roster, slots, 0, value).total
+
+
 def nfl_trade_ideas(
     me: NflManager, rivals: Sequence[NflManager], slots: dict[str, int], weeks_left: int = 10
 ) -> list[NflTradeIdea]:

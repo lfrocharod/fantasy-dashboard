@@ -181,6 +181,9 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 - **NBA:** projected scores and win chances come true. Healthy players miss
   about one game in ten, which the app left out, and a side given 85% won 78%
   of the time.
+- **NFL:** the trade lab judges a trade by what it adds to your best lineup, and to the
+  rival's. It used to add up the players, bench or not. After the league's trade deadline
+  it says so, and it stops suggesting trades then and in the playoffs.
 - **NBA:** trade ideas judge the other manager's side by this season's
   averages. They went by ESPN's preseason projections, so they kept offering
   players who had fallen far below them.

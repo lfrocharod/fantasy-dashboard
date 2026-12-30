@@ -266,6 +266,7 @@ class NflTradeLab(Schema):
     rival: NflManager | None
     ideas: list[NflTradeIdea]
     their_surplus: list[SurplusRow]
+    closed: str = ""  # why no trade can be made any more
 
 
 class NflTradeRequest(Schema):

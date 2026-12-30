@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import httpx
 
@@ -114,7 +115,9 @@ def parse_league(data: dict) -> dict:
                 "winner": m.get("winner"),
             })
 
+    deadline = _num((sett.get("tradeSettings") or {}).get("deadlineDate"))  # milliseconds
     return {
+        "trade_deadline": datetime.fromtimestamp(deadline / 1000, UTC).isoformat() if deadline else "",
         "week": int(week), "reg_weeks": reg, "playoff_weeks": playoff_weeks,
         "playoff_teams": playoff_teams, "seeding_rule": seeding_rule,
         "seeding_tiebreak": seeding_tiebreak,
@@ -380,6 +383,7 @@ def build(year: int, league_id: str, espn_s2: str, swid: str,
     rows.sort(key=lambda r: (-(r.raw or {}).get("rosProj", 0), -(r.proj_points or 0)))
 
     meta = {
+        "trade_deadline": L["trade_deadline"],
         "week": week, "reg_weeks": L["reg_weeks"], "playoff_weeks": L["playoff_weeks"],
         "playoff_teams": L["playoff_teams"], "seeding_rule": L["seeding_rule"],
         "slots": L["slots"], "teams": L["teams"], "schedule": L["schedule"],

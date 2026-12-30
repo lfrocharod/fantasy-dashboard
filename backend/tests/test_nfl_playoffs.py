@@ -4,6 +4,7 @@ looked even."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -81,7 +82,7 @@ def _league(monkeypatch: pytest.MonkeyPatch, week: int, finished: bool = False) 
     theirs = [_player("scrub", 6, left, 2), _player("starter", 14, left, 2), _player("same", 13.4, left, 2)]
     lg = views.League(
         players=[*mine, *theirs], my_team_id=1, my_roster=mine, week=week,
-        slots={"RB": 2}, seeding_rule="H2H_RECORD", reg_weeks=15, playoff_weeks=[16, 17], playoff_teams=4,
+        slots={"RB": 3}, seeding_rule="H2H_RECORD", reg_weeks=15, playoff_weeks=[16, 17], playoff_teams=4,
         matchups=[SimpleNamespace(round=17, home_entry="1", away_entry="2", home_name="", away_name="",
                                   home_points=None, away_points=None, winner="HOME" if finished else None,
                                   finished=finished)],  # type: ignore[list-item]
@@ -119,3 +120,35 @@ def test_season_over(monkeypatch: pytest.MonkeyPatch) -> None:
     alerts: list[Any] = []
     card = home._nfl(None, alerts)  # type: ignore[arg-type]
     assert card.season_over and card.top_claim is None and alerts == []
+
+
+def test_a_trade_counts_only_what_it_adds_to_the_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
+    lg = _league(monkeypatch, 8)  # ten weeks left
+    lg.slots = {"RB": 2}
+    # a better third back still sits behind the same two starters, bar one point a week
+    ev = views.evaluate_trade(None, ["third"], ["starter"])  # type: ignore[arg-type]
+    assert (ev.me_week, ev.me_ros) == (1.0, 10) and ev.verdict.startswith("Marginal")
+    # two for one: the weaker of the two never starts
+    ev = views.evaluate_trade(None, ["star"], ["starter", "scrub"])  # type: ignore[arg-type]
+    assert ev.me_ros == -60 and "pass" in ev.verdict and "drop 1" in ev.warnings[0]
+    # the rival gives a starter and moves a bench back up
+    assert views.evaluate_trade(None, ["third"], ["same"]).them_ros == -24  # type: ignore[arg-type]
+
+
+def test_no_trades_after_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert season.parse_league({"settings": {"tradeSettings": {"deadlineDate": 1795024800000}}})[
+        "trade_deadline"] == "2026-11-18T18:00:00+00:00"
+    assert season.parse_league({})["trade_deadline"] == ""
+
+    lg = _league(monkeypatch, 8)
+    asked: list[int] = []
+    monkeypatch.setattr(views.A, "nfl_trade_ideas", lambda *_: asked.append(1) or [])
+    lg.trade_deadline = datetime.now(UTC) + timedelta(days=1)
+    assert views.trade_lab(None, None).closed == "" and asked == [1]  # type: ignore[arg-type]
+    lg.trade_deadline = datetime(2026, 11, 18, 18, tzinfo=UTC)
+    page = views.trade_lab(None, None)  # type: ignore[arg-type]
+    assert "deadline was November 18" in page.closed and asked == [1]
+    assert "November 18" in views.evaluate_trade(None, ["star"], ["scrub"]).verdict  # type: ignore[arg-type]
+    # nor in the playoffs of a league without a deadline
+    lg.trade_deadline, lg.week = None, 16
+    assert views.trade_lab(None, None).closed == "" and asked == [1]  # type: ignore[arg-type]
