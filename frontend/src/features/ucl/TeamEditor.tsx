@@ -45,12 +45,16 @@ export interface Changes {
 export type Save = <K extends keyof Changes>(what: K, body: Changes[K]) => Promise<string | null>;
 
 const ORDER: Position[] = ["GK", "DEF", "MID", "FWD"];
+/** More changes than this are a new squad, as in the phone's message. */
+export const SOME = 5;
 
 /** Your squad as the app has it: confirm here what you did in UEFA's app. */
-export function TeamEditor({ team, advised, players, save }: {
+export function TeamEditor({ team, advised, after, players, save }: {
   team: MyTeam;
   /** the optimizer's transfers, to confirm with one tap */
   advised: { out: Man; in: Man }[];
+  /** the squad once they're all made, to confirm at once */
+  after?: Changes["squad"];
   /** everyone who can be brought in */
   players: Man[];
   save: Save;
@@ -71,6 +75,7 @@ export function TeamEditor({ team, advised, players, save }: {
   const captain = team.squad.find((p) => p.isCaptain);
   const owned = new Set(team.squad.map((p) => p.id));
   const todo = advised.filter((t) => owned.has(t.out.id) && !owned.has(t.in.id));
+  const newSquad = after && todo.length > SOME;
   const toggle = (what: typeof open) => {
     setMsg(null);
     setOpen(open === what ? null : what);
@@ -115,7 +120,15 @@ export function TeamEditor({ team, advised, players, save }: {
         Change your team in UEFA&apos;s app first, then confirm it here.
       </p>
 
-      {todo.map((t) => (
+      {after && todo.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{newSquad ? "The new squad" : "All of them"}, with the line-up on this page</span>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run("squad", after)}>
+            {newSquad ? "I picked this squad" : `I made ${todo.length === 2 ? "both" : `all ${todo.length}`} transfers`}
+          </button>
+        </div>
+      )}
+      {!newSquad && todo.map((t) => (
         <div key={`${t.out.id}-${t.in.id}`} className="flex flex-wrap items-center justify-between gap-2">
           <span>
             <b>{t.in.name}</b> for {t.out.name}

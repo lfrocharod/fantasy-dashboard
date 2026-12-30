@@ -7,7 +7,7 @@ dossiers, the captaincy verdict and the pre-deadline checklist.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
@@ -23,13 +23,12 @@ from fantasy.football.fdr import blended_rate, pos_fdr
 from fantasy.football.formation import pick_formation_xi
 from fantasy.football.jsmath import round1
 from fantasy.leagues.ucl import rules, start_reasons
-from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN
+from fantasy.leagues.ucl.model.in_play import CLOSE_CALL, EARLY_CAPTAIN
 from fantasy.leagues.ucl.model.projections import MIN_XG_MINUTES
 from fantasy.leagues.ucl.types import Official
 
 XG_MIN_MINUTES = MIN_XG_MINUTES  # the bar the projection model trusts a matched xG sample at
 XG_MIN_MATCHES = 3
-LAST_LEAGUE_MD = rules.LEAGUE_PHASE
 POSITIONS = ("GK", "DEF", "MID", "FWD")
 
 
@@ -46,6 +45,21 @@ def current_matchday(session: Session) -> int:
         return league.current_round
     md = session.scalar(select(func.max(M.Fixture.matchday)))
     return int(md or 1)
+
+
+def undrawn(session: Session) -> str | None:
+    """What to say after a round until UEFA has the next one's matches: there's
+    nothing to advise then. None while there is."""
+    md = current_matchday(session)
+    states = set(session.scalars(select(M.Fixture.status).where(M.Fixture.matchday == md)))
+    if states - {"finished"}:
+        return None
+    md += bool(states)  # until the draw, UEFA may keep the last one as the current one
+    known = session.scalar(select(func.count()).where(M.Fixture.matchday == md))
+    if known or not rules.LEAGUE_PHASE < md <= rules.FINAL:
+        return None
+    return (f"The matches of matchday {md} ({rules.round_of(md).name}) aren't known yet. "
+            "The advice comes once UEFA lists them.")
 
 
 # ---- players -------------------------------------------------------------------------
@@ -273,8 +287,15 @@ def fixture_ticker(session: Session, from_md: int, ahead: int = 5) -> list[S.Tic
 
 def fixtures_page(session: Session, ahead: int = 5) -> S.UclFixturesResponse:
     md = current_matchday(session)
-    mds = [m for m in range(md, md + ahead) if m <= LAST_LEAGUE_MD] or [md]
-    return S.UclFixturesResponse(matchdays=mds, rows=fixture_ticker(session, md, ahead))
+    drawn = session.scalars(select(M.Fixture.matchday).distinct().where(M.Fixture.matchday.between(md, md + ahead - 1)))
+    return S.UclFixturesResponse(matchdays=sorted(drawn) or [md], rows=fixture_ticker(session, md, ahead))
+
+
+def _playing(session: Session, matchday: int) -> set[int]:
+    """The clubs with a match on it."""
+    F = M.Fixture
+    return {club for pair in session.execute(select(F.home_team_id, F.away_team_id).where(F.matchday == matchday)).tuples()
+            for club in pair}
 
 
 # ---- team watch ------------------------------------------------------------------------
@@ -312,8 +333,9 @@ def starts_page(session: Session) -> S.UclStartsResponse:
     """Your squad's start chances, and the most picked players who may well not start."""
     md = current_matchday(session)
     squad = my_squad(session, md)
-    mine = {p.player_id for p in squad}
-    popular = sorted(all_players(session, md), key=lambda p: (-p.selected_pct, p.name))[:MOST_PICKED]
+    mine, playing = {p.player_id for p in squad}, _playing(session, md)
+    popular = sorted((p for p in all_players(session, md) if p.team_id in playing),
+                     key=lambda p: (-p.selected_pct, p.name))[:MOST_PICKED]
     return S.UclStartsResponse(
         matchday=md,
         squad=sorted(squad, key=lambda p: (not p.is_starter, p.bench_order, -(p.start_pct or 0.0), p.name)),
@@ -336,6 +358,8 @@ def teams_page(session: Session) -> S.UclTeamsResponse:
     for t in session.scalars(select(M.Team).order_by(M.Team.name)):
         roster = by_team.get(t.uefa_team_id, [])
         tk = ticker.get(t.uefa_team_id)
+        if ticker and not tk:
+            continue  # out, or resting until the round of 16
         pool = [p for p in roster if p.team_ok is not False and p.status_code < 2]
         picked = pick_formation_xi(
             pool,
@@ -391,6 +415,15 @@ def best_xi_plus_captain(rows: Sequence[S.UclSquadRow]) -> float:
     return round1(base + bonus)
 
 
+def _for(opt: S.OptimizerOutput | None, matchday: int) -> S.OptimizerOutput | None:
+    """The advice, unless it's about a squad you'll only have on another matchday."""
+    return None if opt and opt.with_transfers and opt.matchday != matchday else opt
+
+
+def _projected(squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None) -> float:
+    return round1(opt.optimised_xpts) if opt and opt.with_transfers else best_xi_plus_captain(squad)
+
+
 def captaincy_verdict(
     captains: S.CaptainAnalysis,
     squad_ids: set[int],
@@ -421,7 +454,7 @@ def captaincy_verdict(
     rec: Literal["keep", "change", "set"]
     if current is None:
         rec = "set"
-    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 0.6:
+    elif pick.player_id != current.player_id and round(worth(pick) - worth(current), 2) >= 2 * CLOSE_CALL:
         rec = "change"
     else:
         rec = "keep"
@@ -449,22 +482,34 @@ def captain_call(
     squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None,
 ) -> S.CaptaincyVerdict | None:
     """The one answer to "who should be captain", for every place that names him."""
-    cap = next((r for r in squad if r.is_captain), None)
+    ids = {p.player_id for p in (squad if not opt or not opt.with_transfers else (*opt.best_xi, *opt.bench))}
+    cap = next((r for r in squad if r.is_captain and r.player_id in ids), None)  # if he stays
     return captaincy_verdict(
         opt.captains if opt and opt.captains else S.CaptainAnalysis(),
-        {r.player_id for r in squad},
+        ids,
         cap.player_id if cap else None,
         current_captain=_as_candidate(cap),
     )
 
 
+def new_squad_text(opt: S.OptimizerOutput) -> str:
+    return (f"Pick a new squad for matchday {opt.matchday}: every transfer is free, and {len(opt.transfers)} "
+            f"changes bring {round(opt.optimised_xpts - opt.baseline_xpts)} points more")
+
+
 def pre_deadline_checklist(
     squad: Sequence[S.UclSquadRow], opt: S.OptimizerOutput | None, verdict: S.CaptaincyVerdict | None,
+    playing: Collection[int] | None = None,
 ) -> list[CheckItem]:
+    """`playing`: the clubs with a match on this matchday, in the knockout rounds not all of yours."""
+    if opt and opt.rebuild:
+        return [CheckItem(ok=False, text=f"{new_squad_text(opt)} — see Optimizer", href="/ucl/optimizer")]
     checks: list[CheckItem] = []
     cap = next((r for r in squad if r.is_captain), None)
     change = verdict is not None and verdict.recommendation == "change"
-    if cap and verdict and change:
+    if opt and opt.with_transfers and verdict and (not cap or cap.player_id != verdict.pick.player_id):
+        change, text = True, f"Captain after the suggested transfers: {verdict.pick.name}"
+    elif cap and verdict and change:
         text = f"Captain is {cap.name} — model prefers {verdict.pick.name}"
     else:
         text = f"Captain set ({cap.name})" if cap else "No captain set"
@@ -476,7 +521,10 @@ def pre_deadline_checklist(
             return r.confirmed != "start"
         return (r.status_code or 0) >= 1 or (r.start_pct if r.start_pct is not None else 1) < 0.5
 
-    flags = [r for r in starters if flagged(r)]
+    idle = [r for r in starters if playing is not None and r.team_id not in playing]
+    if idle:
+        checks.append(CheckItem(ok=False, text=f"{len(idle)} starter(s) without a match: " + ", ".join(r.name for r in idle)))
+    flags = [r for r in starters if r not in idle and flagged(r)]
     checks.append(CheckItem(
         ok=not flags,
         text=f"{len(flags)} starter(s) benched / injured / rotation risk: "
@@ -550,12 +598,13 @@ def overview(session: Session) -> S.UclOverview:
     live_md = live.matchday if live else md
     squad = my_squad(session, md)
     fx = fixtures(session, md)
-    opt = optimizer_output(session)
+    opt = _for(optimizer_output(session), md)
     deadline = _iso(league.deadline) if league else None
-    if not squad:
+    waiting = undrawn(session)
+    if not squad or (waiting and not (fx and live)):
         return S.UclOverview(
-            matchday=md, deadline_iso=deadline, has_squad=False, cards=None, live=live,
-            live_history=[], captaincy=None, checklist=[],
+            matchday=md, deadline_iso=deadline, has_squad=bool(squad), waiting=waiting, cards=None, live=live,
+            live_history=live_history(session, live_md) if live and squad else [], captaincy=None, checklist=[],
             squad=[], fixtures_matchday=md, fixtures=fx,
         )
 
@@ -568,10 +617,8 @@ def overview(session: Session) -> S.UclOverview:
             ctx[a.name] = (h.name, False, h, a)
 
     verdict = captain_call(squad, opt)
-    captain_pick = next(
-        (r for r in squad if verdict and r.player_id == verdict.pick.player_id),
-        max(squad, key=lambda r: r.xpts or 0),
-    )
+    best = max(squad, key=lambda r: r.xpts or 0)
+    captain_id = verdict.pick.player_id if verdict else best.player_id  # maybe someone still to buy
     rows: list[S.SquadTableRow] = []
     for pos in POSITIONS:
         for r in sorted((r for r in squad if r.position == pos), key=lambda r: -(r.xpts or 0)):
@@ -587,29 +634,31 @@ def overview(session: Session) -> S.UclOverview:
                 )
             rows.append(S.SquadTableRow(
                 **r.model_dump(), opponent=opponent,
-                recommended_captain=r.player_id == captain_pick.player_id,
+                recommended_captain=r.player_id == captain_id,
             ))
     return S.UclOverview(
         matchday=md,
         deadline_iso=deadline,
         has_squad=True,
+        waiting=waiting,
         cards=S.OverviewCards(
-            proj_total=best_xi_plus_captain(squad),
-            captain_pick_name=captain_pick.name,
-            captain_pick_xpts=captain_pick.xpts,
+            proj_total=_projected(squad, opt),
+            with_transfers=bool(opt and opt.with_transfers),
+            captain_pick_name=verdict.pick.name if verdict else best.name,
+            captain_pick_xpts=verdict.pick.ev / 2 if verdict else best.xpts,
             squad_value=round(sum(r.price for r in squad), 1),
         ),
         live=live,
         live_history=live_history(session, live_md) if live else [],
         captaincy=verdict,
-        checklist=pre_deadline_checklist(squad, opt, verdict),
+        checklist=pre_deadline_checklist(squad, opt, verdict, _playing(session, md)),
         squad=rows,
         fixtures_matchday=md,
         fixtures=fx,
     )
 
 
-def give_armband(xi: Sequence[S.OptPlayer], captain: int) -> None:
+def give_armband(xi: Sequence[S.OptPlayer | S.SquadPick], captain: int) -> None:
     """Mark `captain` in the recommended XI; the optimizer's own pick backs him up."""
     his = next((p for p in xi if p.player_id == captain), None)
     if his and not his.is_captain:
@@ -618,14 +667,17 @@ def give_armband(xi: Sequence[S.OptPlayer], captain: int) -> None:
 
 
 def optimizer_page(session: Session) -> S.UclOptimizerResponse:
-    opt = optimizer_output(session)
+    waiting = undrawn(session)
+    opt = None if waiting else optimizer_output(session)
     if opt and not opt.pre_season:
         opt.captaincy = captain_call(my_squad(session, opt.matchday), opt)
         if opt.captaincy:
             give_armband(opt.best_xi, opt.captaincy.pick.player_id)
+            if opt.rebuild and opt.ideal_squad:
+                give_armband(opt.ideal_squad.squad, opt.captaincy.pick.player_id)
     graded = get_document(session, Docs.UCL_CALIBRATION)
     return S.UclOptimizerResponse(
-        available=opt is not None, output=opt,
+        available=opt is not None, waiting=waiting, output=opt,
         calibration=S.Calibration.model_validate(graded) if graded else None)
 
 
@@ -634,6 +686,7 @@ def optimizer_page(session: Session) -> S.UclOptimizerResponse:
 
 def dashboard_summary(session: Session, opt: S.OptimizerOutput | None) -> dict[str, Any]:
     md = current_matchday(session)
+    opt = _for(opt, md)
     league = session.get(M.League, "ucl")
     squad = my_squad(session, md)
     run = session.scalars(select(M.IngestRun).order_by(M.IngestRun.started_at.desc()).limit(1)).first()
@@ -644,7 +697,8 @@ def dashboard_summary(session: Session, opt: S.OptimizerOutput | None) -> dict[s
         "captain": verdict.pick.name if verdict else None,
         "deadline_iso": _iso(league.deadline) if league else None,
         "squad_size": len(squad),
-        "projected": best_xi_plus_captain(squad),
+        "projected": _projected(squad, opt),
+        "waiting": undrawn(session) is not None,
         "ingest_ok": run.ok if run else None,
         "ingest_at": _iso(run.finished_at or run.started_at) if run else None,
         "live": live,

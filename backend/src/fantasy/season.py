@@ -318,7 +318,7 @@ _BY_SPORT = ("draft_players", "draft_picks", "matchups", "league_entries", "my_l
 _UCL_ONLY = ("my_squad", "projections", "player_scores", "live_snapshots", "league_standings", "fixtures",
              "player_form", "player_stats", "players", "teams")
 _SETTINGS = {
-    "ucl": ("ucl.bank", "ucl.bank.before_limitless", "ucl.free_transfers", "ucl.subs_allowed", "ucl.subs_carry",
+    "ucl": ("ucl.bank", "ucl.bank.matchday", "ucl.bank.before_limitless", "ucl.free_transfers", "ucl.subs_allowed", "ucl.subs_carry",
             "ucl.matchday_override", "ucl.last_alert_hash"),
     "fpl": ("draft.fpl.role_overrides",), "nfl": ("draft.nfl.my_slot",), "nba": (),
 }

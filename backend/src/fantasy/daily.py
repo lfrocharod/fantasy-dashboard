@@ -62,7 +62,9 @@ def _ucl(session: Session, now: datetime) -> list[Line]:
     if not card.active:
         return []
     todo = []
-    if opt and opt.transfers and opt.matchday == card.matchday:
+    if opt and opt.rebuild and opt.matchday == card.matchday:
+        todo.append(f"pick a new squad, every transfer is free ({len(opt.transfers)} changes, on the Optimizer)")
+    elif opt and opt.transfers and opt.matchday == card.matchday:
         todo.append(f"bring in {_names(t.in_ for t in opt.transfers)} for {_names(t.out for t in opt.transfers)}")
     if card.captain:
         todo.append(f"captain {card.captain}")

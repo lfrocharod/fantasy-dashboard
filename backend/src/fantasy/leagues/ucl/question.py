@@ -29,6 +29,7 @@ from fantasy.core import models as M
 from fantasy.core import notify
 from fantasy.core.store import get_document, put_document
 from fantasy.leagues.ucl import team as T
+from fantasy.leagues.ucl.rules import SOME
 
 SUGGESTED, QUESTION, TEST = "ucl.suggested", "ucl.question", "ucl.question.test"  # in `documents`
 SITE = "site"  # {"url"}: the address you opened the app at, for the phone's buttons
@@ -79,7 +80,7 @@ def remember(session: Session, now: datetime) -> bool:
         "matchday": md, "at": now.isoformat(), "out": out, "in": in_, "bank": team.bank,
         # the squad as this matchday began: a different one means you confirmed something yourself
         "began": old["began"] if old.get("matchday") == md else sorted(squad),
-        "captain": ((doc.get("captains") or {}).get("safePick") or {}).get("playerId"),
+        "captain": next((p.player_id for p in team.picks if p.is_captain), None),
         "names": {str(i): p.display_name or p.name for i, p in players.items()},
         "prices": {str(i): p.price for i, p in players.items()},
         "xpts": {str(i): x for i, x in _xpts(session, md, players).items()},
@@ -123,8 +124,12 @@ def ask(session: Session, now: datetime) -> str:
     session.commit()  # before the message: the answer could be quick
     names = said["names"]
     lines = [f"{names[str(i)]} for {names[str(o)]}" for o, i in zip(said["out"], said["in"], strict=True)]
+    what = "make this transfer" if len(lines) == 1 else "make these transfers"
+    if len(lines) > SOME:
+        what = "pick the new squad"
+        lines = [f"{way}: {listed(names[str(i)] for i in said[side])}." for way, side in (("In", "in"), ("Out", "out"))]
     sent = _send(
-        session, f"Matchday {md}: did you make {'this transfer' if len(lines) == 1 else 'these transfers'}?",
+        session, f"Matchday {md}: did you {what}?",
         "\n".join([*lines, f"Yes saves that and the suggested line-up, with {captain} as captain. "
                    "Press and hold this message to answer."]),
         code, "/ucl/optimizer#question")
@@ -175,7 +180,8 @@ def _saved(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Sequ
     captain = next((p.player_id for p in T.load(session, md).picks if p.is_captain), None) if lineup else None
     text = f"Matchday {md}" + (f", with the suggested line-up and {T._members(session, [captain])[captain].name} as captain."
                                if captain else ".")
-    return _result(f"Saved: {ins} in, {outs} out" if in_ else "Saved: no transfer",
+    what = f"{ins} in, {outs} out" if len(in_) <= SOME else f"the new squad, with {len(in_)} changes"
+    return _result(f"Saved: {what}" if in_ else "Saved: no transfer",
                    f"{text} Not right? Undo it on the Optimizer." if in_ or lineup else f"{text} Your squad stays as it was.")
 
 
@@ -192,15 +198,16 @@ def _lineup(session: Session, q: Mapping[str, Any], out: Sequence[int], in_: Seq
             ) -> tuple[list[int], list[int], int]:
     """(starters, bench, captain) for the squad after these transfers."""
     ids = [p.player_id for p in T.planned(session, q["matchday"]).picks if p.player_id not in out] + list(in_)
-    starters, bench, best = lineup(session, q["matchday"], ids, xpts={int(i): x for i, x in q["xpts"].items()})
-    return starters, bench, q["captain"] if q["captain"] in starters and not set(in_) & {best} else best
+    return lineup(session, q["matchday"], ids, xpts={int(i): x for i, x in q["xpts"].items()}, captain=q["captain"])
 
 
 def lineup(session: Session, md: int, ids: Sequence[int], *, xpts: Mapping[int, float] | None = None,
-           stay: Collection[int] = ()) -> tuple[list[int], list[int], int]:
+           stay: Collection[int] = (), captain: int | None = None) -> tuple[list[int], list[int], int]:
     """(starters, bench, captain) of a squad, chosen as the Optimizer does, by the
-    points expected before the deadline. `stay`: those who start whatever happens."""
-    from fantasy.leagues.ucl.model.in_play import EARLY_CAPTAIN, EARLY_START
+    points expected before the deadline. `stay`: those who start whatever happens.
+    `captain`: the one you have."""
+    from fantasy.leagues.ucl.model.captains import armband
+    from fantasy.leagues.ucl.model.in_play import EARLY_START
     from fantasy.leagues.ucl.model.xi import best_xi
 
     points = {**_xpts(session, md, ids), **(xpts or {})}
@@ -212,8 +219,7 @@ def lineup(session: Session, md: int, ids: Sequence[int], *, xpts: Mapping[int, 
         raise T.TeamError("No line-up is possible with those players.")
     starters = [p.player_id for p in xi]
     order = sorted(bench, key=lambda p: (p.position != "GK", -points.get(p.player_id, 0.0)))
-    return (starters, [p.player_id for p in order],
-            max(starters, key=lambda i: points.get(i, 0.0) + EARLY_CAPTAIN * (i in early)))
+    return starters, [p.player_id for p in order], armband(starters, points, early, captain)
 
 
 def _log_choice(session: Session, md: int, lineup: bool) -> None:

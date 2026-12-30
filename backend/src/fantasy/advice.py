@@ -110,6 +110,9 @@ def season_of(now: datetime) -> int:
 
 
 def ucl(session: Session, now: datetime) -> list[Decision | Moves]:
+    from fantasy.leagues.ucl.model.captains import armband
+    from fantasy.leagues.ucl.question import _early
+
     doc = get_document(session, Docs.UCL_OPTIMIZER) or {}
     league = session.get(M.League, "ucl")
     md = int(doc.get("matchday") or 0)
@@ -119,24 +122,26 @@ def ucl(session: Session, now: datetime) -> list[Decision | Moves]:
     mine = {str(p.player_id) for p in squad}
     if md == league.current_round and (league.deadline is None or league.deadline <= now):
         return [Moves(md, sorted(mine))] if mine else []
-    xi = [str(p["playerId"]) for p in doc.get("bestXI") or []]
-    if len(xi) != 11 or not mine.issuperset(xi):
-        return []  # it's about another squad
-    captain = ((doc.get("captains") or {}).get("safePick") or {}).get("playerId")
     swaps = doc.get("transfers") or []
     rows = [t[side] for t in swaps for side in ("out", "in")]
-    return [Moves(
+    moves = Moves(
         md, sorted(mine), out=[str(t["out"]["playerId"]) for t in swaps], in_=[str(t["in"]["playerId"]) for t in swaps],
         proj={str(p["playerId"]): float(p.get("xpts") or 0) for p in rows},
         names={str(p["playerId"]): str(p.get("name", "")) for p in rows},
-    ), Decision(
+    )
+    men = [*(doc.get("bestXI") or []), *(doc.get("bench") or [])]
+    xi, proj = [int(p["playerId"]) for p in doc.get("bestXI") or []], {int(p["playerId"]): float(p.get("xpts") or 0) for p in men}
+    if doc.get("withTransfers") and mine.issuperset(moves.out or []):
+        return [moves]  # the eleven is the one after them, so there's none to compare with yours
+    if len(xi) != 11 or not mine.issuperset(map(str, xi)):
+        return []  # it's about another squad
+    yours = next((p.player_id for p in squad if p.is_captain), None)
+    return [moves, Decision(
         round=md,
-        advice=Lineup(xi, str(captain) if captain is not None else None),
-        choice=Lineup([str(p.player_id) for p in squad if p.is_starter],
-                      next((str(p.player_id) for p in squad if p.is_captain), None)),
-        proj={str(p["playerId"]): float(p.get("xpts") or 0)
-              for p in [*doc["bestXI"], *(doc.get("bench") or [])]},
-        names={str(p["playerId"]): str(p.get("name", "")) for p in [*doc["bestXI"], *(doc.get("bench") or [])]},
+        advice=Lineup([str(i) for i in xi], str(armband(xi, proj, _early(session, md, xi), yours))),
+        choice=Lineup([str(p.player_id) for p in squad if p.is_starter], str(yours) if yours is not None else None),
+        proj={str(i): x for i, x in proj.items()},
+        names={str(p["playerId"]): str(p.get("name", "")) for p in men},
     )]
 
 

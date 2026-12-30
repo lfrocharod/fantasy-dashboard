@@ -128,6 +128,10 @@ def captain_pick(starters: list[OptPlayer], early: Collection[int] = ()) -> tupl
     return cap, vice
 
 
+def xi_plus_captain(squad: list[OptPlayer]) -> float:
+    return _score_squad(squad)
+
+
 def _score_squad(squad: list[OptPlayer], score: _Score = _XPTS) -> float:
     starters, _, _, xi = best_xi(squad, score)
     cap = max(starters, key=score, default=None)
@@ -209,6 +213,24 @@ def plan_transfers(
         net = found.value - start.value - hit_cost * max(0, n - free_transfers)
         if net - gain > CLEAR_WIN * (n - len(best.in_)):
             best, gain = found, net
+    return _as_moves(squad, best, bank, free_transfers, hit_cost)
+
+
+def new_squad(squad: list[OptPlayer], pool: list[OptPlayer], bank: float, *, matchday: int) -> list[dict]:
+    """The transfers to the best squad your money buys, for a matchday when they're
+    all free. One of yours stays unless another clearly adds more."""
+    mine = {p.player_id for p in squad}
+    among = [*squad, *(p for p in pool if p.player_id not in mine)]
+    budget = round(sum(p.price for p in squad) + bank, 1)
+    new = build_squad(among, matchday=matchday, budget=budget, keep=mine)
+    ids = {p.player_id for p in new}
+    if not ids:
+        return []
+    swaps = Swaps(0.0, [p for p in squad if p.player_id not in ids], [p for p in new if p.player_id not in mine])
+    return _as_moves(squad, swaps, bank, len(swaps.in_), 0)
+
+
+def _as_moves(squad: list[OptPlayer], best: Swaps, bank: float, free_transfers: int, hit_cost: int) -> list[dict]:
     moves = []
     for i, (out, new, added) in enumerate(_in_order(squad, best, bank)):
         hit = 0 if i < free_transfers else hit_cost
@@ -250,8 +272,10 @@ def optimise(
     current_starter_ids: set[int] | None = None,
     current_captain_id: int | None = None,
     early: Collection[int] = (),
+    transfers: list[dict] | None = None,
 ) -> dict:
-    """`early`: the players whose match isn't on the matchday's last day."""
+    """`early`: the players whose match isn't on the matchday's last day.
+    `transfers`: if they're chosen already (see `new_squad`)."""
     starters, bench, formation, _ = best_xi(
         squad, lambda p: p.xpts + (EARLY_START if p.player_id in early else 0.0))
     cap, vice = captain_pick(starters, early)
@@ -277,10 +301,11 @@ def optimise(
         _as_row(p, order=i + 1) for i, p in enumerate(_bench_sorted(bench))
     ]
 
-    transfers = plan_transfers(
-        squad, pool, bank=bank, matchday=matchday, free_transfers=free_transfers, horizon=horizon,
-        max_moves=min(5, max(2, free_transfers)),
-    )
+    if transfers is None:
+        transfers = plan_transfers(
+            squad, pool, bank=bank, matchday=matchday, free_transfers=free_transfers, horizon=horizon,
+            max_moves=min(5, max(2, free_transfers)),
+        )
 
     return {
         "generatedAt": datetime.now(UTC).isoformat(),
@@ -303,11 +328,13 @@ def build_squad(
     *,
     matchday: int,
     budget: float | None = None,
+    keep: Collection[int] = (),
 ) -> list[OptPlayer]:
     """Pick the best legal 15 from scratch, maximising summed horizon xPts under
     the rules of `matchday`. `budget`: when yours isn't the standard one. At most
     two players of the *same position* come from one club (3 Barça mids all blank
-    on the same bad night), or three in the final, which has only two clubs."""
+    on the same bad night), or three in the final, which has only two clubs.
+    `keep`: these stay unless someone else is clearly better."""
     budget = rules.budget(matchday) if budget is None else budget
     per_club = rules.max_per_club(matchday)
     per_club_pos = 3 if matchday >= rules.FINAL else 2
@@ -316,7 +343,7 @@ def build_squad(
     for club in {p.club_id for p in pool}:
         rows.append(([p.club_id == club for p in pool], 0, per_club))
         rows += [([p.club_id == club and p.position == pos for p in pool], 0, per_club_pos) for pos in SQUAD_QUOTA]
-    return _choose(pool, _HX, rows)
+    return _choose(pool, lambda p: p.hx + CLEAR_WIN * (p.player_id in keep), rows)
 
 
 def suggest_initial_squad(
@@ -351,6 +378,6 @@ def suggest_initial_squad(
 
 
 __all__ = [
-    "OptPlayer", "best_xi", "build_squad", "captain_pick",
-    "optimise", "plan_transfers", "suggest_initial_squad",
+    "OptPlayer", "best_xi", "build_squad", "captain_pick", "new_squad",
+    "optimise", "plan_transfers", "suggest_initial_squad", "xi_plus_captain",
 ]

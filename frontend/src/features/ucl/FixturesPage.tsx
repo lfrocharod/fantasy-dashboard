@@ -20,7 +20,9 @@ function Grid({ d }: { d: Api["UclFixturesResponse"] }) {
     const avg = (r: Api["TickerRow"]) => (r.cells.length ? r.cells.reduce((s, c) => s + p(c), 0) / r.cells.length : 0);
     return [...d.rows].sort((a, b) => avg(a) - avg(b) || a.team.localeCompare(b.team));
   }, [d.rows, view]);
-  if (d.rows.length === 0) return <EmptyState title="No upcoming fixtures" />;
+  if (d.rows.length === 0) {
+    return <EmptyState title="No upcoming fixtures" hint="The next round's matches show up once UEFA lists them." />;
+  }
   const p = pick(view);
   return (
     <div className="space-y-4">

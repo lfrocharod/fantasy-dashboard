@@ -8,8 +8,8 @@ export const mine = (p: Api["UclSquadRow"]): Mine => ({
   isStarter: p.isStarter, isCaptain: p.isCaptain, benchOrder: p.benchOrder,
 });
 
-/** The squad editor with its data. `advised`: the optimizer's transfers. */
-export function MyTeam({ advised }: { advised: Api["Transfer"][] }) {
+/** The squad editor with its data. `advised`: the optimizer's transfers; `after`: the squad once all are made. */
+export function MyTeam({ advised, after }: { advised: Api["Transfer"][]; after?: Changes["squad"] }) {
   const qc = useQueryClient();
   const team = $api.useQuery("get", "/api/ucl/team");
   const market = $api.useQuery("get", "/api/ucl/team/market", {}, { staleTime: 60 * 60_000 });
@@ -34,7 +34,7 @@ export function MyTeam({ advised }: { advised: Api["Transfer"][] }) {
           const [out, in_] = [known.get(a.out.playerId), known.get(a.in.playerId)];
           return out && in_ ? [{ out, in: in_ }] : [];
         });
-        return <TeamEditor team={mineNow} advised={pairs} players={players} save={save} />;
+        return <TeamEditor team={mineNow} advised={pairs} after={after} players={players} save={save} />;
       }}
     </QueryView>
   );

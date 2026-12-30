@@ -1,4 +1,4 @@
-from fantasy.leagues.ucl.model.captains import analyse_captains
+from fantasy.leagues.ucl.model.captains import analyse_captains, armband
 from fantasy.leagues.ucl.model.chips import chips_played, evaluate_chips
 from fantasy.leagues.ucl.model.optimizer import OptPlayer
 
@@ -33,6 +33,14 @@ def test_analyse_captains_picks_top_ev_and_differential():
     assert out["differentialPick"]["playerId"] == 2  # low owned, huge ceiling
     rows[1]["xpts"] = 3.0  # under 65% of the best: a lottery ticket, not an option
     assert analyse_captains(rows)["differentialPick"] is None
+
+
+def test_one_rule_for_who_is_captain() -> None:
+    points = {1: 5.0, 2: 5.2, 3: 4.4}
+    assert armband(points, points, (), 1) == 1  # yours stays when it's close
+    assert armband(points, points, (), 3) == armband(points, points, ()) == 2
+    assert armband(points, points, (3,), 1) == 3  # he plays first: another can still take over
+    assert armband([1, 3], points, (), 2) == 1  # yours isn't in the eleven
 
 
 def test_evaluate_chips_returns_per_md_and_recommendations():

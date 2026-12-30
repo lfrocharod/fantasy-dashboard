@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { $api, fetchClient, type Api } from "@/api/client";
 import { relTime } from "@/shared/format";
 import { mine } from "./MyTeam";
-import { type Man, type Swap, Swaps } from "./TeamEditor";
+import { type Man, SOME, type Swap, Swaps } from "./TeamEditor";
 
 type Question = Api["UclQuestion"];
 type Answer = Api["UclAnswer"];
@@ -31,7 +31,8 @@ function useAnswer() {
 }
 
 const title = (q: Question) =>
-  `Matchday ${q.matchday}: did you make ${q.swaps.length === 1 ? "this transfer" : "these transfers"}?`;
+  `Matchday ${q.matchday}: did you ${q.swaps.length > SOME ? "pick the new squad"
+    : q.swaps.length === 1 ? "make this transfer" : "make these transfers"}?`;
 
 function Status({ busy, problem }: { busy: boolean; problem: string | null }) {
   return (

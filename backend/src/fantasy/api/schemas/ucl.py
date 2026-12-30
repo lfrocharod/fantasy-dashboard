@@ -309,6 +309,7 @@ class LiveSnapshotPoint(Schema):
 
 class OverviewCards(Schema):
     proj_total: float
+    with_transfers: bool = False  # it counts the suggested transfers
     captain_pick_name: str | None
     captain_pick_xpts: float | None
     squad_value: float
@@ -318,6 +319,7 @@ class UclOverview(Schema):
     matchday: int
     deadline_iso: str | None
     has_squad: bool
+    waiting: str | None = None  # the next matches aren't known yet
     cards: OverviewCards | None
     live: LiveState | None
     live_history: list[LiveSnapshotPoint]
@@ -476,6 +478,10 @@ class OptimizerOutput(Schema):
     matchday_timing: MatchdayTiming | None = None
     pre_season: bool = False
     deadline_open: bool = False
+    # the eleven, the bench and the captain are those after `transfers`: in the
+    # knockout rounds, until you've told the app who came in
+    with_transfers: bool = False
+    rebuild: bool = False  # and that's a whole new squad, `ideal_squad`
     # set while that matchday is under way and the advice plans the next one
     locked_matchday: int | None = None
     free_transfers: int | None = None
@@ -514,5 +520,6 @@ class Calibration(Schema):
 
 class UclOptimizerResponse(Schema):
     available: bool
+    waiting: str | None = None  # the next matches aren't known yet
     output: OptimizerOutput | None = None
     calibration: Calibration | None = None  # how the projections did so far

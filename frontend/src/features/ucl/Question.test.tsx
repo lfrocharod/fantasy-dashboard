@@ -52,6 +52,13 @@ test("Yes saves all of it, and the question goes away", async () => {
   expect(server.sent).toEqual([{ out: [21, 31], in: [121, 131], lineup: true }]);
 });
 
+test("more than five changes are a new squad", async () => {
+  const swaps = [1, 2, 3, 4, 5, 6].map((i) => ({ out: i, outName: `P${i}`, in: 100 + i, inName: `P${100 + i}` }));
+  server.question = { ...question, matchday: 9, swaps };
+  show(<QuestionCard />);
+  expect(await screen.findByText("Matchday 9: did you pick the new squad?")).toBeTruthy();
+});
+
 test("a squad that isn't possible: it says why, and still asks", async () => {
   server.refuse = "That costs €1.0m more than you have.";
   show(<QuestionCard />);

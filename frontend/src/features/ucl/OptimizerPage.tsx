@@ -35,8 +35,13 @@ function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boo
   const [settled] = useState(confirmed);
   return (
     <div className="space-y-8">
-      {!settled && <YourTeam advised={d.output?.transfers ?? []} />}
-      {!d.available || !d.output ? (
+      {!settled && <YourTeam data={d.output} />}
+      {d.waiting ? (
+        <>
+          <EmptyState title="The next round isn't known yet" hint={d.waiting} />
+          {settled && <YourTeam />}
+        </>
+      ) : !d.available || !d.output ? (
         <EmptyState
           title="No optimizer run yet"
           hint="The optimizer runs inside each scheduled sync, right after projections are built."
@@ -51,11 +56,17 @@ function Page({ d, confirmed }: { d: Api["UclOptimizerResponse"]; confirmed: boo
   );
 }
 
-function YourTeam({ advised }: { advised: Api["Transfer"][] }) {
+function YourTeam({ data }: { data?: Output | null }) {
+  // the squad after every suggested transfer, when the line-up on this page is the one after them
+  const all = data?.withTransfers ? [...data.bestXI, ...data.bench] : [];
+  const captain = all.find((p) => p.isCaptain);
   return (
     <Section title="Your team in the app">
       <Choose />
-      <MyTeam advised={advised} />
+      <MyTeam
+        advised={data?.transfers ?? []}
+        after={captain && { players: all.map((p) => p.playerId), captain: captain.playerId }}
+      />
     </Section>
   );
 }
@@ -81,8 +92,9 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
           kicks off to matchday {data.matchday}.
         </div>
       )}
-      {data.idealSquad && (
-        <Section title={data.deadlineOpen ? "The best squad you could pick" : "If you wildcarded now"}>
+      {data.rebuild && data.idealSquad && <NewSquad data={data} squad={data.idealSquad} />}
+      {data.idealSquad && !data.deadlineOpen && (
+        <Section title="If you wildcarded now">
           <p className="text-sm text-[var(--muted)]">
             Best possible 15 for the next {data.idealSquad.horizon} matchday(s) —{" "}
             <b>{data.idealSquad.changesFromCurrent}</b> changes from your current squad, €
@@ -100,12 +112,19 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
         <StatCard
           label="Gain vs current"
           value={signed(gain)}
-          sub={early && gain < 0 ? "before any swaps: early players start first" : "lineup only, no transfers"}
+          sub={data.withTransfers ? "with the suggested transfers"
+            : early && gain < 0 ? "before any swaps: early players start first" : "lineup only, no transfers"}
         />
         <StatCard label="Horizon" value={`${data.horizon} MD`} />
       </div>
 
       <Section title="Recommended starting XI">
+        {data.withTransfers && !data.rebuild && (
+          <p className="text-sm text-[var(--muted)]">
+            After the {data.transfers.length === 1 ? "transfer" : `${data.transfers.length} transfers`} below, bench and
+            captain too. Once you confirm what you did, this page goes by the squad you have.
+          </p>
+        )}
         {early && (
           <p className="text-sm text-[var(--muted)]">
             Players of the earlier days start where it's close. <b>{data.waiting.join(", ")}</b>{" "}
@@ -174,6 +193,7 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
         </div>
       </Section>
 
+      {!data.rebuild && (
       <Section title="Transfer suggestions">
         {data.deadlineOpen ? (
           <p className="text-sm">Every transfer is free until matchday {data.matchday}&apos;s deadline.</p>
@@ -187,8 +207,10 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
         )}
         {data.transfers.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">
-            No transfer improves your projected points over the next {data.horizon} matchday(s) once the –4 hit is
-            accounted for. Roll the transfer.
+            No transfer improves your projected points over the next {data.horizon} matchday(s)
+            {data.deadlineOpen ? " by enough." : " once the –4 hit is accounted for."}
+            {data.matchday < LAST_THAT_CARRIES ? " Roll the transfer." : ""}
+            {data.matchday > LAST_THAT_CARRIES && !data.deadlineOpen ? " Unused ones don't carry over in the knockout rounds." : ""}
           </p>
         ) : (
           <div className="card table-wrap">
@@ -226,8 +248,9 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
           </div>
         )}
       </Section>
+      )}
 
-      {settled && <YourTeam advised={data.transfers} />}
+      {settled && <YourTeam data={data} />}
 
       {data.saveOne && <SaveOne s={data.saveOne} md={data.matchday} />}
 
@@ -254,6 +277,28 @@ function Optimizer({ data, settled }: { data: Output; settled: boolean }) {
   );
 }
 
+/** Before the play-offs and the round of 16 every transfer is free, so the advice is a whole squad. */
+function NewSquad({ data, squad }: { data: Output; squad: NonNullable<Output["idealSquad"]> }) {
+  const names = (side: "in" | "out") => data.transfers.map((t) => t[side].name).join(", ");
+  return (
+    <Section title={`Your new squad for matchday ${data.matchday}`}>
+      <p className="text-sm">
+        Every transfer is free before this matchday, for everyone. This is the best squad for the next{" "}
+        {data.horizon === 1 ? "matchday" : `${data.horizon} matchdays`} that your €{fmt(squad.budget)}m can buy:{" "}
+        <b>{data.transfers.length}</b> changes. Pick it in UEFA&apos;s app, then confirm it below.
+      </p>
+      <div className="card table-wrap">
+        <SquadTable picks={squad.squad} />
+      </div>
+      <div className="card space-y-2 p-3 text-sm">
+        <p><b>In:</b> {names("in")}</p>
+        <p><b>Out:</b> {names("out")}</p>
+      </div>
+    </Section>
+  );
+}
+
+const LAST_THAT_CARRIES = 8; // the last matchday of the league phase: from here on unused transfers are lost
 const POS_ORDER: readonly string[] = ["GK", "DEF", "MID", "FWD"];
 
 function SquadTable({ picks }: { picks: SquadPick[] }) {

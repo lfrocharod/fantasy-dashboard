@@ -30,6 +30,7 @@ WORTH_A_CHANGE, WORTH_IT = 0.5, 1.0
 # the armband, which can be handed on, this much sooner. On matchdays 2 to 6 of
 # 2026/27 it brought made-up squads a point a matchday; more than 2 changed nothing.
 EARLY_START, EARLY_CAPTAIN = 2.0, 1.0
+CLOSE_CALL = 0.3  # points below which your captain stays as he is
 
 
 @dataclass(frozen=True, slots=True)

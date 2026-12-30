@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -158,3 +159,15 @@ def test_transfer_advice_moves_on_once_the_matchday_is_locked() -> None:
     assert _plan_matchday(2, False, projected) == 2  # deadline still ahead
     assert _plan_matchday(2, True, projected) == 3  # MD2 under way: plan MD3
     assert _plan_matchday(8, True, {8: []}) == 8  # nothing projected after it
+
+
+@pytest.mark.parametrize(("matchday", "status", "projected", "plan"), [
+    (8, "finished", {8: []}, None), (8, "live", {8: []}, 8), (8, "finished", {8: [], 9: []}, 9),
+    (9, None, {}, None),  # UEFA has moved on, without matches
+    (17, "finished", {17: []}, 17), (3, "finished", {3: []}, 3),
+])
+def test_nothing_to_plan_until_the_draw(matchday: int, status: Any, projected: dict[int, list[Any]], plan: int | None) -> None:
+    from fantasy.leagues.ucl.pipeline import _plan_matchday
+
+    matches = [Fixture(1, matchday, 1, 2, None, status)] if status else []
+    assert _plan_matchday(matchday, status is not None, projected, matches) == plan

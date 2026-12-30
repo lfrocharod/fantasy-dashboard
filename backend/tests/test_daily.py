@@ -144,7 +144,7 @@ def test_fpl_waivers_then_free_agents_and_the_lineup(monkeypatch: pytest.MonkeyP
 def test_the_champions_league_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     card = SimpleNamespace(active=True, matchday=7, captain="Star")
     swap = SimpleNamespace(in_=SimpleNamespace(name="In"), out=SimpleNamespace(name="Out"))
-    opt = SimpleNamespace(matchday=7, transfers=[swap])
+    opt = SimpleNamespace(matchday=7, transfers=[swap], rebuild=False)
     monkeypatch.setattr(home, "_ucl", lambda *_: card)
     monkeypatch.setattr(ucl_views, "optimizer_output", lambda _s: opt)
 
@@ -154,6 +154,9 @@ def test_the_champions_league_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert said(17) == [] and said(20) == []
     assert said(19) == ["Champions League locks at 11:45: bring in In for Out; captain Star"]
+    opt.rebuild = True  # before the play-offs and the round of 16
+    assert said(19) == ["Champions League locks at 11:45: pick a new squad, every transfer is free (1 changes, on the "
+                        "Optimizer); captain Star"]
     opt.matchday = 6  # advice from an earlier matchday stays out
     assert said(18) == ["Champions League locks at 11:45 tomorrow: captain Star"]
     card.active = False  # no squad, nothing to do

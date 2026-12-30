@@ -159,7 +159,7 @@ def test_limitless_goes_back_and_is_played_once(db: Session) -> None:
     next_matchday(db, 10)
     assert T.carry_over(db) == 8
     team = T.load(db, 10)
-    assert ids(team) == set(MINE) and team.bank == 2.5
+    assert ids(team) == set(MINE) and team.bank == 7.5  # and UEFA's 5 million after the league phase
     with pytest.raises(T.TeamError, match="Limitless on matchday 8 already"):
         T.transfer(db, [14], [114], chip="limitless")
     db.rollback()
@@ -167,6 +167,35 @@ def test_limitless_goes_back_and_is_played_once(db: Session) -> None:
     T.carry_over(db)
     with pytest.raises(T.TeamError, match="unlimited"):
         T.transfer(db, [14], [114], chip="wildcard")
+
+
+def test_five_million_more_after_the_league_phase_and_only_once(db: Session) -> None:
+    next_matchday(db, 8)
+    T.carry_over(db)
+    assert (T.load(db, 8).bank, T.planned(db, 9).bank) == (2.5, 7.5)
+    next_matchday(db, 9)
+    T.carry_over(db)
+    assert (T.load(db, 9).bank, T.load(db, 8).bank, T.planned(db, 10).bank) == (7.5, 2.5, 7.5)
+    T.settle(db, 8, [15], [115], prices={})  # told after the draw: both squads change
+    assert (T.load(db, 8).bank, T.load(db, 9).bank) == (1.5, 6.5) and 115 in ids(T.load(db, 9))
+    assert T.transfer(db, [21], [121]).bank == 5.5
+    T.undo(db)
+    T.undo(db)
+    assert (T.load(db, 8).bank, T.load(db, 9).bank) == (2.5, 7.5)
+    next_matchday(db, 10)
+    T.carry_over(db)
+    assert T.load(db, 10).bank == 7.5
+
+
+def test_whether_you_picked_the_new_squad(db: Session) -> None:
+    next_matchday(db, 9)
+    T.carry_over(db)
+    T.set_lineup(db, XI, BENCH, 32)
+    assert not T.rebuilt(db, 9)
+    T.enter(db, [i + 100 if i in (15, 21) else i for i in MINE], 32)
+    assert T.rebuilt(db, 9) and not T.rebuilt(db, 10)
+    T.undo(db)
+    assert not T.rebuilt(db, 9)
 
 
 def test_a_locked_squad_stays_and_the_next_one_changes(db: Session) -> None:

@@ -7356,6 +7356,11 @@
             "title": "Preseason",
             "type": "boolean"
           },
+          "rebuild": {
+            "default": false,
+            "title": "Rebuild",
+            "type": "boolean"
+          },
           "saveOne": {
             "anyOf": [
               {
@@ -7401,6 +7406,11 @@
             "title": "Waiting",
             "type": "array"
           },
+          "withTransfers": {
+            "default": false,
+            "title": "Withtransfers",
+            "type": "boolean"
+          },
           "xiXpts": {
             "anyOf": [
               {
@@ -7433,6 +7443,8 @@
           "matchdayTiming",
           "preSeason",
           "deadlineOpen",
+          "withTransfers",
+          "rebuild",
           "lockedMatchday",
           "freeTransfers",
           "freeTransfersSure",
@@ -7479,10 +7491,16 @@
           "squadValue": {
             "title": "Squadvalue",
             "type": "number"
+          },
+          "withTransfers": {
+            "default": false,
+            "title": "Withtransfers",
+            "type": "boolean"
           }
         },
         "required": [
           "projTotal",
+          "withTransfers",
           "captainPickName",
           "captainPickXpts",
           "squadValue"
@@ -9888,6 +9906,11 @@
           "projected": {
             "title": "Projected",
             "type": "integer"
+          },
+          "waiting": {
+            "default": false,
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9896,6 +9919,7 @@
           "deadlineIso",
           "projected",
           "captain",
+          "waiting",
           "ingestOk",
           "ingestAt",
           "live"
@@ -10094,10 +10118,22 @@
                 "type": "null"
               }
             ]
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
           }
         },
         "required": [
           "available",
+          "waiting",
           "output",
           "calibration"
         ],
@@ -10186,12 +10222,24 @@
             },
             "title": "Squad",
             "type": "array"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
           }
         },
         "required": [
           "matchday",
           "deadlineIso",
           "hasSquad",
+          "waiting",
           "cards",
           "live",
           "liveHistory",

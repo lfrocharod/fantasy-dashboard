@@ -3610,6 +3610,11 @@ export interface components {
              * @default false
              */
             preSeason: boolean;
+            /**
+             * Rebuild
+             * @default false
+             */
+            rebuild: boolean;
             saveOne: components["schemas"]["SaveOne"] | null;
             /**
              * Squad
@@ -3628,6 +3633,11 @@ export interface components {
              * @default []
              */
             waiting: string[];
+            /**
+             * Withtransfers
+             * @default false
+             */
+            withTransfers: boolean;
             /** Xixpts */
             xiXpts: number | null;
         };
@@ -3641,6 +3651,11 @@ export interface components {
             projTotal: number;
             /** Squadvalue */
             squadValue: number;
+            /**
+             * Withtransfers
+             * @default false
+             */
+            withTransfers: boolean;
         };
         /** Pace */
         Pace: {
@@ -4403,6 +4418,11 @@ export interface components {
             matchday: number;
             /** Projected */
             projected: number;
+            /**
+             * Waiting
+             * @default false
+             */
+            waiting: boolean;
         };
         /** UclLineup */
         UclLineup: {
@@ -4468,6 +4488,8 @@ export interface components {
             available: boolean;
             calibration: components["schemas"]["Calibration"] | null;
             output: components["schemas"]["OptimizerOutput"] | null;
+            /** Waiting */
+            waiting: string | null;
         };
         /** UclOverview */
         UclOverview: {
@@ -4490,6 +4512,8 @@ export interface components {
             matchday: number;
             /** Squad */
             squad: components["schemas"]["SquadTableRow"][];
+            /** Waiting */
+            waiting: string | null;
         };
         /** UclPlayersResponse */
         UclPlayersResponse: {
