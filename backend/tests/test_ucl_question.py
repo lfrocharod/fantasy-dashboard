@@ -92,6 +92,25 @@ def test_yes_from_the_phone_works_once(db: Session, sent: Sent, web: TestClient)
     assert ids(T.load(db, 7)) == set(MINE) and T.load(db, 7).bank == 2.5
 
 
+def test_more_than_five_changes_are_a_new_squad(db: Session, sent: Sent) -> None:  # noqa: F811
+    suggest(db, *((i, i + 100) for i in (11, 12, 13, 21, 22, 31)))
+    Q.step()
+    assert sent[0]["title"] == "Matchday 7: did you pick the new squad?"
+    assert sent[0]["message"].startswith("In: P111, P112, P113, P121, P122 and P131.\nOut: P11, P12, P13, P21, P22 and P31.")
+
+
+def test_the_captain_is_the_one_the_pages_name(db: Session, sent: Sent) -> None:  # noqa: F811
+    suggest(db, (15, 115))
+    db.query(M.Projection).filter_by(player_id=31).one().xpts = 2.9  # yours, and P32 has 3.0: too close
+    deadline(db, timedelta(hours=1))
+    Q.step()
+    assert Q._lineup(db, get_document(db, Q.SUGGESTED) or {}, [15], [115])[2] == 31
+    db.query(M.Projection).filter_by(player_id=31).one().xpts = 2.0
+    db.commit()
+    Q.step()
+    assert Q._lineup(db, get_document(db, Q.SUGGESTED) or {}, [15], [115])[2] != 31
+
+
 def test_no_changes_nothing(db: Session, sent: Sent, web: TestClient) -> None:  # noqa: F811
     before = T.load(db, 7)
     suggest(db, (15, 115))

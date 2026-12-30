@@ -13,6 +13,12 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
   and captain, and you confirm it with one button. The phone's messages and Home say so
   too. Between a round and the next draw the pages say what they wait for instead of
   showing zeros, and the checklist names starters whose club is out.
+- **UCL:** the knockout rounds, up to the final ([how](docs/ucl-projections.md#the-knockout-rounds)).
+  Before the play-offs and the round of 16 every transfer is free, so the Optimizer advises
+  a whole new squad. From then on the eleven, the bench and the captain are those after the
+  suggested transfers, until you confirm what you did, with one button for all of them. The
+  phone's messages and Home go by the same. Between a round and the next draw the pages say
+  what they wait for instead of showing zeros, and the checklist names starters whose club is out.
 - **UCL:** the phone says what came of your answer to "did you make these transfers?":
   "Saved: Malen in, Dembélé out", "Saved: no transfer", "Already answered", or why nothing
   was saved. Home and Settings say the same for a day, and Settings shows a test's answer
@@ -105,6 +111,8 @@ patch, a feature the minor. Each version is a tag and a GitHub release.
 
 ### Fixed
 - **UCL:** the bank gets the €5 million that UEFA gives everyone after the league phase.
+- **UCL:** the phone's messages name the same captain as the pages. They could name another
+  one when two were close.
 - **UCL:** the Fixtures page shows every matchday that's drawn, not just the league
   phase, and Teams and Start chances leave out the clubs that are out.
 - **UCL:** a player who isn't in his club's official squad for a match counts as out.

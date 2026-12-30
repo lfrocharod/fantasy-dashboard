@@ -222,6 +222,22 @@ def test_an_fpl_gameweek_from_the_advice_to_the_minutes_played(session: Session)
 
 
 @pytest.mark.db
+def test_a_line_up_after_the_suggested_transfers_isnt_compared_with_yours(session: Session) -> None:
+    league = session.get_one(M.League, "ucl")
+    league.current_round, league.deadline = 13, NOW + timedelta(days=2)
+    session.add(M.Team(uefa_team_id=1, name="One"))
+    session.flush()
+    session.add_all([M.Player(uefa_player_id=i, name=f"P{i}", team_id=1, position="MID") for i in range(1, 16)])
+    session.flush()
+    session.add_all([M.MySquad(matchday=13, player_id=i, is_starter=i > 4, is_captain=i == 15) for i in range(1, 16)])
+    doc = {"matchday": 13, "withTransfers": True, "bestXI": [{"playerId": i} for i in (99, *range(2, 12))],
+           "transfers": [{"out": {"playerId": 1}, "in": {"playerId": 99, "xpts": 3.5}}]}
+    session.add(M.Document(key="ucl.optimizer", payload=doc))
+    session.commit()
+    moves, = X.ucl(session, NOW)
+    assert isinstance(moves, X.Moves) and (moves.out, moves.in_) == (["1"], ["99"])
+
+
 def test_a_champions_league_matchday(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     kickoff = NOW + timedelta(days=2)
     league = session.get_one(M.League, "ucl")  # the migrations make the rows

@@ -88,6 +88,25 @@ expected 3.2 points from it and got 4.0; two in three paid off and one in five c
 points. Any lead for the early players from 2 points up did as well. The projections
 were fitted on these same matchdays, so expect a little less.
 
+## The knockout rounds
+
+UEFA changes the game from round to round ([rules.py](../backend/src/fantasy/leagues/ucl/rules.py)):
+€5 million more after the league phase, more players allowed from one club, and as many
+transfers as you like before the play-offs and the round of 16. After that there are two to
+five a matchday, and unused ones are lost.
+
+* **Matchdays 9 and 11** the advice is a whole new squad: the best one your money buys for the
+  round's two matchdays. A player you have stays unless another is 0.6 points better.
+* **From the play-offs on** the eleven, the bench and the captain are the ones after the
+  suggested transfers, because by then half your squad may be out. Once you've told the app
+  what you did, they're about the squad you have.
+* **Between a round and the next draw** there's nothing to advise, and the pages say so.
+
+Only the matches that are drawn count. Preferring players whose club is likely to go
+through was tried on 80 made-up seasons: over the nine matchdays from 9 to 17 it brought
+5 ± 3 points of about 535, too few to tell from luck. Valuing the bench less, or paying
+for more transfers, changed nothing.
+
 ## Is it better?
 
 On matchdays 2 to 6, against the version that gave everyone the average for his
