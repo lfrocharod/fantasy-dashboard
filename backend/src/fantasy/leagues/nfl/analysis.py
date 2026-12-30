@@ -97,8 +97,12 @@ def week_points(p: NflPlayer, week_idx: int, weeks_left: int = 10) -> float:
     return max(0.0, base * fdr_adj)
 
 
-# weekly PPR coefficient of variation by position — how boom/bust one start is
-POS_CV = {"QB": 0.3, "RB": 0.42, "WR": 0.5, "TE": 0.55, "K": 0.44, "DST": 0.62}
+# How far a week lands below and above ESPN's projection, in square roots of it:
+# one week in ten is worse than the floor and one in ten better than the ceiling.
+# From 6,800 player weeks of 2025 and 2026. Ranges set on 2025 alone held 76 to
+# 84% of 2026's weeks at every position, for low and high projections alike.
+POS_SPREAD = {"QB": (2.65, 2.4), "RB": (2.4, 2.6), "WR": (2.55, 2.85), "TE": (2.4, 2.85),
+              "K": (1.95, 2.25), "DST": (2.3, 2.5)}
 
 
 def _r1(x: float) -> float:
@@ -106,21 +110,34 @@ def _r1(x: float) -> float:
 
 
 def week_range(p: NflPlayer, week_idx: int = 0) -> tuple[float, float]:
-    """Rough (floor, ceiling) for a week: tighter for a proven workhorse, wider
-    for a committee back or thin sample; a hot player gets more downside."""
+    """(floor, ceiling) for a week, with eight weeks in ten between them: tighter
+    for a proven workhorse, wider for a committee back; a hot player gets more
+    downside."""
     mean = week_points(p, week_idx)
     if mean <= 0:
         return 0.0, 0.0
-    cv = POS_CV.get(p.pos, 0.5)
+    down, up = POS_SPREAD.get(p.pos, (2.5, 2.7))
+    width = math.sqrt(mean)
     if p.usage_games >= 2 and p.pos in FLEX_POS:
         if p.snap_pct >= 0.78 and p.wopr >= 0.5:
-            cv *= 0.82  # locked-in workhorse
+            width *= 0.82  # locked-in workhorse
         elif 0 < p.snap_pct < 0.5:
-            cv *= 1.18  # committee / rotational
+            width *= 1.18  # committee / rotational
     hot_skew = max(-0.06, min(0.06, p.fp_oe / 60)) if p.exp_games >= 2 else 0.0
     return (
-        _r1(max(0.0, mean * (1 - (0.9 + hot_skew) * cv))),
-        _r1(mean * (1 + (1.15 - hot_skew) * cv)),
+        _r1(max(0.0, mean - (1 + hot_skew) * down * width)),
+        _r1(mean + (1 - hot_skew) * up * width),
+    )
+
+
+def team_range(starters: Sequence[NflPlayer]) -> tuple[float, float]:
+    """The same range for a whole lineup. Good and bad days even out, so it's
+    much narrower than all the floors or all the ceilings added up."""
+    mean = sum(week_points(p, 0) for p in starters)
+    ranges = [(week_points(p, 0), *week_range(p, 0)) for p in starters]
+    return (
+        _r1(max(0.0, mean - math.sqrt(sum((m - lo) ** 2 for m, lo, _ in ranges)))),
+        _r1(mean + math.sqrt(sum((hi - m) ** 2 for m, _, hi in ranges))),
     )
 
 
