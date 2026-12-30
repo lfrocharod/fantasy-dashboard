@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Choose, QuestionCard } from "./Question";
@@ -36,7 +36,10 @@ vi.mock("@/api/client", async () => {
 });
 
 beforeEach(() => void Object.assign(server, { question, sent: [], refuse: "" }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const show = (page: React.ReactNode) =>
   render(
@@ -77,4 +80,27 @@ test("Choose: one of the suggested transfers, and one of your own", async () => 
   fireEvent.click(screen.getByRole("button", { name: /P122/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save this" }));
   await waitFor(() => expect(server.sent).toEqual([{ out: [31, 22], in: [131, 122], lineup: false }]));
+});
+
+/** Lets the page's timers run for that long. */
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+test("answered on the phone while the page stays open: the question goes away", async () => {
+  vi.useFakeTimers();
+  show(<QuestionCard />);
+  await pass(100);
+  expect(screen.getByText(/did you make/)).toBeTruthy();
+  server.question = null;
+  await pass(61_000);
+  expect(screen.queryByText(/did you make/)).toBeNull();
+});
+
+test("answered on the phone while you're ticking: your ticks stay", async () => {
+  vi.useFakeTimers();
+  show(<Choose />);
+  await pass(100);
+  fireEvent.click(screen.getByLabelText(/P131/));
+  server.question = null;
+  await pass(130_000);
+  expect((screen.getByLabelText(/P131/) as HTMLInputElement).checked).toBe(true);
 });

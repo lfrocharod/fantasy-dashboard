@@ -8,8 +8,13 @@ import { relTime } from "@/shared/format";
 export function TestQuestion() {
   const [params] = useSearchParams();
   const demo = $api.useQuery("get", "/api/session", {}, { staleTime: 5 * 60_000 }).data?.demo;
-  // the answer comes in from the phone, so it looks again when you come back here
-  const q = $api.useQuery("get", "/api/settings/test-question", {}, { refetchOnWindowFocus: "always" });
+  // the answer comes in from the phone, also while this page stays in view: it asks often
+  // for two minutes, then once a minute, until it's there. A hidden page doesn't ask.
+  const q = $api.useQuery("get", "/api/settings/test-question", {}, {
+    refetchOnWindowFocus: "always",
+    refetchInterval: ({ state: { data } }) =>
+      !data?.sent || data.result ? false : Date.now() - Date.parse(data.sent) < 120_000 ? 4_000 : 60_000,
+  });
   const [state, setState] = useState<"" | "busy" | "sent" | "failed">("");
   const opened = params.get("question"); // from the phone: its Choose button, or the message after an answer
   const card = useRef<HTMLDivElement>(null);
